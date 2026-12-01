@@ -44,6 +44,12 @@ class RemoteDeckActions(
     val onStripPositionChange: (StripPosition) -> Unit,
     val onHapticStrengthChange: (HapticStrength) -> Unit,
     val onReleaseClickChange: (Boolean) -> Unit,
+    // ---- v1.4 (T3): folders and follow-the-frontmost-app ----
+    /** Leave the innermost folder (folder bar back button, system Back). */
+    val onFolderBack: () -> Unit = {},
+    /** A finger went down on / came off the deck; follow-app hints wait while one is down. */
+    val onDeckTouchChange: (Boolean) -> Unit = {},
+    val onFollowFrontmostAppChange: (Boolean) -> Unit = {},
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */

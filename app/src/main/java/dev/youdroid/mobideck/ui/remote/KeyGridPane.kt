@@ -91,7 +91,7 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight
-        val rail = @Composable { DeckRail(state, profile.pages.size, actions, landscape, onSettings = { settingsOpen = true }) }
+        val rail = @Composable { DeckRail(state, profile.visiblePages.size, actions, landscape, onSettings = { settingsOpen = true }) }
         val deck = @Composable { modifier: Modifier ->
             Box(modifier) {
                 DeckArea(state, profile, actions, Modifier.fillMaxSize())
@@ -104,6 +104,8 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
                         releaseClick = state.releaseClick,
                         onReleaseClickChange = actions.onReleaseClickChange,
                         onDismiss = { settingsOpen = false },
+                        followFrontmostApp = state.followFrontmostApp,
+                        onFollowFrontmostAppChange = actions.onFollowFrontmostAppChange,
                     )
                 }
             }
@@ -192,14 +194,16 @@ private fun BoxScope.KeysWithBanner(
     actions: RemoteDeckActions,
 ) {
     val connection = state.connection
-    if (profile.pages.isEmpty()) {
+    if (profile.visiblePages.isEmpty()) {
         DeckText(
             stringResource(R.string.remote_empty_profile),
             modifier = Modifier.align(Alignment.Center),
             color = DeckTheme.colors.textSecondary,
         )
     } else {
-        PagedKeyGrid(state, profile, online, actions)
+        FolderAwareDeck(state, profile, actions, pager = { PagedKeyGrid(state, profile, online, actions) }) { folder ->
+            KeyGrid(folder, profile.columns, profile.rows, state.keyFeedback, state.keyImages, online, actions.onKeyPressed)
+        }
     }
     // Messages float over the keys instead of pushing them down.
     val banner = when {
@@ -220,7 +224,8 @@ private fun BoxScope.KeysWithBanner(
 
 @Composable
 private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, online: Boolean, actions: RemoteDeckActions) {
-    val pageCount = profile.pages.size
+    val pages = profile.visiblePages // v1.4: folder pages are not part of the swipe
+    val pageCount = pages.size
     val pager = rememberPagerState(initialPage = state.pageIndex.coerceIn(0, pageCount - 1)) { pageCount }
     val onPageSelected by rememberUpdatedState(actions.onPageSelected)
     // ViewModel → pager (rail buttons, reconnect clamping) …
@@ -237,7 +242,7 @@ private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, onlin
         modifier = Modifier.fillMaxSize(),
         userScrollEnabled = pageCount > 1,
         pageSpacing = DeckTheme.spacing.lg,
-        key = { profile.pages[it].id },
+        key = { pages[it].id },
     ) { index ->
         val motion = DeckTheme.motion
         KeyGrid(
@@ -248,7 +253,7 @@ private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, onlin
                 scaleY = scale
                 alpha = lerp(1f, motion.pageAwayAlpha, offset)
             },
-            page = profile.pages[index],
+            page = pages[index],
             columns = profile.columns,
             rows = profile.rows,
             feedback = state.keyFeedback,
@@ -260,7 +265,7 @@ private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, onlin
 }
 
 @Composable
-private fun KeyGrid(
+internal fun KeyGrid(
     page: RemotePage,
     columns: Int,
     rows: Int,
