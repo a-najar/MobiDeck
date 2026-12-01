@@ -16,6 +16,9 @@ metadata:
   - status bar
   - navigation bar
 ---
+> **MobiDeck note:** this app uses no Material. Ignore the Material 2/3 component advice and the
+> `MaterialTheme` snippets below; apply the insets guidance through `DeckScaffold` /
+> `windowInsetsPadding(WindowInsets.safeDrawing)`. See `.claude/skills/deck-design-system/SKILL.md` §7.
 
 ## Prerequisites
 
