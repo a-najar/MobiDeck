@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.ui.remote
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.youdroid.mobideck.designsystem.foundation.rememberDeckHaptics
 import dev.youdroid.mobideck.designsystem.foundation.LocalDeckHaptics
+import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.HapticStrength
 import dev.youdroid.mobideck.domain.remote.StripPosition
 import androidx.compose.foundation.background
@@ -44,6 +45,8 @@ class RemoteDeckActions(
     val onStripPositionChange: (StripPosition) -> Unit,
     val onHapticStrengthChange: (HapticStrength) -> Unit,
     val onReleaseClickChange: (Boolean) -> Unit,
+    /** v1.4 (T2): a hold / double-tap on a key that advertises it (tap stays [onKeyPressed]). */
+    val onKeyGesture: (String, KeyGesture) -> Unit = { _, _ -> },
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */

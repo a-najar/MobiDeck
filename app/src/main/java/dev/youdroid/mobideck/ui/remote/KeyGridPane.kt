@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.util.lerp
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -255,6 +256,7 @@ private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, onlin
             images = state.keyImages,
             enabled = online,
             onKeyPressed = actions.onKeyPressed,
+            keyInput = rememberKeyGestureInput(state.serverFeatures, online, actions.onKeyPressed, actions.onKeyGesture),
         )
     }
 }
@@ -269,6 +271,7 @@ private fun KeyGrid(
     enabled: Boolean,
     onKeyPressed: (String) -> Unit,
     modifier: Modifier = Modifier,
+    keyInput: KeyInputFactory = { null },
 ) {
     val gap = DeckTheme.spacing.sm
     val keyMax = DeckTheme.sizes.keyMax
@@ -288,7 +291,7 @@ private fun KeyGrid(
                             if (key == null) {
                                 DeckKeyPlaceholder(Modifier.fillMaxSize())
                             } else {
-                                RemoteKeyButton(key, key.imageHash?.let(images::get), feedback[key.id], enabled, onKeyPressed)
+                                RemoteKeyButton(key, key.imageHash?.let(images::get), feedback[key.id], enabled, onKeyPressed, keyInput(key))
                             }
                         }
                     }
@@ -374,6 +377,7 @@ private fun RemoteKeyButton(
     feedback: KeyFeedback?,
     enabled: Boolean,
     onKeyPressed: (String) -> Unit,
+    input: ((MutableInteractionSource) -> Modifier)? = null,
 ) {
     // Decode off the main thread; keyed by hash, so each picture is decoded once per key.
     val image by rememberDecodedImage(key.imageHash, imageBytes)
@@ -393,6 +397,7 @@ private fun RemoteKeyButton(
         enabled = enabled,
         onPress = { onKeyPressed(key.id) },
         modifier = Modifier.fillMaxSize(),
+        input = input,
     )
 }
 

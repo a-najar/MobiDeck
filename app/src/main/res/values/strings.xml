@@ -81,4 +81,7 @@
     <string name="remote_permission_grant">Allow</string>
     <string name="remote_permission_settings">Open settings</string>
     <string name="remote_permission_denied">Permission was denied. Turn on \"Nearby devices\" for MobiDeck in Settings to connect.</string>
+    <!-- v1.4 (T2) key gestures: accessibility action names -->
+    <string name="remote_key_hold_action">Hold</string>
+    <string name="remote_key_double_tap_action">Double-tap</string>
 </resources>
