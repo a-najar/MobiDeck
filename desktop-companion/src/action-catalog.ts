@@ -8,7 +8,8 @@
 // when the main process itself got it from the native dialog (see `findPickedPath`).
 
 import type { LiveKeyConfig, ToggleConfig } from './live/config.ts';
-import type { Action, MediaCommand } from './actions/types.ts';
+import type { Action, MediaCommand, MeetingApp, MeetingCommand } from './actions/types.ts';
+import { MEETING_APP_NAMES, MEETING_SHORTCUTS } from './live/meeting.ts';
 import { MAX_SHELL_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH, MAX_APP_LENGTH, normaliseHttpUrl } from './actions/validate.ts';
 import { hotkeyUnavailableReason, splitHotkey } from './actions/keys.ts';
 import { deriveIcon } from './icons.ts';
@@ -16,7 +17,7 @@ import type { IconName } from './icons.ts';
 import { slugify } from './profile-editor.ts';
 import type { PlatformKey } from './profile-editor.ts';
 
-export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced';
+export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced' | 'live' | 'meeting';
 /** Which form the window shows before adding (every form also has a label field). */
 export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell';
 
@@ -26,6 +27,9 @@ export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
   { id: 'system', name: 'System' },
   { id: 'custom', name: 'Custom' },
   { id: 'advanced', name: 'Advanced' },
+  // v1.4 (track T1)
+  { id: 'live', name: 'Live & toggles' },
+  { id: 'meeting', name: 'Meetings' },
 ];
 
 /** macOS players the media keys can target (Windows media keys go to whichever player is active). */
@@ -186,6 +190,31 @@ function system(icon: IconName, defaultLabel: string, variant: { mac?: Action; w
   };
 }
 
+// v1.4 (track T1): toggle and live keys. Their behaviour is defined by `toggle` / `live`, not by
+// an action; see live/service.ts.
+
+function toggle(icon: IconName, defaultLabel: string, config: ToggleConfig) {
+  return (params: ActionParams): BuildResult => {
+    const label = labelOr(params, defaultLabel);
+    return { ok: true, key: { idBase: `toggle-${slugify(label, 'toggle')}`, label, icon, toggle: { ...config } } };
+  };
+}
+
+function liveKey(icon: IconName, defaultLabel: string, live: (ctx: BuildContext) => LiveKeyConfig, action?: Action) {
+  return (params: ActionParams, ctx: BuildContext): BuildResult => {
+    const label = labelOr(params, defaultLabel);
+    return { ok: true, key: { idBase: `live-${slugify(label, 'live')}`, label, icon, live: live(ctx), ...(action ? { action } : {}) } };
+  };
+}
+
+function meeting(command: MeetingCommand, app: MeetingApp | undefined, icon: IconName, defaultLabel: string) {
+  return (params: ActionParams): BuildResult => {
+    const label = labelOr(params, defaultLabel);
+    const action: Action = app === undefined ? { type: 'meeting', command } : { type: 'meeting', command, app };
+    return key('meeting', label, 'meeting', icon, action);
+  };
+}
+
 function buildShortcut(params: ActionParams, ctx: BuildContext): BuildResult {
   const keys = params.keys;
   if (!keys || keys.length === 0) return fail('Press the shortcut first.');
@@ -283,6 +312,65 @@ export const MAC_KEEP_AWAKE =
   `if /usr/bin/pkill -f -x '/usr/bin/caffeinate ${MAC_KEEP_AWAKE_ARGS}'; then :; ` +
   `else /usr/bin/nohup /usr/bin/caffeinate ${MAC_KEEP_AWAKE_ARGS} >/dev/null 2>&1 & fi`;
 
+const LIVE_ENTRIES: readonly Entry[] = [
+  { id: 'live-cpu', category: 'live', name: 'CPU load', icon: 'cpu', defaultLabel: 'CPU', form: 'none', kind: 'live', platforms: BOTH, hints: { mac: 'Live % · gauge', windows: 'Live % · gauge' }, build: liveKey('cpu', 'CPU', () => ({ source: 'cpu' })) },
+  { id: 'live-memory', category: 'live', name: 'Memory in use', icon: 'memory', defaultLabel: 'RAM', form: 'none', kind: 'live', platforms: BOTH, hints: { mac: 'Live % · gauge', windows: 'Live % · gauge' }, build: liveKey('memory', 'RAM', () => ({ source: 'memory' })) },
+  { id: 'live-battery', category: 'live', name: 'Battery', icon: 'battery', defaultLabel: 'Battery', form: 'none', kind: 'live', platforms: BOTH, hints: { mac: 'Level · charging', windows: 'Level · charging' }, build: liveKey('battery', 'Battery', () => ({ source: 'battery' })) },
+  { id: 'live-clock', category: 'live', name: 'Clock', icon: 'clock', defaultLabel: 'Clock', form: 'none', kind: 'live', platforms: BOTH, hints: { mac: 'Time and date', windows: 'Time and date' }, build: liveKey('clock', 'Clock', () => ({ source: 'clock' })) },
+  {
+    id: 'live-now-playing', category: 'live', name: 'Now playing', icon: 'music', defaultLabel: 'Now playing', form: 'none', kind: 'live', platforms: MAC_ONLY,
+    hints: { mac: 'Spotify / Music · artwork · tap = play/pause' },
+    build: liveKey('music', 'Now playing', () => ({ source: 'nowPlaying' }), { type: 'media', command: 'playPause' }),
+  },
+  {
+    id: 'live-unread-mail', category: 'live', name: 'Unread mail', icon: 'mail', defaultLabel: 'Mail', form: 'none', kind: 'live', platforms: BOTH,
+    hints: { mac: 'Mail, while it is open', windows: 'Outlook, while it is open' },
+    build: liveKey('mail', 'Mail', (ctx) => (ctx.platform === 'windows' ? { source: 'unreadMail', app: 'Outlook' } : { source: 'unreadMail' })),
+  },
+  { id: 'toggle-mute', category: 'live', name: 'Mute (on/off)', icon: 'volume', defaultLabel: 'Sound', form: 'none', kind: 'toggle', platforms: BOTH, hints: { mac: 'Lit while muted', windows: 'Mute key (no state)' }, build: toggle('volume', 'Sound', { builtin: 'mute', onLabel: 'Muted', onIcon: 'mute' }) },
+  { id: 'toggle-mic', category: 'live', name: 'Microphone (on/off)', icon: 'mic', defaultLabel: 'Mic', form: 'none', kind: 'toggle', platforms: MAC_ONLY, hints: { mac: 'Input volume 0 · lit while muted' }, build: toggle('mic', 'Mic', { builtin: 'micMute', onLabel: 'Mic off', onIcon: 'mic-off' }) },
+  { id: 'toggle-focus', category: 'live', name: 'Focus / Do Not Disturb', icon: 'bell', defaultLabel: 'Focus', form: 'none', kind: 'toggle', platforms: MAC_ONLY, hints: { mac: 'Shows Focus (needs Full Disk Access)' }, build: toggle('bell', 'Focus', { builtin: 'doNotDisturb', onLabel: 'Focus on', onIcon: 'bell-off' }) },
+];
+
+const MEETING_COMMAND_LOOK: Readonly<Record<MeetingCommand, { icon: IconName; name: string; label: string }>> = {
+  toggleMute: { icon: 'mic-off', name: 'mute', label: 'Mute' },
+  toggleVideo: { icon: 'camera-off', name: 'camera', label: 'Camera' },
+  raiseHand: { icon: 'hand', name: 'raise hand', label: 'Hand' },
+  leave: { icon: 'phone-off', name: 'leave', label: 'Leave' },
+};
+
+/** One entry per app and command it has a shortcut for; hints show the shortcut sent. */
+function meetingAppEntries(app: MeetingApp): Entry[] {
+  const shortcuts = MEETING_SHORTCUTS[app];
+  return (Object.keys(MEETING_COMMAND_LOOK) as MeetingCommand[]).flatMap((command) => {
+    const mac = shortcuts.mac[command];
+    const windows = shortcuts.windows[command];
+    if (!mac && !windows) return [];
+    const look = MEETING_COMMAND_LOOK[command];
+    const appName = MEETING_APP_NAMES[app];
+    const short = app === 'meet' ? 'Meet' : appName.replace(/^Microsoft /, '');
+    const hints = { ...(mac ? { mac: formatShortcut(mac, 'mac') } : {}), ...(windows ? { windows: formatShortcut(windows, 'windows') } : {}) };
+    const platforms = (['mac', 'windows'] as const).filter((p) => shortcuts[p][command] !== undefined);
+    return [{
+      id: `meeting-${app}-${command === 'toggleMute' ? 'mute' : command === 'toggleVideo' ? 'camera' : command === 'raiseHand' ? 'hand' : 'leave'}`,
+      category: 'meeting' as const, name: `${appName}: ${look.name}`, icon: look.icon, defaultLabel: `${short} ${look.label}`.slice(0, 24),
+      hints, form: 'none' as const, kind: 'meeting', platforms,
+      build: meeting(command, app, look.icon, `${short} ${look.label}`.slice(0, 24)),
+    }];
+  });
+}
+
+const MEETING_ENTRIES: readonly Entry[] = [
+  // Whichever of Zoom / Teams is running; the toggles light up where Zoom lets us read its state.
+  { id: 'meeting-mute', category: 'meeting', name: 'Mic mute (Zoom or Teams)', icon: 'mic', defaultLabel: 'Mic', form: 'none', kind: 'toggle', platforms: BOTH, hints: { mac: 'Lit while muted (Zoom)', windows: 'Zoom or Teams' }, build: toggle('mic', 'Mic', { builtin: 'meetingMute', onLabel: 'Muted', onIcon: 'mic-off' }) },
+  { id: 'meeting-camera', category: 'meeting', name: 'Camera (Zoom or Teams)', icon: 'camera', defaultLabel: 'Camera', form: 'none', kind: 'toggle', platforms: BOTH, hints: { mac: 'Lit while on (Zoom)', windows: 'Zoom or Teams' }, build: toggle('camera', 'Camera', { builtin: 'meetingCamera', onLabel: 'Camera on' }) },
+  { id: 'meeting-hand', category: 'meeting', name: 'Raise hand (Zoom or Teams)', icon: 'hand', defaultLabel: 'Hand', form: 'none', kind: 'toggle', platforms: BOTH, hints: { mac: 'Lit while raised (Zoom)', windows: 'Zoom or Teams' }, build: toggle('hand', 'Hand', { builtin: 'meetingHand', onLabel: 'Hand up' }) },
+  { id: 'meeting-leave', category: 'meeting', name: 'Leave meeting (Zoom or Teams)', icon: 'phone-off', defaultLabel: 'Leave', form: 'none', kind: 'meeting', platforms: BOTH, hints: { mac: 'Zoom asks to confirm', windows: 'Zoom asks to confirm' }, build: meeting('leave', undefined, 'phone-off', 'Leave') },
+  ...meetingAppEntries('zoom'),
+  ...meetingAppEntries('teams'),
+  ...meetingAppEntries('meet'),
+];
+
 const ENTRIES: readonly Entry[] = [
   // Media (the media action works on both; the macOS player can be chosen).
   { id: 'play-pause', category: 'media', name: 'Play/Pause', icon: 'play-pause', defaultLabel: 'Play/Pause', form: 'media', kind: 'media', platforms: BOTH, build: media('playPause', 'play-pause', 'Play/Pause', 'media') },
@@ -319,9 +407,10 @@ const ENTRIES: readonly Entry[] = [
     build: system('brightness-up', 'Wake', { mac: { type: 'shell', command: MAC_WAKE_DISPLAY } }),
   },
   {
-    id: 'keep-awake', category: 'system', name: 'Keep awake (on/off)', icon: 'power', defaultLabel: 'Keep awake', form: 'none', kind: 'system', platforms: MAC_ONLY,
-    hints: { mac: 'On/off · 12 h max' },
-    build: system('power', 'Keep awake', { mac: { type: 'shell', command: MAC_KEEP_AWAKE } }),
+    // v1.4: a toggle key, lit while the marked caffeinate runs (live/toggles.ts reads it).
+    id: 'keep-awake', category: 'system', name: 'Keep awake (on/off)', icon: 'coffee', defaultLabel: 'Keep awake', form: 'none', kind: 'toggle', platforms: MAC_ONLY,
+    hints: { mac: 'On/off · 12 h max · lit while on' },
+    build: toggle('coffee', 'Keep awake', { builtin: 'keepAwake', onLabel: 'Awake' }),
   },
   {
     id: 'mission-control', category: 'system', name: 'Mission Control', names: { windows: 'Task view' }, icon: 'mission-control', defaultLabel: 'Mission Ctrl', labels: { windows: 'Task view' }, form: 'none', kind: 'system', platforms: BOTH,
@@ -350,6 +439,9 @@ const ENTRIES: readonly Entry[] = [
   { id: 'open-path', category: 'custom', name: 'Open file or folder…', icon: 'folder', defaultLabel: 'Open', form: 'path', kind: 'open', platforms: BOTH, build: buildPath },
   // Advanced
   { id: 'shell-command', category: 'advanced', name: 'Run shell command…', icon: 'terminal', defaultLabel: 'Command', form: 'shell', kind: 'shell', platforms: BOTH, build: buildShell },
+  // v1.4 (track T1)
+  ...LIVE_ENTRIES,
+  ...MEETING_ENTRIES,
 ];
 
 const BY_ID: ReadonlyMap<string, Entry> = new Map(ENTRIES.map((e) => [e.id, e]));

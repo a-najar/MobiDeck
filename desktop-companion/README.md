@@ -525,6 +525,54 @@ invalid, everything below is off.
   "remoteInput": { "enabled": false, "pointerSpeed": 1 } }     // OFF by default; trackpad & keyboard mode from the phone
 ```
 
+### Live keys, toggles and meeting controls (track T1)
+
+Add them from the window: **Add a key → Actions → Live & toggles** or **Meetings** (or write the
+fields by hand, see "New key fields"). Keep awake (System) is now a toggle that lights up while it
+is on.
+
+**Live keys** refresh only while a phone is connected, and phones only get updates for keys in the
+current profile, at most 10 messages per second. A value is sent only when it changed.
+
+| source | shows | default refresh | how it is read |
+|---|---|---|---|
+| `cpu` | load in %, gauge | 2 s | Node `os.cpus()` tick counters |
+| `memory` | % and GB in use, gauge | 5 s | macOS `vm_stat` (app + wired + compressed, like Activity Monitor); Windows `os.freemem()` |
+| `battery` | level, gauge, charging icon; "No battery" on desktops | 30 s | macOS `pmset -g batt`; Windows `Win32_Battery` |
+| `clock` | time (label) and date (caption) | on the minute (or second with `"seconds": true`) | the computer's clock |
+| `nowPlaying` | title, artist, artwork (macOS) | 3 s | Spotify / Music, **only if already running** (never launched); Spotify artwork from its CDN, Music artwork from the track. Not available on Windows |
+| `unreadMail` | count as a badge | 30 s | macOS Mail or Microsoft Outlook (`"app": "Outlook"`), Windows Outlook, **only if already running** |
+
+The now-playing key from the picker also plays/pauses on tap.
+
+**Toggles** light up on the phone while on (the phone never flips a key by itself: what you see is
+what the computer reports). States are re-read every 2 s and right after a press.
+
+| builtin | macOS | Windows |
+|---|---|---|
+| `mute` | reads and flips output mute | mute key, no state shown |
+| `micMute` | input volume 0 = muted; a press restores the previous level | not available |
+| `keepAwake` | lit while MobiDeck's `caffeinate` runs (12 h max) | not available |
+| `doNotDisturb` | shows Focus when macOS lets MobiDeck read it (Full Disk Access); can't be switched from the phone | not available |
+| `meetingMute` / `meetingCamera` / `meetingHand` | Zoom's shortcut, or Teams' if Zoom isn't running; lit from Zoom's Meeting menu (needs Accessibility) | same shortcuts; no state shown |
+
+A custom toggle (`{ "on": action, "off": action }`) runs `on` and `off` alternately. The computer
+remembers its state while the companion runs (it starts off), and a failed action doesn't flip it.
+
+**Meeting controls** use each app's documented shortcuts. Zoom and Teams are brought to the front
+first, but only if they are already running. Meet runs in the browser, so its shortcuts go to the
+window in front, which must be the Meet tab.
+
+| | Zoom | Teams | Meet |
+|---|---|---|---|
+| mute | ⇧⌘A / Alt+A | ⇧⌘M / Ctrl+Shift+M | ⌘D / Ctrl+D |
+| camera | ⇧⌘V / Alt+V | ⇧⌘O / Ctrl+Shift+O | ⌘E / Ctrl+E |
+| raise hand | ⌥Y / Alt+Y | ⇧⌘K / Ctrl+Shift+K | ⌃⌘H / Ctrl+Alt+H |
+| leave | ⌘W / Alt+Q (Zoom asks to confirm) | ⇧⌘H / Ctrl+Shift+H | no shortcut |
+
+All of this needs the same Accessibility permission as hotkeys. Windows readers and meeting
+scripts were written without a Windows PC and are **untested** there.
+
 ## Platform notes
 
 ### macOS — Accessibility permission
