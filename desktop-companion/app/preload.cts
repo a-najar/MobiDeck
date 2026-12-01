@@ -2,7 +2,7 @@
 // Exposes a narrow, typed API; the renderer never sees ipcRenderer itself.
 
 import type { IpcRendererEvent } from 'electron';
-import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, DeckResult, KeyStepsResult, MobiDeckApi, PickedPathView, StepDescription, StripPreview } from './model.ts';
+import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, ClipboardSettingsView, DeckResult, KeyStepsResult, MobiDeckApi, PickedPathView, StepDescription, StripPreview } from './model.ts';
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
@@ -45,6 +45,9 @@ const api: MobiDeckApi = {
   // v1.4 (T2) multi-step editor
   loadSteps: (keyId, gesture) => ipcRenderer.invoke('mobideck:multistep-load', keyId, gesture) as Promise<KeyStepsResult>,
   describeStep: (step) => ipcRenderer.invoke('mobideck:multistep-describe', step) as Promise<StepDescription>,
+  getClipboardSettings: () => ipcRenderer.invoke('mobideck:clipboard-get-settings') as Promise<ClipboardSettingsView>,
+  setClipboardSettings: (settings) =>
+    ipcRenderer.invoke('mobideck:clipboard-set-settings', { enabled: settings.enabled === true, maxItems: Number(settings.maxItems) }) as Promise<ClipboardSettingsView>,
 };
 
 contextBridge.exposeInMainWorld('mobideck', api);

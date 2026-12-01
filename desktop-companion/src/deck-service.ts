@@ -18,6 +18,7 @@ import { CONTROL_IDS, DEFAULT_STRIP_CONFIG } from './strip/config.ts';
 import type { ControlId } from './strip/config.ts';
 import type { IconName } from './icons.ts';
 import { actionCatalogView, buildCatalogKey } from './action-catalog.ts';
+import { SNIPPET_LIMITS } from './snippets/config.ts';
 import type { ActionCatalogView, PickedPath } from './action-catalog.ts';
 import { assembleSteps, describeAction, describeStep, gestureAction, isGestureSlot, loadKeySteps, parseStepRequest, stepsOf } from './multi-step.ts';
 import type { ActionSummary, KeyStepsResult, StepBuildContext, StepView } from './multi-step.ts';
@@ -80,6 +81,15 @@ export interface DeckView {
   strip: StripSettingsView;
   /** v1.4 (T3): follow-the-frontmost-app switches (`followApps`, defaults when absent). */
   follow: { enabled: boolean; defaultPage?: string };
+  /** v1.4 (T4) snippet library, for the Snippets editor and the "Snippet…" action. */
+  snippets: SnippetLibraryView;
+}
+
+export interface SnippetLibraryView {
+  items: Array<{ id: string; name: string; text: string }>;
+  maxSnippets: number;
+  maxName: number;
+  maxText: number;
 }
 
 export interface StripSettingsView {
@@ -140,6 +150,12 @@ export function deckView(snapshot: ProfileSnapshot, platform: Platform, imageHas
     limits: { maxLabel: LIMITS.maxLabel, maxPageName: LIMITS.maxPageName, maxPages: LIMITS.maxPages },
     strip: stripSettings(snapshot),
     ...t3View(snapshot),
+    snippets: {
+      items: (config.snippets ?? []).map((sn) => ({ id: sn.id, name: sn.name, text: sn.text })),
+      maxSnippets: SNIPPET_LIMITS.maxSnippets,
+      maxName: SNIPPET_LIMITS.maxName,
+      maxText: SNIPPET_LIMITS.maxText,
+    },
   };
 }
 

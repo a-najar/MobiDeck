@@ -1435,3 +1435,46 @@ select.search {
 .follow-input {
   width: 160px;
 }
+
+/* ---- v1.4 (T4) clipboard history + snippets -------------------------------------------- */
+#clipboard-card .warn-line {
+  margin: 6px 0;
+}
+.clip-max-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.search.compact {
+  width: auto;
+  padding: 2px 6px;
+}
+.snippet-row .snippet-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.snippet-dialog {
+  width: min(520px, 92vw);
+}
+.snippet-dialog .area {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.snippet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.snippet-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+#snippet-list {
+  margin-top: 6px;
+}

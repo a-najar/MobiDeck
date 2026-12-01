@@ -11,16 +11,16 @@ import type { LiveKeyConfig, ToggleConfig } from './live/config.ts';
 import type { Action, MediaCommand, MeetingApp, MeetingCommand } from './actions/types.ts';
 import { MEETING_APP_NAMES, MEETING_SHORTCUTS } from './live/meeting.ts';
 import { MAX_SHELL_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH, MAX_APP_LENGTH, normaliseHttpUrl } from './actions/validate.ts';
-import { DEFAULT_MULTI_DELAY_MS, MAX_DELAY_STEP_MS, MAX_MULTI_ACTIONS, MAX_MULTI_DELAY_MS, MAX_MULTI_TOTAL_DELAY_MS } from './actions/validate.ts';
+import { DEFAULT_MULTI_DELAY_MS, MAX_CLIP_INDEX, MAX_DELAY_STEP_MS, MAX_MULTI_ACTIONS, MAX_MULTI_DELAY_MS, MAX_MULTI_TOTAL_DELAY_MS } from './actions/validate.ts';
 import { hotkeyUnavailableReason, splitHotkey } from './actions/keys.ts';
 import { deriveIcon } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { slugify } from './profile-editor.ts';
 import type { PlatformKey } from './profile-editor.ts';
 
-export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced' | 'live' | 'meeting';
+export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced' | 'live' | 'meeting' | 'clipboard';
 /** Which form the window shows before adding (every form also has a label field). */
-export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell';
+export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell' | 'snippet' | 'clip';
 
 export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
   { id: 'media', name: 'Media' },
@@ -31,6 +31,7 @@ export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
   // v1.4 (track T1)
   { id: 'live', name: 'Live & toggles' },
   { id: 'meeting', name: 'Meetings' },
+  { id: 'clipboard', name: 'Clipboard & snippets' },
 ];
 
 /** macOS players the media keys can target (Windows media keys go to whichever player is active). */
@@ -50,6 +51,10 @@ export interface ActionParams {
   command?: string;
   /** macOS media player (one of MEDIA_PLAYERS); absent = whatever is playing (system media keys). */
   player?: string;
+  /** v1.4 (T4): id of a snippet of the profile's library. */
+  snippet?: string;
+  /** v1.4 (T4): which recent clipboard item to paste, 1-based ("1" = newest). */
+  clip?: string;
 }
 
 export interface PickedPath {
@@ -287,6 +292,23 @@ function buildShell(params: ActionParams, ctx: BuildContext): BuildResult {
   return key('shell', labelOr(params, baseName(firstWord)), 'command', 'terminal', { [ctx.platform]: { type: 'shell', command } });
 }
 
+// v1.4 (T4). The snippet id is checked against the profile's library when the edit is validated.
+const SNIPPET_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function buildSnippet(params: ActionParams): BuildResult {
+  const id = params.snippet;
+  if (!id) return fail('Choose a snippet first (add one under Snippets if the list is empty).');
+  if (!SNIPPET_ID.test(id)) return fail('That snippet is not in the list.');
+  return key('snippet', labelOr(params, 'Snippet'), 'snippet', 'snippet', { type: 'snippet', snippet: id });
+}
+
+function buildPasteClip(params: ActionParams): BuildResult {
+  const raw = params.clip ?? '1';
+  const n = /^[1-9][0-9]?$/.test(raw) ? Number(raw) : NaN;
+  if (!(n >= 1 && n <= MAX_CLIP_INDEX + 1)) return fail(`Choose a clipboard item from 1 to ${MAX_CLIP_INDEX + 1}.`);
+  return key('clip', labelOr(params, `Clip ${n}`), 'clip', 'clipboard', { type: 'pasteClip', index: n - 1 });
+}
+
 // ---------------------------------------------------------------------------------------------
 // The catalogue
 
@@ -443,6 +465,9 @@ const ENTRIES: readonly Entry[] = [
   // v1.4 (track T1)
   ...LIVE_ENTRIES,
   ...MEETING_ENTRIES,
+  // v1.4 (T4) Clipboard & snippets
+  { id: 'snippet', category: 'clipboard', name: 'Snippet…', icon: 'snippet', defaultLabel: 'Snippet', form: 'snippet', kind: 'snippet', platforms: BOTH, hints: { mac: 'Types a saved text', windows: 'Types a saved text' }, build: buildSnippet },
+  { id: 'paste-clip', category: 'clipboard', name: 'Paste recent clipboard item…', icon: 'clipboard', defaultLabel: 'Clip 1', form: 'clip', kind: 'clip', platforms: BOTH, hints: { mac: 'Needs clipboard history', windows: 'Needs clipboard history' }, build: buildPasteClip },
 ];
 
 const BY_ID: ReadonlyMap<string, Entry> = new Map(ENTRIES.map((e) => [e.id, e]));
@@ -531,6 +556,8 @@ const PARAM_LIMITS: Readonly<Record<Exclude<keyof ActionParams, 'keys'>, number>
   path: MAX_PICKED_PATH,
   command: MAX_SHELL_LENGTH,
   player: 32,
+  snippet: 64,
+  clip: 2,
 };
 const SINGLE_LINE = new Set(['label', 'url', 'path', 'player']);
 

@@ -16,6 +16,9 @@ import type { KeyGestureSlot, KeyStepsResult, StepRequest, StepView } from '../s
 
 /** v1.4 (T2): a new step checked and described by main, or why it can't be a step. */
 export type StepDescription = { ok: true; step: StepView } | { ok: false; message: string };
+export type { SnippetLibraryView } from '../src/deck-service.ts';
+export type { ClipboardSettingsView } from './clipboard-model.ts';
+import type { ClipboardSettingsView } from './clipboard-model.ts';
 
 export type CompanionStatus = 'starting' | 'running' | 'port-in-use' | 'config-error' | 'error';
 export type AccessibilityState = 'allowed' | 'not-allowed' | 'not-applicable';
@@ -96,6 +99,10 @@ export interface MobiDeckApi {
   loadSteps(keyId: string, gesture: KeyGestureSlot): Promise<KeyStepsResult>;
   /** Builds and describes one new step (catalogue entry, app or pause) so the list can show it. */
   describeStep(step: StepRequest): Promise<StepDescription>;
+  // Clipboard history (v1.4 T4). Machine setting, OFF by default; snippets are deck edits (applyEdit).
+  getClipboardSettings(): Promise<ClipboardSettingsView>;
+  /** Saves settings.json; resolves with what is now in effect. */
+  setClipboardSettings(settings: { enabled: boolean; maxItems: number }): Promise<ClipboardSettingsView>;
 }
 
 export type PickKind = 'file' | 'folder';

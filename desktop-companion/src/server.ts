@@ -330,7 +330,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     }
     const keyId = msg.keyId;
     // v1.4: snippet / pasteClip become plain actions here (track T4; identity until then).
-    const prepareContext: PrepareContext = { config, now, ...(clipboard ? { clipboard } : {}) };
+    const prepareContext: PrepareContext = { config, now, platform, ...(clipboard ? { clipboard } : {}) };
     const prepared = await prepareAction(action, prepareContext);
     if (!prepared.ok) return reply(false, prepared.message);
     const built = buildCommands(prepared.action, platform);

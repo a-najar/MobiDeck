@@ -34,6 +34,7 @@ import { createFollowAppService } from './follow/service.ts';
 import { createFrontmostHub } from './follow/shared-frontmost.ts';
 import { createClipboardHistory } from './clipboard/history.ts';
 import type { ClipboardReader } from './clipboard/history.ts';
+import { createOsClipboardReader } from './clipboard/os-reader.ts';
 import { createRemoteInput } from './remote-input/service.ts';
 import type { RemoteInput } from './remote-input/service.ts';
 import { loadSettings, saveSettings } from './settings.ts';
@@ -231,10 +232,12 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   const keyStates = createKeyStateHub();
   const live = createLiveKeyService({ hub: keyStates, platform, deps: { ...systemLiveDeps({ platform, executor, imageLoader, logger }), ...options.live } });
   const follow = createFollowAppService({ frontmost: frontmostHub.subscriber() });
+  // Real reader (pbpaste-like JXA / PowerShell): only polled while history is on and a phone is connected.
+  const clipboardReader = options.clipboardReader ?? createOsClipboardReader(platform);
   const clipboard = createClipboardHistory({
     hub: keyStates,
     settings: settings.clipboardHistory,
-    ...(options.clipboardReader ? { reader: options.clipboardReader } : {}),
+    ...(clipboardReader ? { reader: clipboardReader } : {}),
   });
   const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput });
   const featuresFor = (s: MachineSettings): ServerFeature[] => [

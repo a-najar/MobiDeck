@@ -19,9 +19,12 @@ import type { ActionParams, NewKey } from './action-catalog.ts';
 import type { Action } from './actions/types.ts';
 import { GESTURE_FIELD, gestureBlocker, isDelayMs, isExtraGesture, isGestureSlot, mergeForPlatform, parseStepRequests } from './multi-step.ts';
 import type { ExtraGestureSlot, KeyGestureSlot, StepRequest } from './multi-step.ts';
-import { MAX_MULTI_DELAY_MS } from './actions/validate.ts';
+import { MAX_CLIP_INDEX, MAX_MULTI_DELAY_MS } from './actions/validate.ts';
 import { applyT3Edit, dropFollowAppsFor, parseT3EditRequest } from './follow/editor.ts';
 import type { T3Edit } from './follow/editor.ts';
+import { removeSnippet, setSnippet } from './snippets/edit.ts';
+import { SNIPPET_LIMITS } from './snippets/config.ts';
+import { addClipboardPage } from './clipboard/page-edit.ts';
 
 export type PlatformKey = 'mac' | 'windows';
 type Raw = Record<string, unknown>;
@@ -58,7 +61,13 @@ export type ProfileEdit =
   | { kind: 'clearGestureAction'; keyId: string; gesture: ExtraGestureSlot }
 
   /** v1.4 folders and follow-the-frontmost-app (track T3; see follow/editor.ts). */
-  | T3Edit;
+  | T3Edit
+  /** v1.4 (T4): adds a snippet to the library (no `id`) or changes the one with `id`. */
+  | { kind: 'setSnippet'; id?: string; name: string; text: string }
+  /** v1.4 (T4): removes a snippet no key uses. */
+  | { kind: 'removeSnippet'; id: string }
+  /** v1.4 (T4): a new page of "paste recent clipboard item n" keys. */
+  | { kind: 'addClipboardPage'; count?: number };
 
 /**
  * What the window may send: like ProfileEdit, but apps are named by path only (main looks them
@@ -468,6 +477,15 @@ export function applyEdit(profile: unknown, edit: ProfileEdit, platform: Platfor
     case 'setFollowApps':
       draft = applyT3Edit(copy, edit);
       break;
+    case 'setSnippet':
+      draft = setSnippet(copy, edit);
+      break;
+    case 'removeSnippet':
+      draft = removeSnippet(copy, edit.id);
+      break;
+    case 'addClipboardPage':
+      draft = addClipboardPage(copy, edit.count);
+      break;
   }
   if (!draft.ok) return draft;
   const after = validateProfileConfig(draft.profile);
@@ -554,9 +572,25 @@ export function parseEditRequest(input: unknown): EditRequest | undefined {
     }
     case 'clearGestureAction':
       return isId(r['keyId']) && isExtraGesture(r['gesture']) ? { kind: 'clearGestureAction', keyId: r['keyId'], gesture: r['gesture'] } : undefined;
+    case 'setSnippet':
+      if ((r['id'] !== undefined && !isId(r['id'])) || !isText(r['name']) || !isSnippetText(r['text'])) return undefined;
+      return { kind: 'setSnippet', name: r['name'], text: r['text'], ...(r['id'] === undefined ? {} : { id: r['id'] as string }) };
+    case 'removeSnippet':
+      return isId(r['id']) ? { kind: 'removeSnippet', id: r['id'] } : undefined;
+    case 'addClipboardPage': {
+      const count = r['count'];
+      if (count !== undefined && !(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_CLIP_INDEX + 1)) return undefined;
+      return count === undefined ? { kind: 'addClipboardPage' } : { kind: 'addClipboardPage', count };
+    }
     default:
       return parseT3EditRequest(r);
   }
+}
+
+/** Snippet text: multi-line; control characters other than tab / newline are refused. */
+function isSnippetText(value: unknown): value is string {
+  // eslint-disable-next-line no-control-regex
+  return typeof value === 'string' && value.length <= SNIPPET_LIMITS.maxText && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
 }
 
 function parseSetStrip(r: Raw): EditRequest | undefined {

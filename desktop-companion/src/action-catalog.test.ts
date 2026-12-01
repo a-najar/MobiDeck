@@ -29,6 +29,8 @@ function sampleParams(entryId: string, platform: PlatformKey): { params: ActionP
     }
     case 'shell-command':
       return { params: { command: 'echo hi' }, picked: [] };
+    case 'snippet':
+      return { params: { snippet: 'sig' }, picked: [] };
     default:
       return { params: {}, picked: [] };
   }
@@ -36,7 +38,7 @@ function sampleParams(entryId: string, platform: PlatformKey): { params: ActionP
 
 /** Wraps a built key in a one-key profile and runs the normal config validator on it. */
 function validates(key: Record<string, unknown>): void {
-  const profile = { name: 'T', columns: 1, rows: 1, pages: [{ id: 'p', name: 'P', keys: [{ id: 'k', slot: 0, ...key }] }] };
+  const profile = { name: 'T', columns: 1, rows: 1, pages: [{ id: 'p', name: 'P', keys: [{ id: 'k', slot: 0, ...key }] }], snippets: [{ id: 'sig', name: 'Sig', text: 'hi' }] };
   const result = validateProfileConfig(profile);
   assert.equal(result.ok, true, JSON.stringify(result));
 }
@@ -72,7 +74,9 @@ describe('action catalogue', () => {
         // v1.4: toggle and live keys are defined by `toggle` / `live`; everything else runs an action.
         assert.ok(key.action || key.toggle || key.live, `${id}: a catalogue key always does something`);
         if (!key.action) continue;
-        const commands = buildCommands(key.action, platform);
+        // snippet / pasteClip become a `text` action at press time (actions/prepare.ts).
+        const pressTime = 'type' in key.action && (key.action.type === 'snippet' || key.action.type === 'pasteClip');
+        const commands = buildCommands(pressTime ? { type: 'text', text: 'prepared' } : key.action, platform);
         assert.equal(commands.ok, true, `${id} on ${platform}: ${JSON.stringify(commands)}`);
       }
     }
@@ -245,7 +249,7 @@ describe('action catalogue', () => {
     const mac = actionCatalogView('mac', 24);
     const all = mac.categories.flatMap((c) => c.entries);
     assert.deepEqual(all.map((e) => e.id).sort(), [...CATALOG_ENTRY_IDS].sort());
-    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced', 'Live & toggles', 'Meetings']);
+    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced', 'Live & toggles', 'Meetings', 'Clipboard & snippets']);
     assert.ok(all.every((e) => isIconName(e.icon) && e.available));
     assert.ok(!JSON.stringify(mac).includes('"type"'), 'no actions in the view');
     const win = actionCatalogView('windows', 24).categories.flatMap((c) => c.entries);

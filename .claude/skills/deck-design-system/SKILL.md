@@ -207,6 +207,14 @@ innermost folder. Navigation logic lives in `domain/remote/DeckNavigation.kt` (p
 the composable in `ui/remote/FolderNavigation.kt`. A follow-app `showPage` jump animates through
 the same pager scroll as the rail chevrons.
 
+**Clipboard and snippet keys (v1.4)** are ordinary keys: the desktop gives them the `clipboard`
+/ `snippet` symbols and does all the work at press time. A clipboard key's preview (≤ 24 chars)
+arrives as a `keyState` **label** override and is drawn like any other override — no special
+component, no extra panel. Treat that label as private user content: never log it, never put it in
+a toast, notification, accessibility announcement beyond the key's own label, or saved state, and
+drop it with the other overrides on each layout / disconnect. A "Clipboard" page is just a page the
+desktop added to the layout.
+
 ## 9. Review checklist
 
 - [ ] Zero `androidx.compose.material` imports; no Material-named lookalikes re-exported

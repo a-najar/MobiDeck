@@ -36,6 +36,7 @@ import {
   stringList,
 } from './model.ts';
 import type { AppEntry, AppState, PickKind, PickedPathView } from './model.ts';
+import { clipboardSettingsView, parseClipboardSettingsInput, withClipboardSettings } from './clipboard-model.ts';
 
 const isMac = process.platform === 'darwin';
 const ACCESSIBILITY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -438,6 +439,15 @@ function registerIpc(): void {
     fromOurWindow(event) ? deckService.keySteps(keyId, gesture) : { ok: false, message: 'Not allowed.' });
   ipcMain.handle('mobideck:multistep-describe', (event, step: unknown) =>
     fromOurWindow(event) ? deckService.describeStep(step) : { ok: false, message: 'Not allowed.' });
+  // v1.4 (T4) clipboard history switch. Only this window can turn it on; never part of a deck.
+  ipcMain.handle('mobideck:clipboard-get-settings', (event) => (fromOurWindow(event) ? clipboardSettingsView(companion?.settings()) : undefined));
+  ipcMain.handle('mobideck:clipboard-set-settings', (event, value: unknown) => {
+    const next = parseClipboardSettingsInput(value);
+    if (!fromOurWindow(event) || !companion || !next) return clipboardSettingsView(companion?.settings());
+    companion.setSettings(withClipboardSettings(companion.settings(), next));
+    logger.info(`Clipboard history ${next.enabled ? `on (last ${next.maxItems} items, memory only)` : 'off'}.`);
+    return clipboardSettingsView(companion.settings());
+  });
 }
 
 function hardenWebContents(): void {
