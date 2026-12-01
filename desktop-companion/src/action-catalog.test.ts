@@ -61,8 +61,17 @@ describe('action catalogue', () => {
         assert.ok(key.label.length > 0, id);
         if (key.icon !== undefined) assert.ok(isIconName(key.icon), `${id}: ${key.icon}`);
         assert.equal('glyph' in key, false);
-        validates({ label: key.label, action: key.action, ...(key.icon ? { icon: key.icon } : {}), ...(key.image === null ? { image: null } : {}) });
-        assert.ok(key.action, `${id}: catalogue actions always have an action`);
+        validates({
+          label: key.label,
+          ...(key.action ? { action: key.action } : {}),
+          ...(key.toggle ? { toggle: key.toggle } : {}),
+          ...(key.live ? { live: key.live } : {}),
+          ...(key.icon ? { icon: key.icon } : {}),
+          ...(key.image === null ? { image: null } : {}),
+        });
+        // v1.4: toggle and live keys are defined by `toggle` / `live`; everything else runs an action.
+        assert.ok(key.action || key.toggle || key.live, `${id}: a catalogue key always does something`);
+        if (!key.action) continue;
         const commands = buildCommands(key.action, platform);
         assert.equal(commands.ok, true, `${id} on ${platform}: ${JSON.stringify(commands)}`);
       }
@@ -71,7 +80,7 @@ describe('action catalogue', () => {
 
   it('platform-limited entries are exactly the ones Windows cannot send', () => {
     const macOnly = CATALOG_ENTRY_IDS.filter((id) => catalogEntryPlatforms(id)!.join() === 'mac');
-    assert.deepEqual(macOnly.sort(), ['emoji', 'keep-awake', 'screenshot-full', 'sleep-display', 'wake-display']);
+    assert.deepEqual(macOnly.sort(), ['emoji', 'keep-awake', 'live-now-playing', 'screenshot-full', 'sleep-display', 'toggle-focus', 'toggle-mic', 'wake-display']);
   });
 
   it('system entries write both platform variants (portable profile), like the example profile', () => {
@@ -92,7 +101,7 @@ describe('action catalogue', () => {
   });
 
   it('display entries are mac-only shell actions with fixed commands', () => {
-    const expected = { 'sleep-display': MAC_SLEEP_DISPLAY, 'wake-display': MAC_WAKE_DISPLAY, 'keep-awake': MAC_KEEP_AWAKE } as const;
+    const expected = { 'sleep-display': MAC_SLEEP_DISPLAY, 'wake-display': MAC_WAKE_DISPLAY } as const;
     for (const [id, command] of Object.entries(expected)) {
       const built = buildCatalogKey(id, {}, ctx('mac'));
       assert.ok(built.ok, id);
@@ -236,7 +245,7 @@ describe('action catalogue', () => {
     const mac = actionCatalogView('mac', 24);
     const all = mac.categories.flatMap((c) => c.entries);
     assert.deepEqual(all.map((e) => e.id).sort(), [...CATALOG_ENTRY_IDS].sort());
-    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced']);
+    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced', 'Live & toggles', 'Meetings']);
     assert.ok(all.every((e) => isIconName(e.icon) && e.available));
     assert.ok(!JSON.stringify(mac).includes('"type"'), 'no actions in the view');
     const win = actionCatalogView('windows', 24).categories.flatMap((c) => c.entries);

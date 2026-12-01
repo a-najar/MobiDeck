@@ -34,8 +34,8 @@ describe('v1.4 delay steps in multi', () => {
 });
 
 describe('v1.4 action contracts not implemented yet', () => {
-  it('meeting / snippet / pasteClip answer "not implemented" instead of running anything', () => {
-    for (const action of [{ type: 'meeting', command: 'leave' }, { type: 'snippet', snippet: 's' }, { type: 'pasteClip', index: 0 }] as Action[]) {
+  it('snippet / pasteClip answer "not implemented" instead of running anything (meeting: live/meeting.test.ts)', () => {
+    for (const action of [{ type: 'snippet', snippet: 's' }, { type: 'pasteClip', index: 0 }] as Action[]) {
       assert.deepEqual(buildCommands(action, 'mac'), { ok: false, message: NOT_IMPLEMENTED });
     }
   });

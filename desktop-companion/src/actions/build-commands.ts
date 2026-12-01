@@ -6,6 +6,7 @@
 
 import type { Action, BuildResult, Command, MediaCommand, Platform } from './types.ts';
 import { MAC_MODIFIERS, WINDOWS_MODIFIERS, hotkeyUnavailableReason, macKey, splitHotkey, windowsKey } from './keys.ts';
+import { buildMeetingCommands } from '../live/meeting.ts';
 
 export const NOT_AVAILABLE = 'Not available on this computer';
 export const UNSUPPORTED_PLATFORM = 'Unsupported platform';
@@ -165,7 +166,7 @@ function build(action: Action, platform: 'mac' | 'windows'): BuildResult {
   if (action.type === 'delay') return { ok: false, message: 'A delay is only valid inside a multi action' };
   // v1.4 contracts whose behaviour lands with its feature track (see protocol/v1.4-plan.md).
   // `snippet` / `pasteClip` are turned into plain actions by actions/prepare.ts before this.
-  if (action.type === 'meeting') return { ok: false, message: NOT_IMPLEMENTED };
+  if (action.type === 'meeting') return buildMeetingCommands(action, platform);
   if (action.type === 'snippet' || action.type === 'pasteClip') return { ok: false, message: NOT_IMPLEMENTED };
   const single = platform === 'mac' ? buildMac(action) : buildWindows(action);
   return typeof single === 'string' ? { ok: false, message: single } : { ok: true, commands: [single] };

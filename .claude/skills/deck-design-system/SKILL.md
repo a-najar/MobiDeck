@@ -42,6 +42,7 @@ designsystem/
                DeckToggle, DeckListRow, DeckToggleRow, DeckSectionHeader, DeckTile,
                DeckTabs, DeckGlyph, DeckHintBar, DeckScaffold, DeckTopBar,
                DeckKey, DeckKeyPlaceholder (remote-deck keys; content scales with key size),
+               DeckKeyStateDecor (internal: v1.4 gauge / badge / LED layer of DeckKey),
                DeckPageIndicator (page dots), DeckTextField, DeckCodeField,
                DeckSpinner, DeckBanner
 ui/catalog/    DesignSystemCatalog: living showcase of every component (preview-only now;
@@ -150,6 +151,21 @@ art precedence is `image` → `icon` → `glyph` → label. A user `background` 
 only as a thin rounded accent bar (`DeckTheme.sizes.keyAccentBar`) inside the bottom edge,
 null → no bar. `foreground` is ignored. Don't reintroduce coloured key fills: a deck of
 saturated keys is exactly the "too many colours" problem this rule fixes.
+
+### Live state on keys (v1.4 `keyState`)
+
+`DeckKey` takes `caption`, `gauge`, `badge` and `lit`; `ui/remote/KeyStateFace.kt` resolves them
+from the desktop's override with the pure `RemoteKey.face(override)` (`domain/remote/KeyFace.kt`):
+override image → override icon → layout art; override label replaces the layout's.
+
+- **caption**: one line in `textSecondary` under the label (CPU %, artist, date). Art shrinks to
+  make room; never a second colour.
+- **gauge** (0..1): a `keyAccentBar`-thin bar along the bottom edge, `accent` on a `divider`
+  track. It takes the place of the user accent bar while shown.
+- **badge**: count in an `accentDeep` pill with `onAccent` text at the top end, capped at "99+".
+- **lit** (an "on" toggle): `surfaceHigh` fill, the icon tinted `accent`, and a small accent LED
+  top-start. Off and unknown look the same as a normal key. The phone **never** flips a toggle
+  itself; only the desktop's `on` lights it. Toggle keys expose "On"/"Off" as `stateDescription`.
 
 ## 7. Window / platform
 

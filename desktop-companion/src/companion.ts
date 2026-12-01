@@ -29,6 +29,7 @@ import { createLevelsSource, systemSliderBackends } from './strip/levels.ts';
 import { createKeyStateHub } from './keystate/hub.ts';
 import { createLiveKeyService } from './live/service.ts';
 import type { LiveDeps } from './live/service.ts';
+import { systemLiveDeps } from './live/system.ts';
 import { createFollowAppService } from './follow/service.ts';
 import { createClipboardHistory } from './clipboard/history.ts';
 import type { ClipboardReader } from './clipboard/history.ts';
@@ -225,7 +226,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     events.settingsError?.(message);
   }
   const keyStates = createKeyStateHub();
-  const live = createLiveKeyService({ hub: keyStates, platform, deps: { executor, ...options.live } });
+  const live = createLiveKeyService({ hub: keyStates, platform, deps: { ...systemLiveDeps({ platform, executor, imageLoader, logger }), ...options.live } });
   const follow = createFollowAppService({});
   const clipboard = createClipboardHistory({
     hub: keyStates,
