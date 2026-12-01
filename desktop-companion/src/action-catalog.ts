@@ -10,6 +10,7 @@
 import type { LiveKeyConfig, ToggleConfig } from './live/config.ts';
 import type { Action, MediaCommand } from './actions/types.ts';
 import { MAX_SHELL_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH, MAX_APP_LENGTH, normaliseHttpUrl } from './actions/validate.ts';
+import { DEFAULT_MULTI_DELAY_MS, MAX_DELAY_STEP_MS, MAX_MULTI_ACTIONS, MAX_MULTI_DELAY_MS, MAX_MULTI_TOTAL_DELAY_MS } from './actions/validate.ts';
 import { hotkeyUnavailableReason, splitHotkey } from './actions/keys.ts';
 import { deriveIcon } from './icons.ts';
 import type { IconName } from './icons.ts';
@@ -392,6 +393,8 @@ export interface ActionCatalogView {
   categories: ActionCategoryView[];
   players: string[];
   limits: { label: number; text: number; url: number; command: number };
+  /** v1.4 (T2): limits of the multi-step editor (steps include pauses; all values in ms). */
+  multiStep: { maxSteps: number; maxDelayMs: number; maxStepDelayMs: number; maxTotalDelayMs: number; defaultDelayMs: number };
 }
 
 export function actionCatalogView(platform: PlatformKey | 'unsupported', maxLabel: number): ActionCatalogView {
@@ -416,6 +419,13 @@ export function actionCatalogView(platform: PlatformKey | 'unsupported', maxLabe
     })),
     players: [...MEDIA_PLAYERS],
     limits: { label: maxLabel, text: MAX_TEXT_LENGTH, url: MAX_URL_LENGTH, command: MAX_SHELL_LENGTH },
+    multiStep: {
+      maxSteps: MAX_MULTI_ACTIONS,
+      maxDelayMs: MAX_MULTI_DELAY_MS,
+      maxStepDelayMs: MAX_DELAY_STEP_MS,
+      maxTotalDelayMs: MAX_MULTI_TOTAL_DELAY_MS,
+      defaultDelayMs: DEFAULT_MULTI_DELAY_MS,
+    },
   };
 }
 

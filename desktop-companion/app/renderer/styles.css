@@ -1220,3 +1220,138 @@ select.search {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---- v1.4 (T2): multi-step editor and hold / double-tap ---------------------------------- */
+
+.steps-dialog {
+  width: 520px;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.steps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+}
+
+.step-row.pause {
+  background: transparent;
+  border: 1px dashed #3a414d;
+}
+
+.step-number {
+  width: 18px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.step-title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.step-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-ms {
+  width: 90px;
+  padding: 4px 6px;
+}
+
+.step-ms.invalid {
+  border-color: var(--danger);
+}
+
+.step-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.steps-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.steps-settings .field[hidden] {
+  display: none;
+}
+
+.gestures-dialog {
+  width: 480px;
+  max-width: 100%;
+}
+
+.gesture-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gesture-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 10px;
+}
+
+.gesture-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gesture-head .step-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.slot .key-badges {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+}
+
+.slot .key-badge {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: rgba(26, 147, 238, 0.25);
+  color: var(--text);
+}

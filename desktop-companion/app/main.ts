@@ -433,6 +433,11 @@ function registerIpc(): void {
     if (!fromOurWindow(event)) return;
     await shell.openPath(profilePath);
   });
+  // v1.4 (T2) multi-step editor: views only; the steps are built and checked in deckService.
+  ipcMain.handle('mobideck:multistep-load', (event, keyId: unknown, gesture: unknown) =>
+    fromOurWindow(event) ? deckService.keySteps(keyId, gesture) : { ok: false, message: 'Not allowed.' });
+  ipcMain.handle('mobideck:multistep-describe', (event, step: unknown) =>
+    fromOurWindow(event) ? deckService.describeStep(step) : { ok: false, message: 'Not allowed.' });
 }
 
 function hardenWebContents(): void {
@@ -464,6 +469,7 @@ async function captureForDevelopment(path: string, pickerPath: string | undefine
     await target.webContents.executeJavaScript("document.getElementById('picker-close')?.click()");
   }
   await captureActionPickerForDevelopment(target);
+  await captureMultiStepForDevelopment(target);
   if (stripPath) {
     await target.webContents.executeJavaScript("document.getElementById('tab-strip')?.click()");
     await new Promise((r) => setTimeout(r, Number(process.env['MOBIDECK_DEV_STRIP_WAIT_MS'] ?? 2500) || 2500));
@@ -609,4 +615,36 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (screenshot) await captureForDevelopment(screenshot, process.env['MOBIDECK_DEV_PICKER_SCREENSHOT'], process.env['MOBIDECK_DEV_STRIP_SCREENSHOT']);
   });
+}
+
+/**
+ * Development aid only (v1.4, T2): MOBIDECK_DEV_STEPS_SCREENSHOT=<png> opens the steps editor of the
+ * first key; MOBIDECK_DEV_GESTURES_SCREENSHOT=<png> opens its "Hold and double-tap" dialog.
+ */
+async function captureMultiStepForDevelopment(target: BrowserWindow): Promise<void> {
+  const stepsPath = process.env['MOBIDECK_DEV_STEPS_SCREENSHOT'];
+  const gesturesPath = process.env['MOBIDECK_DEV_GESTURES_SCREENSHOT'];
+  if (!stepsPath && !gesturesPath) return;
+  const { writeFileSync } = await import('node:fs');
+  const js = (code: string): Promise<unknown> => target.webContents.executeJavaScript(code);
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 900));
+  const clickPopover = async (label: string): Promise<void> => {
+    await js("document.querySelector('#grid .slot:not(.empty)')?.click()");
+    await settle();
+    await js(`[...document.querySelectorAll('#popover button')].find((b) => b.textContent === ${JSON.stringify(label)})?.click()`);
+    await settle();
+  };
+  if (gesturesPath) {
+    await clickPopover('Hold / 2×…');
+    writeFileSync(gesturesPath, (await target.webContents.capturePage()).toPNG());
+    logger.info(`Saved gestures capture to ${gesturesPath}`);
+    await js("document.getElementById('gestures-close')?.click()");
+    await settle();
+  }
+  if (stepsPath) {
+    await clickPopover('Steps…');
+    writeFileSync(stepsPath, (await target.webContents.capturePage()).toPNG());
+    logger.info(`Saved steps capture to ${stepsPath}`);
+    await js("document.getElementById('steps-close')?.click()");
+  }
 }

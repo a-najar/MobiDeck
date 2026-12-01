@@ -16,6 +16,10 @@ import { isIconName } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { parseActionParams } from './action-catalog.ts';
 import type { ActionParams, NewKey } from './action-catalog.ts';
+import type { Action } from './actions/types.ts';
+import { GESTURE_FIELD, gestureBlocker, isDelayMs, isExtraGesture, isGestureSlot, mergeForPlatform, parseStepRequests } from './multi-step.ts';
+import type { ExtraGestureSlot, KeyGestureSlot, StepRequest } from './multi-step.ts';
+import { MAX_MULTI_DELAY_MS } from './actions/validate.ts';
 
 export type PlatformKey = 'mac' | 'windows';
 type Raw = Record<string, unknown>;
@@ -42,7 +46,14 @@ export type ProfileEdit =
   | { kind: 'renamePage'; pageId: string; name: string }
   | { kind: 'removePage'; pageId: string }
   /** v1.2 Touch strip switches and control-strip order; leaves `items` / `apps` untouched. */
-  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] };
+  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] }
+  /**
+   * v1.4 (T2): gives a key's tap / hold / double-tap an action built in main (from the catalogue or
+   * the multi-step editor; never from the window). Keeps the key's face; `label` renames it (tap only).
+   */
+  | { kind: 'setGestureAction'; keyId: string; gesture: KeyGestureSlot; action: Action; label?: string }
+  /** v1.4 (T2): removes a key's hold / double-tap action (the phone stops waiting for that gesture). */
+  | { kind: 'clearGestureAction'; keyId: string; gesture: ExtraGestureSlot };
 
 /**
  * What the window may send: like ProfileEdit, but apps are named by path only (main looks them
@@ -53,7 +64,11 @@ export type EditRequest =
   | { kind: 'setApp'; keyId: string; appPath: string }
   | { kind: 'addAction'; pageId: string; slot?: number; entryId: string; params: ActionParams }
   | { kind: 'setAction'; keyId: string; entryId: string; params: ActionParams }
-  | Exclude<ProfileEdit, { kind: 'addApp' } | { kind: 'setApp' } | { kind: 'addKey' } | { kind: 'replaceAction' }>;
+  /** v1.4 (T2): a key's tap / hold / double-tap becomes these steps (one step: a plain action). */
+  | { kind: 'setSteps'; keyId: string; gesture: KeyGestureSlot; steps: StepRequest[]; delayMs: number; label?: string }
+  /** v1.4 (T2): a new key running these steps. */
+  | { kind: 'addSteps'; pageId: string; slot?: number; steps: StepRequest[]; delayMs: number; label: string }
+  | Exclude<ProfileEdit, { kind: 'addApp' } | { kind: 'setApp' } | { kind: 'addKey' } | { kind: 'replaceAction' } | { kind: 'setGestureAction' }>;
 
 export type EditOutcome =
   | { ok: true; profile: Raw; config: ProfileConfig; pageId?: string; keyId?: string }
@@ -365,6 +380,29 @@ function setStrip(profile: Raw, edit: Extract<ProfileEdit, { kind: 'setStrip' }>
   return { ok: true, profile };
 }
 
+function setGestureAction(profile: Raw, config: ProfileConfig, edit: Extract<ProfileEdit, { kind: 'setGestureAction' }>, platform: PlatformKey): Draft {
+  const found = locateKey(profile, edit.keyId);
+  const parsed = config.pages.flatMap((p) => p.keys).find((k) => k.id === edit.keyId);
+  if (!found || !parsed) return fail('That key no longer exists.');
+  const blocked = gestureBlocker(parsed, edit.gesture);
+  if (blocked) return fail(blocked);
+  const field = GESTURE_FIELD[edit.gesture];
+  found.key[field] = structuredClone(mergeForPlatform(parsed[field], edit.action, platform)) as unknown as Raw;
+  if (edit.label !== undefined && edit.gesture === 'tap') {
+    const label = edit.label.replace(/\s+/g, ' ').trim();
+    if (label.length > LIMITS.maxLabel) return fail(`Labels can be at most ${LIMITS.maxLabel} characters.`);
+    found.key['label'] = label;
+  }
+  return { ok: true, profile, pageId: String(found.page['id']), keyId: edit.keyId };
+}
+
+function clearGestureAction(profile: Raw, edit: Extract<ProfileEdit, { kind: 'clearGestureAction' }>): Draft {
+  const found = locateKey(profile, edit.keyId);
+  if (!found) return fail('That key no longer exists.');
+  delete found.key[GESTURE_FIELD[edit.gesture]];
+  return { ok: true, profile, pageId: String(found.page['id']), keyId: edit.keyId };
+}
+
 /**
  * Applies one edit to a copy of `profile` (the parsed profile.json) and re-validates the result.
  * The input is never mutated. `profile` must itself be a valid profile.
@@ -410,6 +448,12 @@ export function applyEdit(profile: unknown, edit: ProfileEdit, platform: Platfor
       break;
     case 'setStrip':
       draft = setStrip(copy, edit);
+      break;
+    case 'setGestureAction':
+      draft = setGestureAction(copy, before.config, edit, platform);
+      break;
+    case 'clearGestureAction':
+      draft = clearGestureAction(copy, edit);
       break;
   }
   if (!draft.ok) return draft;
@@ -482,6 +526,21 @@ export function parseEditRequest(input: unknown): EditRequest | undefined {
       return isId(r['pageId']) ? { kind: 'removePage', pageId: r['pageId'] } : undefined;
     case 'setStrip':
       return parseSetStrip(r);
+    case 'setSteps': {
+      const steps = parseStepRequests(r['steps']);
+      if (!steps || !isId(r['keyId']) || !isGestureSlot(r['gesture']) || !isDelayMs(r['delayMs'], MAX_MULTI_DELAY_MS)) return undefined;
+      if (r['label'] !== undefined && !isText(r['label'])) return undefined;
+      return { kind: 'setSteps', keyId: r['keyId'], gesture: r['gesture'], steps, delayMs: r['delayMs'], ...(r['label'] === undefined ? {} : { label: r['label'] as string }) };
+    }
+    case 'addSteps': {
+      const steps = parseStepRequests(r['steps']);
+      if (!steps || !isId(r['pageId']) || !isDelayMs(r['delayMs'], MAX_MULTI_DELAY_MS) || !isText(r['label'])) return undefined;
+      if (r['slot'] !== undefined && !isSlot(r['slot'])) return undefined;
+      if (steps.some((s) => 'keep' in s)) return undefined; // a new key has nothing to keep
+      return { kind: 'addSteps', pageId: r['pageId'], steps, delayMs: r['delayMs'], label: r['label'], ...(r['slot'] === undefined ? {} : { slot: r['slot'] as number }) };
+    }
+    case 'clearGestureAction':
+      return isId(r['keyId']) && isExtraGesture(r['gesture']) ? { kind: 'clearGestureAction', keyId: r['keyId'], gesture: r['gesture'] } : undefined;
     default:
       return undefined;
   }

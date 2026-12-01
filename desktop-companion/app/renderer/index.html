@@ -95,7 +95,8 @@
 
         <p class="editor-foot muted small">
           Click an empty key to add an app or an action, a key to rename it, change it, pick its icon or remove it, or drag keys to rearrange them
-          (drop on a page tab to move them there). Changes reach your phone right away. Multi-step actions are made in
+          (drop on a page tab to move them there). A key's <b>Steps…</b> runs several actions in a row, and <b>Hold / 2×…</b> adds
+          actions for press-and-hold and double-tap. Changes reach your phone right away. Everything else is in
           <button id="open-profile" class="link" type="button">profile.json</button>.
         </p>
         </div>
@@ -153,6 +154,53 @@
     </div>
 
     <div id="popover" class="popover" role="dialog" aria-label="Key" hidden></div>
+
+    <!-- v1.4 (T2): hold / double-tap and the multi-step editor. Before the picker so it opens on top. -->
+    <div id="gestures" class="overlay" hidden>
+      <div class="dialog gestures-dialog" role="dialog" aria-modal="true" aria-labelledby="gestures-title">
+        <div class="dialog-head">
+          <h2 id="gestures-title">Hold and double-tap</h2>
+          <button id="gestures-close" class="btn icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="muted small">
+          Give the key a second action for a press-and-hold (half a second) and a third for a double-tap. The phone
+          only waits for a second tap on keys that have a double-tap action, so their taps answer about 0.3 s later.
+        </p>
+        <div id="gestures-rows" class="gesture-rows"></div>
+      </div>
+    </div>
+
+    <div id="steps-editor" class="overlay" hidden>
+      <form id="steps-form" class="dialog steps-dialog" role="dialog" aria-modal="true" aria-labelledby="steps-title" novalidate>
+        <div class="dialog-head">
+          <h2 id="steps-title">Steps</h2>
+          <button id="steps-close" class="btn icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <p id="steps-hint" class="muted small"></p>
+        <ol id="steps-list" class="steps-list" aria-label="Steps"></ol>
+        <p id="steps-empty" class="muted small pad">No steps yet. Add one from the same list of actions as a key.</p>
+        <div class="button-row">
+          <button id="steps-add" class="btn" type="button">Add step…</button>
+          <button id="steps-add-pause" class="btn" type="button">Add pause</button>
+        </div>
+        <div class="steps-settings">
+          <div class="field">
+            <label class="field-label" for="steps-delay">Pause between steps (ms)</label>
+            <input id="steps-delay" class="search" type="number" min="0" step="50" />
+          </div>
+          <div id="steps-label-field" class="field">
+            <label class="field-label" for="steps-label">Label</label>
+            <input id="steps-label" class="search" type="text" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <p id="steps-total" class="muted small"></p>
+        <p id="steps-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="steps-cancel" class="btn" type="button">Cancel</button>
+          <button id="steps-save" class="btn primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
 
     <div id="picker" class="overlay" hidden>
       <div class="dialog picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">

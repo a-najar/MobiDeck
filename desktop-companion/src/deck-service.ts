@@ -6,18 +6,20 @@
 // and pushes the layout to phones, exactly as for a hand edit: one write, one reload, one
 // broadcast (and the server skips re-sending an identical layout).
 
-import { LIMITS, keyIcon } from './config.ts';
+import { LIMITS, findKey, keyIcon } from './config.ts';
 import type { ConfigKey } from './config.ts';
 import type { Platform } from './actions/types.ts';
 import { singleOpenApp } from './images/source.ts';
 import type { InstalledApp } from './apps/installed-apps.ts';
-import { applyEdit, nodeWriterFs, parseEditRequest, snapshotFromText, writeProfile } from './profile-editor.ts';
+import { applyEdit, nodeWriterFs, parseEditRequest, slugify, snapshotFromText, writeProfile } from './profile-editor.ts';
 import type { ProfileEdit, ProfileSnapshot, WriterFs } from './profile-editor.ts';
 import { CONTROL_IDS, DEFAULT_STRIP_CONFIG } from './strip/config.ts';
 import type { ControlId } from './strip/config.ts';
 import type { IconName } from './icons.ts';
 import { actionCatalogView, buildCatalogKey } from './action-catalog.ts';
 import type { ActionCatalogView, PickedPath } from './action-catalog.ts';
+import { assembleSteps, describeAction, describeStep, gestureAction, isGestureSlot, loadKeySteps, parseStepRequest, stepsOf } from './multi-step.ts';
+import type { ActionSummary, KeyStepsResult, StepBuildContext, StepView } from './multi-step.ts';
 
 export interface DeckKeyView {
   id: string;
@@ -36,6 +38,17 @@ export interface DeckKeyView {
   app?: string;
   /** "app" keys open an app on this computer; anything else is "other". */
   kind: 'app' | 'other';
+  /** v1.4 (T2): the extra gestures phones get for this key (only when it has any). */
+  gestures?: ('hold' | 'double')[];
+  /** v1.4 (T2): what press-and-hold / double-tap run, as text for the editor. */
+  holdAction?: ActionSummary;
+  doubleAction?: ActionSummary;
+  /** v1.4 (T2): number of steps (pauses included) when the tap runs a multi-step action. */
+  steps?: number;
+  /** v1.4 (T2): the tap is not an action (toggle / folder / back key): no steps editor for it. */
+  tapLocked?: true;
+  /** v1.4 (T2): folder and back keys can't have gestures. */
+  noGestures?: true;
 }
 
 export interface DeckPageView {
@@ -98,6 +111,10 @@ export interface DeckService {
   apply(request: unknown, baseRevision: unknown): ApplyResponse;
   /** The action picker's list for this platform (names and icons only, no actions). */
   actionCatalog(): ActionCatalogView;
+  /** v1.4 (T2): the steps of a key's tap / hold / double-tap, for the multi-step editor. */
+  keySteps(keyId: unknown, gesture: unknown): KeyStepsResult;
+  /** v1.4 (T2): checks and describes one new step before it goes in the editor's list. */
+  describeStep(request: unknown): { ok: true; step: StepView } | { ok: false; message: string };
 }
 
 export function deckView(snapshot: ProfileSnapshot, platform: Platform, imageHashes: ReadonlyMap<string, string>): DeckView {
@@ -139,12 +156,35 @@ function keyView(key: ConfigKey, platform: Platform, imageHashes: ReadonlyMap<st
   const hash = imageHashes.get(key.id);
   if (hash !== undefined) view.imageHash = hash;
   if (app !== undefined) view.app = app;
+  addGestureViews(view, key, platform);
   return view;
+}
+
+function addGestureViews(view: DeckKeyView, key: ConfigKey, platform: Platform): void {
+  const gestures: ('hold' | 'double')[] = [];
+  if (key.holdAction) {
+    gestures.push('hold');
+    view.holdAction = describeAction(key.holdAction, platform);
+  }
+  if (key.doubleAction) {
+    gestures.push('double');
+    view.doubleAction = describeAction(key.doubleAction, platform);
+  }
+  if (gestures.length > 0) view.gestures = gestures;
+  const tap = key.action?.type === undefined && key.action !== undefined && platform !== 'unsupported' ? key.action[platform] : key.action;
+  if (tap?.type === 'multi') view.steps = tap.actions.length;
+  if (key.toggle || key.folder !== undefined || key.back) view.tapLocked = true;
+  if (key.folder !== undefined || key.back) view.noGestures = true;
 }
 
 export function createDeckService(options: DeckServiceOptions): DeckService {
   const fs = options.fs ?? nodeWriterFs;
   const { platform } = options;
+  const stepContext = (p: 'mac' | 'windows'): StepBuildContext => ({
+    platform: p,
+    findPickedPath: (path) => options.findPickedPath?.(path),
+    findApp: (path) => options.findApp(path),
+  });
 
   const read = (): { ok: true; snapshot: ProfileSnapshot } | { ok: false; message: string } => {
     let text: string;
@@ -192,6 +232,17 @@ export function createDeckService(options: DeckServiceOptions): DeckService {
         edit = request.kind === 'addAction'
           ? { kind: 'addKey', pageId: request.pageId, key: built.key, ...(request.slot === undefined ? {} : { slot: request.slot }) }
           : { kind: 'replaceAction', keyId: request.keyId, key: built.key };
+      } else if (request.kind === 'setSteps' || request.kind === 'addSteps') {
+        if (platform === 'unsupported') return { ok: false, message: 'Actions can only be added on macOS and Windows.' };
+        // v1.4 (T2): every step is built here (catalogue / app scan / kept from profile.json).
+        const key = request.kind === 'setSteps' ? findKey(current.snapshot.config, request.keyId) : undefined;
+        if (request.kind === 'setSteps' && !key) return { ok: false, message: 'That key no longer exists.' };
+        const kept = key && request.kind === 'setSteps' ? stepsOf(gestureAction(key, request.gesture), platform).steps : [];
+        const built = assembleSteps(request.steps, request.delayMs, kept, stepContext(platform));
+        if (!built.ok) return { ok: false, message: built.message };
+        edit = request.kind === 'setSteps'
+          ? { kind: 'setGestureAction', keyId: request.keyId, gesture: request.gesture, action: built.action, ...(request.label === undefined ? {} : { label: request.label }) }
+          : { kind: 'addKey', pageId: request.pageId, key: { idBase: `multi-${slugify(request.label, 'steps')}`, label: request.label.trim() || 'Steps', action: built.action }, ...(request.slot === undefined ? {} : { slot: request.slot }) };
       } else {
         edit = request;
       }
@@ -216,6 +267,20 @@ export function createDeckService(options: DeckServiceOptions): DeckService {
 
     actionCatalog() {
       return actionCatalogView(platform, LIMITS.maxLabel);
+    },
+
+    keySteps(keyId, gesture) {
+      if (typeof keyId !== 'string' || !isGestureSlot(gesture)) return { ok: false, message: 'That key was not understood.' };
+      const current = read();
+      if (!current.ok) return current;
+      return loadKeySteps(current.snapshot.config, keyId, gesture, platform);
+    },
+
+    describeStep(rawRequest) {
+      const request = parseStepRequest(rawRequest);
+      if (!request || 'keep' in request) return { ok: false, message: 'That step was not understood.' };
+      if (platform === 'unsupported') return { ok: false, message: 'Actions can only be added on macOS and Windows.' };
+      return describeStep(request, stepContext(platform));
     },
   };
 }
