@@ -22,6 +22,8 @@ import type {
 } from '../model.ts';
 import { ICON_PATHS, iconPaths } from './icons.ts';
 import { formatKeys, recordShortcut } from './shortcut.ts';
+import { initProfiles } from './profiles.ts';
+import { renderPairingQr } from './pairing-qr.ts';
 
 declare global {
   interface Window {
@@ -140,6 +142,7 @@ function render(state: AppState): void {
 
   byId('pairing').hidden = state.status !== 'running';
   byId('code').textContent = pairingCode(state.pairingCode);
+  renderPairingQr(state);
   const addresses = byId('addresses');
   addresses.replaceChildren(
     ...(state.addresses.length > 0 ? state.addresses.map((a) => el('li', undefined, a)) : [el('li', undefined, 'No LAN address — is Wi-Fi connected?')]),
@@ -165,6 +168,7 @@ byId('retry').addEventListener('click', () => void api.retry());
 byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility());
 api.onState(render);
 void api.getState().then(render);
+initProfiles(api);
 
 // =============================================================================================
 // Deck editor
