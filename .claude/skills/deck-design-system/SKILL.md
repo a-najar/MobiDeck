@@ -172,6 +172,30 @@ bottom bar. Pages change by swipe (`HorizontalPager`) or the rail chevrons. Mess
 over the grid (`DeckBanner` overlay) rather than taking rows. Don't reintroduce fixed-size
 key content: everything inside `DeckKey` is proportional to the key's shorter side.
 
+### Trackpad & keyboard mode (v1.4)
+
+`ui/remote/TrackpadPane.kt` replaces the deck area, so the rail stays where it is. It opens
+from a rail button (the `trackpad` symbol) that only shows while the desktop advertises
+`pointer` or `keyboard`. Back, or the header arrow, returns to the keys. The same rules apply as
+everywhere else:
+
+- **Calm surface.** One `surfaceRaised` pad on `shapes.large` with a muted `trackpad` symbol
+  and a caption hint. Don't add grids, gradients or coloured borders.
+- **Haptics.** Use `LocalDeckHaptics`, never the platform API. A tap or click plays `KeyDown`,
+  a hold-to-drag plays `Grab`, and releasing the drag plays `KeyUp`.
+- **Keyboard access.** `Left click` / `Right click` buttons sit under the pad so D-pad and
+  keyboard users can click without gestures.
+- **Special keys.** The special-key bar uses small `KeyCap`s: a lowercase text label or a
+  rotated `ChevronRight` for the arrows, and every one needs a `contentDescription`. Modifiers
+  are one-shot toggles, lit with `accent`. The bar scrolls sideways and has padding inside the
+  scroll so focus rings aren't clipped.
+- **Pure logic in `domain/remote`.** Gesture recognition (`TrackpadGestureRecognizer`), the
+  acceleration curve (`PointerAcceleration`) and keyboard diffing (`RemoteTyping`) are plain
+  Kotlin with JVM tests, and the composable only feeds them events. Pointer and scroll messages
+  are coalesced to 60/s or fewer in `WebSocketDeckRemote`, not in the UI.
+- **Previews.** Gate IME and focus side effects on `LocalInspectionMode`, because the preview
+  renderer draws a soft keyboard for any focused text field.
+
 ## 9. Review checklist
 
 - [ ] Zero `androidx.compose.material` imports; no Material-named lookalikes re-exported

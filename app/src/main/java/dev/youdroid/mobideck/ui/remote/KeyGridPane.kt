@@ -89,12 +89,13 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
     val railOnStart = cutout.getLeft(density, direction) > cutout.getRight(density, direction)
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
+    val trackpad = rememberTrackpadMode(state)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight
-        val rail = @Composable { DeckRail(state, profile.pages.size, actions, landscape, onSettings = { settingsOpen = true }) }
+        val rail = @Composable { DeckRail(state, profile.pages.size, actions, landscape, onSettings = { settingsOpen = true }, trackpad = trackpad) }
         val deck = @Composable { modifier: Modifier ->
             Box(modifier) {
-                DeckArea(state, profile, actions, Modifier.fillMaxSize())
+                if (trackpad.isOpen) TrackpadPane(state.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize()) else DeckArea(state, profile, actions, Modifier.fillMaxSize())
                 if (settingsOpen) {
                     DeckSettingsPanel(
                         stripPosition = state.stripPosition,
@@ -300,7 +301,7 @@ private fun KeyGrid(
 
 /** Disconnect + connection status at one end, page navigation in the middle. */
 @Composable
-private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit) {
+private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit, trackpad: TrackpadMode) {
     val spacing = DeckTheme.spacing
     val railModifier = Modifier.background(DeckTheme.colors.surface)
     // The spacer comes from the Row/Column scope so it can take the remaining space.
@@ -309,6 +310,7 @@ private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDe
         DeckIconButton(DeckIcons.Power, stringResource(R.string.remote_disconnect), onClick = actions.onDisconnect)
         ConnectionDot(state.connection)
         DeckIconButton(DeckIcons.Settings, stringResource(R.string.remote_settings), onClick = onSettings)
+        TrackpadRailButton(trackpad)
         flexSpace()
         if (pageCount > 1) {
             val index = state.pageIndex

@@ -44,6 +44,8 @@ class RemoteDeckActions(
     val onStripPositionChange: (StripPosition) -> Unit,
     val onHapticStrengthChange: (HapticStrength) -> Unit,
     val onReleaseClickChange: (Boolean) -> Unit,
+    /** v1.4 trackpad & keyboard mode (T5). */
+    val trackpad: TrackpadActions = TrackpadActions.None,
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */

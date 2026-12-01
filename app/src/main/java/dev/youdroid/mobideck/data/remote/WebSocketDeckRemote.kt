@@ -10,6 +10,9 @@ import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.KeyImageCache
 import dev.youdroid.mobideck.domain.remote.KeyModifier
 import dev.youdroid.mobideck.domain.remote.KeyStateOverride
+import dev.youdroid.mobideck.domain.remote.Motion
+import dev.youdroid.mobideck.domain.remote.MotionCoalescer
+import dev.youdroid.mobideck.domain.remote.MotionKind
 import dev.youdroid.mobideck.domain.remote.PointerButton
 import dev.youdroid.mobideck.domain.remote.RemoteInputRules
 import dev.youdroid.mobideck.domain.remote.ServerFeatures
@@ -118,16 +121,59 @@ class WebSocketDeckRemote(
 
     override fun movePointer(dx: Float, dy: Float) {
         if (!dx.isFinite() || !dy.isFinite()) return
-        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Pointer(dx.clampDelta(), dy.clampDelta()))
+        offerMotion(MotionKind.Pointer, dx, dy)
     }
 
     override fun scroll(dx: Float, dy: Float) {
         if (!dx.isFinite() || !dy.isFinite()) return
-        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Scroll(dx.clampDelta(), dy.clampDelta()))
+        offerMotion(MotionKind.Scroll, dx, dy)
     }
 
     override fun click(button: PointerButton, state: ClickState) {
+        flushMotion() // the click must land where the pointer was moved to, not before it
         sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Click(button.wire, state.wire))
+    }
+
+    // PROTOCOL.md v1.4: ≤ 60 pointer/scroll messages per second, deltas summed (never dropped).
+    // Callers may be on any thread, so the coalescer is guarded; the deferred flush runs on [scope].
+    private val motion = MotionCoalescer()
+    private var motionFlush: Job? = null
+
+    private fun offerMotion(kind: MotionKind, dx: Float, dy: Float) {
+        if (mutableState.value !is ConnectionState.Connected || ServerFeatures.POINTER !in mutableServerFeatures.value) return
+        val due = synchronized(motion) {
+            val now = nowMs()
+            motion.offer(kind, dx, dy, now).also { sent ->
+                if (sent.isEmpty() && motionFlush?.isActive != true) {
+                    val wait = motion.msUntilDue(now)
+                    motionFlush = scope.launch {
+                        delay(wait)
+                        flushMotion()
+                    }
+                }
+            }
+        }
+        due.forEach(::sendMotion)
+    }
+
+    private fun flushMotion() {
+        synchronized(motion) { motion.drain(nowMs()) }.forEach(::sendMotion)
+    }
+
+    private fun clearMotion() {
+        synchronized(motion) {
+            motion.clear()
+            motionFlush?.cancel()
+            motionFlush = null
+        }
+    }
+
+    private fun sendMotion(m: Motion) {
+        val message = when (m.kind) {
+            MotionKind.Pointer -> ClientMessage.Pointer(m.dx.clampDelta(), m.dy.clampDelta())
+            MotionKind.Scroll -> ClientMessage.Scroll(m.dx.clampDelta(), m.dy.clampDelta())
+        }
+        sendIfAdvertised(ServerFeatures.POINTER, message)
     }
 
     override fun typeText(text: String) {
@@ -191,6 +237,7 @@ class WebSocketDeckRemote(
     }
 
     private fun clearV14State() {
+        clearMotion()
         mutableServerFeatures.value = emptySet()
         mutableKeyStates.value = emptyMap()
         mutableProfiles.value = null
