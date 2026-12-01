@@ -573,6 +573,28 @@ window in front, which must be the Meet tab.
 All of this needs the same Accessibility permission as hotkeys. Windows readers and meeting
 scripts were written without a Windows PC and are **untested** there.
 
+### Multi-step keys, hold and double-tap (T2)
+
+Both are made in the window; you don't need to edit profile.json.
+
+- **Steps…** (click a key) opens the step editor: add steps from the same Actions list (or Apps tab)
+  as a key, add **pauses** (0–10000 ms), reorder with ↑ / ↓, delete with ✕, and set the **pause
+  between steps** (0–10000 ms). It saves a `multi` action. Steps are numbered and checked as you add
+  them, and the companion checks the whole list again when you save: at most 20 steps (pauses count),
+  at least one step that isn't a pause, and at most 60 s of pauses in total. **Add key → Actions →
+  Multiple steps…** makes a new key the same way. Keys with steps show a small `4×` mark in the grid.
+- **Hold / 2×…** (click a key) sets a `holdAction` and a `doubleAction`: **Choose action…** picks one
+  action, **Steps…** builds a multi-step one, **Remove** clears it. Keys show `H` / `2×` marks.
+  Toggle keys can have both (their tap stays the toggle); folder and back keys can't.
+- The window never sends an action. It sends catalogue entry ids with checked parameters, app paths
+  from the companion's own app scan, pause lengths, and `{ "keep": n }` for a step the key already has.
+  The companion builds the action and validates it like a hand edit. On a key that has separate `mac` and
+  `windows` actions, only this computer's side changes.
+- Phones get `"gestures": ["hold", "double"]` on such keys (only for the gestures the key has). The phone
+  fires **hold** after 500 ms while the finger is still down. It waits 300 ms for a second tap only on
+  keys that have a double-tap action, so every other key still answers right away. A gesture the key
+  doesn't have is answered `ok:false`. Touch strip items stay tap only.
+
 ## Platform notes
 
 ### macOS — Accessibility permission

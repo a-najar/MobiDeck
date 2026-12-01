@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.ui.remote
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ internal fun KeyStateDeckKey(
     enabled: Boolean,
     onPress: () -> Unit,
     modifier: Modifier = Modifier,
+    input: ((MutableInteractionSource) -> Modifier)? = null,
 ) {
     val face = remember(key, override) { key.face(override) }
     // Decode off the main thread; keyed by hash, so each picture is decoded once per key.
@@ -53,6 +55,7 @@ internal fun KeyStateDeckKey(
         gauge = face.gauge,
         badge = face.badge,
         lit = face.lit,
+        input = input,
         modifier = if (toggleState == null) modifier else modifier.semantics { stateDescription = toggleState },
     )
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,11 @@ enum class DeckKeyStatus { Idle, Pending, Success, Failure }
  * the date); [gauge] (0..1) draws a thin level bar along the bottom edge in place of the accent
  * bar; [badge] is a short count shown in a pill at the top end; [lit] marks an "on" toggle: a
  * raised fill, accent-tinted icon and an accent LED. All of it stays inside the calm palette.
+ *
+ * [input] (v1.4) replaces the plain click, e.g. with hold / double-tap detection. It receives the
+ * key's interaction source and must emit [androidx.compose.foundation.interaction.PressInteraction]s
+ * into it, so the key still sinks, dims and clicks like any other; it also owns the key's semantics
+ * and focus. Null (the default) is an ordinary clickable that calls [onPress].
  */
 @Composable
 fun DeckKey(
@@ -81,6 +87,7 @@ fun DeckKey(
     gauge: Float? = null,
     badge: String? = null,
     lit: Boolean = false,
+    input: ((MutableInteractionSource) -> Modifier)? = null,
 ) {
     val colors = DeckTheme.colors
     val motion = DeckTheme.motion
@@ -115,13 +122,19 @@ fun DeckKey(
             }
             .background(if (lit) colors.surfaceHigh else colors.surfaceRaised, shape)
             .border(DeckTheme.sizes.keyFeedbackStroke, outline, shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = rememberDeckIndication(shape),
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = label.ifBlank { glyph },
-                onClick = onPress,
+            .then(
+                if (input != null) {
+                    Modifier.indication(interactionSource, rememberDeckIndication(shape)).then(input(interactionSource))
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = rememberDeckIndication(shape),
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClickLabel = label.ifBlank { glyph },
+                        onClick = onPress,
+                    )
+                },
             )
             .padding(DeckTheme.spacing.xxs),
         contentAlignment = Alignment.Center,

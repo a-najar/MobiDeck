@@ -11,6 +11,11 @@ export type { StripMessage, WireStripItem } from '../src/protocol.ts';
 export type { EditRequest } from '../src/profile-editor.ts';
 export type { ActionCatalogView, ActionCategoryView, ActionEntryView, ActionForm, ActionParams } from '../src/action-catalog.ts';
 import type { ActionCatalogView } from '../src/action-catalog.ts';
+export type { ActionSummary, KeyGestureSlot, KeyStepsResult, KeyStepsView, StepRequest, StepView } from '../src/multi-step.ts';
+import type { KeyGestureSlot, KeyStepsResult, StepRequest, StepView } from '../src/multi-step.ts';
+
+/** v1.4 (T2): a new step checked and described by main, or why it can't be a step. */
+export type StepDescription = { ok: true; step: StepView } | { ok: false; message: string };
 
 export type CompanionStatus = 'starting' | 'running' | 'port-in-use' | 'config-error' | 'error';
 export type AccessibilityState = 'allowed' | 'not-allowed' | 'not-applicable';
@@ -85,6 +90,12 @@ export interface MobiDeckApi {
   onStripChanged(listener: () => void): () => void;
   /** While true, the frontmost-app watcher runs even without a phone, so the preview follows it. */
   setStripPreview(active: boolean): Promise<void>;
+
+  // Multi-step editor and gestures (v1.4, T2). Saving goes through applyEdit (setSteps / addSteps).
+  /** The current steps of a key's tap / hold / double-tap (descriptions only, no actions). */
+  loadSteps(keyId: string, gesture: KeyGestureSlot): Promise<KeyStepsResult>;
+  /** Builds and describes one new step (catalogue entry, app or pause) so the list can show it. */
+  describeStep(step: StepRequest): Promise<StepDescription>;
 }
 
 export type PickKind = 'file' | 'folder';

@@ -22,6 +22,8 @@ import type {
 } from '../model.ts';
 import { ICON_PATHS, iconPaths } from './icons.ts';
 import { formatKeys, recordShortcut } from './shortcut.ts';
+import { GESTURE_NAMES, createMultiStepEditor } from './multistep.ts';
+import type { ExtraGesture } from './multistep.ts';
 
 declare global {
   interface Window {
@@ -318,12 +320,30 @@ function keyFace(key: DeckKeyView): HTMLElement {
   return face;
 }
 
+/** v1.4 (T2): small marks for multi-step keys and keys with hold / double-tap actions. */
+function keyBadges(key: DeckKeyView): HTMLElement | undefined {
+  const marks: [string, string][] = [];
+  if (key.steps) marks.push([`${key.steps}×`, `${key.steps} steps`]);
+  if (key.holdAction) marks.push(['H', `Hold: ${key.holdAction.title}`]);
+  if (key.doubleAction) marks.push(['2×', `Double-tap: ${key.doubleAction.title}`]);
+  if (marks.length === 0) return undefined;
+  const box = el('span', 'key-badges');
+  for (const [text, title] of marks) {
+    const badge = el('span', 'key-badge', text);
+    badge.title = title;
+    box.append(badge);
+  }
+  return box;
+}
+
 function slotButton(pageId: string, slot: number, key: DeckKeyView | undefined): HTMLButtonElement {
   const button = el('button', key ? 'slot' : 'slot empty');
   button.type = 'button';
   button.dataset['slot'] = String(slot);
   if (key) {
     button.append(keyFace(key), el('span', 'label', key.label));
+    const badges = keyBadges(key);
+    if (badges) button.append(badges);
     if (key.background) {
       const accent = el('span', 'accent');
       accent.style.background = key.background;
@@ -366,6 +386,7 @@ function slotButton(pageId: string, slot: number, key: DeckKeyView | undefined):
 }
 
 function renderDeck(): void {
+  multiStep.onDeckChanged();
   const tabs = byId('tabs');
   const grid = byId('grid');
   const page = currentPage();
@@ -460,6 +481,16 @@ function openKeyPopover(anchor: HTMLElement, key: DeckKeyView): void {
     change.title = 'Give this key another app or action';
     actions.append(change);
   }
+  if (deck?.canAddApps && !key.tapLocked) {
+    const steps = action('Steps…', () => void multiStep.openForKey(key, 'tap'));
+    steps.title = 'Run several actions one after another';
+    actions.append(steps);
+  }
+  if (deck?.canAddApps && !key.noGestures) {
+    const gestures = action('Hold / 2×…', () => multiStep.openGestures(key));
+    gestures.title = 'Actions for press-and-hold and double-tap';
+    actions.append(gestures);
+  }
   const icon = action('Icon…', () => openIconChooser(key));
   icon.id = 'pop-icon';
   actions.append(icon);
@@ -536,7 +567,13 @@ byId('deck-error-open').addEventListener('click', () => void api.openProfile());
 
 // ---- app picker ---------------------------------------------------------------------------
 
-type PickerTarget = { kind: 'add'; pageId: string; slot?: number } | { kind: 'change'; keyId: string; label: string };
+type PickerTarget =
+  | { kind: 'add'; pageId: string; slot?: number }
+  | { kind: 'change'; keyId: string; label: string }
+  /** v1.4 (T2): a step for the open multi-step editor. */
+  | { kind: 'step' }
+  /** v1.4 (T2): a key's hold / double-tap action. */
+  | { kind: 'gesture'; keyId: string; label: string; gesture: ExtraGesture };
 type PickerTab = 'apps' | 'actions';
 let pickerTab: PickerTab = 'apps';
 let pickerTarget: PickerTarget | undefined;
@@ -611,13 +648,26 @@ async function openPicker(target: PickerTarget, tab: PickerTab = pickerTab): Pro
   closePopover();
   pickerTarget = target;
   returnFocus = document.activeElement as HTMLElement | null;
-  byId('picker-title').textContent = target.kind === 'change' ? `Change “${target.label}”` : 'Add a key';
+  byId('picker-title').textContent = pickerTitle(target);
   byId<HTMLInputElement>('picker-search').value = '';
   byId<HTMLInputElement>('actions-search').value = '';
   pickerActive = 0;
   actionActive = 0;
   byId('picker').hidden = false;
   await showPickerTab(tab);
+}
+
+function pickerTitle(target: PickerTarget): string {
+  switch (target.kind) {
+    case 'change':
+      return `Change “${target.label}”`;
+    case 'step':
+      return 'Add a step';
+    case 'gesture':
+      return `${GESTURE_NAMES[target.gesture]} on “${target.label}”`;
+    case 'add':
+      return 'Add a key';
+  }
 }
 
 async function showPickerTab(tab: PickerTab): Promise<void> {
@@ -655,8 +705,16 @@ function closePicker(): void {
 
 async function choose(item: AppEntry): Promise<void> {
   const target = pickerTarget;
+  if (target?.kind === 'step') {
+    const problem = await multiStep.addStep({ appPath: item.path });
+    if (problem) return toast(problem, 'error');
+  }
   closePicker();
-  if (!target) return;
+  if (!target || target.kind === 'step') return;
+  if (target.kind === 'gesture') {
+    await edit({ kind: 'setSteps', keyId: target.keyId, gesture: target.gesture, steps: [{ appPath: item.path }], delayMs: 0 });
+    return;
+  }
   if (target.kind === 'change') {
     await edit({ kind: 'setApp', keyId: target.keyId, appPath: item.path });
     return;
@@ -766,6 +824,25 @@ function renderActionList(): void {
     group.append(ul);
     groups.push(group);
   }
+  const target = pickerTarget;
+  if (target?.kind === 'add' && (!query || 'multiple steps sequence macro'.includes(query))) {
+    // v1.4 (T2): a key that runs several actions; built in the steps editor.
+    const group = el('div', 'action-group');
+    group.append(el('h3', 'group-title', 'Sequences'));
+    const ul = el('ul', 'rows');
+    const li = el('li', 'app-row');
+    li.id = 'action-multi-step';
+    li.setAttribute('role', 'option');
+    li.append(actionIcon('layers'), el('span', 'app-name', 'Multiple steps…'), el('span', 'hint', 'One key, several actions'));
+    li.addEventListener('mousedown', (event) => event.preventDefault());
+    li.addEventListener('click', () => {
+      closePicker();
+      void multiStep.openForNewKey(target.pageId, target.slot);
+    });
+    ul.append(li);
+    group.append(ul);
+    groups.push(group);
+  }
   actionActive = Math.min(actionActive, Math.max(0, actionItems.length - 1));
   list.replaceChildren(...(groups.length > 0 ? groups : [el('p', 'muted small pad', 'No actions match.')]));
   list.setAttribute('aria-activedescendant', actionItems.length ? `action-${actionActive}` : '');
@@ -869,7 +946,7 @@ function openActionForm(entry: ActionEntryView): void {
   byId('action-form-title').textContent = entry.name.replace(/…$/, '');
   const iconBox = byId('action-form-icon');
   iconBox.replaceChildren(...(iconSvg(entry.icon) ? [iconSvg(entry.icon)!] : []));
-  byId('action-submit').textContent = pickerTarget?.kind === 'change' ? 'Save' : 'Add';
+  byId('action-submit').textContent = pickerTarget?.kind === 'change' || pickerTarget?.kind === 'gesture' ? 'Save' : 'Add';
   setFormError(undefined);
 
   const fields: HTMLElement[] = [];
@@ -1055,9 +1132,16 @@ async function submitActionForm(): Promise<void> {
   if (entry.form === 'url' && !params.url?.trim()) return setFormError('Enter a web address.');
   if (entry.form === 'path' && !params.path) return setFormError('Choose a file or folder first.');
   if (entry.form === 'shell' && !params.command?.trim()) return setFormError('Enter a command.');
+  if (target.kind === 'step') {
+    const problem = await multiStep.addStep({ entryId: entry.id, params });
+    if (problem) return setFormError(problem);
+    return closePicker();
+  }
   const request: EditRequest = target.kind === 'change'
     ? { kind: 'setAction', keyId: target.keyId, entryId: entry.id, params }
-    : { kind: 'addAction', pageId: target.pageId, entryId: entry.id, params, ...(target.slot === undefined ? {} : { slot: target.slot }) };
+    : target.kind === 'gesture'
+      ? { kind: 'setSteps', keyId: target.keyId, gesture: target.gesture, steps: [{ entryId: entry.id, params }], delayMs: 0 }
+      : { kind: 'addAction', pageId: target.pageId, entryId: entry.id, params, ...(target.slot === undefined ? {} : { slot: target.slot }) };
   const result = await edit(request, true);
   if (!result) return;
   if (!result.ok) {
@@ -1355,3 +1439,15 @@ api.onStripChanged(() => {
   if (view === 'strip') void loadStrip();
 });
 renderStripSettings();
+
+// ---- v1.4 (T2): multi-step editor and hold / double-tap ----
+
+const multiStep = createMultiStepEditor({
+  api,
+  deck: () => deck,
+  catalog: ensureActionCatalog,
+  edit,
+  toast,
+  openStepPicker: () => void openPicker({ kind: 'step' }, 'actions'),
+  openGesturePicker: (key, gesture) => void openPicker({ kind: 'gesture', keyId: key.id, label: key.label || key.id, gesture }, 'actions'),
+});

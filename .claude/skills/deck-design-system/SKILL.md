@@ -102,6 +102,15 @@ so `DeckText` inside a primary button is automatically `onAccent`.
   `DeckPressHaptics(interactionSource, enabled)`: click on press, lighter click on release.
   Sliders fire `Detent` (every step, never finer than 5 %) and `Edge` at 0/100 %. Strength and
   the release click are user settings; the default local is silent (previews/tests).
+- **Key gestures (v1.4).** `DeckKey(input = …)` swaps the plain click for custom input. The input
+  gets the key's `MutableInteractionSource` and must emit `PressInteraction`s into it, so the key
+  still sinks, dims and clicks. It also owns semantics and focus: `onClick` = tap, `onLongClick` =
+  hold, and a "Double-tap" custom action. The deck uses it for hold / double-tap
+  (`ui/remote/KeyGestures.kt`, timing in the pure `domain/remote/KeyGestureDecision.kt`), and only
+  on keys that advertise a gesture while the desktop has the `gestures` feature. Every other key
+  stays a plain clickable with no added latency. A hold fires `DeckHapticEvent.Hold` (a heavy
+  click while the finger is still down) and a double-tap fires `DeckHapticEvent.DoubleTap` (two
+  quick clicks), on top of the normal press/release clicks. Touch-strip items are tap only.
 - Gamepad hints (`DeckHintBar`, `DeckTabs` L1/R1) must also be tappable on touch devices
   when they represent an action.
 

@@ -84,4 +84,7 @@
     <!-- v1.4 live keys and toggles (T1) -->
     <string name="remote_toggle_on">On</string>
     <string name="remote_toggle_off">Off</string>
+    <!-- v1.4 (T2) key gestures: accessibility action names -->
+    <string name="remote_key_hold_action">Hold</string>
+    <string name="remote_key_double_tap_action">Double-tap</string>
 </resources>
