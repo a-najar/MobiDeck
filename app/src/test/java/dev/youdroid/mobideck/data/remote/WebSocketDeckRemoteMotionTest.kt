@@ -106,6 +106,32 @@ class WebSocketDeckRemoteMotionTest {
         assertEquals(listOf("""{"type":"pointer","dx":5.0,"dy":0.0}"""), received.drop(1))
     }
 
+    @Test
+    fun `a keyboard burst over the desktop's 30 per second is paced, in order, and nothing is dropped`() = runBlocking {
+        connect()
+        // What an autocorrect / delete-word edit does: 32 Backspaces, then the replacement text.
+        repeat(32) { remote.typeKey("backspace", emptySet()) }
+        remote.typeText("the ")
+        remote.typeText("end")
+        delay(150)
+        val firstSecond = received.drop(1).size
+        assertTrue("sent $firstSecond input messages at once", firstSecond <= 25)
+        withTimeout(TIMEOUT_MS) { while (messages("typeText").isEmpty()) delay(20) }
+        delay(100)
+        val input = received.drop(1)
+        assertEquals(List(32) { """{"type":"typeKey","key":"backspace","modifiers":[]}""" }, input.take(32))
+        assertEquals(listOf("""{"type":"typeText","text":"the end"}"""), input.drop(32))
+    }
+
+    @Test
+    fun `disconnecting drops paced input that hasn't gone out yet`() = runBlocking {
+        connect()
+        repeat(30) { remote.typeKey("a", emptySet()) }
+        remote.disconnect()
+        delay(1_200)
+        assertEquals(25, received.drop(1).size)
+    }
+
     private fun messages(type: String) = received.map { Json.parseToJsonElement(it).jsonObject }
         .filter { it["type"]?.jsonPrimitive?.content == type }
 

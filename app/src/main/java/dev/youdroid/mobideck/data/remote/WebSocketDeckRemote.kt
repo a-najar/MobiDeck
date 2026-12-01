@@ -6,6 +6,7 @@ import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DeckProfiles
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.InputPacer
 import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.KeyImageCache
 import dev.youdroid.mobideck.domain.remote.KeyModifier
@@ -131,7 +132,7 @@ class WebSocketDeckRemote(
 
     override fun click(button: PointerButton, state: ClickState) {
         flushMotion() // the click must land where the pointer was moved to, not before it
-        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Click(button.wire, state.wire))
+        sendPaced(ServerFeatures.POINTER, ClientMessage.Click(button.wire, state.wire))
     }
 
     // PROTOCOL.md v1.4: ≤ 60 pointer/scroll messages per second, deltas summed (never dropped).
@@ -178,12 +179,58 @@ class WebSocketDeckRemote(
 
     override fun typeText(text: String) {
         if (!RemoteInputRules.isTypeable(text)) return
-        sendIfAdvertised(ServerFeatures.KEYBOARD, ClientMessage.TypeText(text))
+        sendPaced(ServerFeatures.KEYBOARD, ClientMessage.TypeText(text))
     }
 
     override fun typeKey(key: String, modifiers: Set<KeyModifier>) {
         if (key !in RemoteInputRules.TYPE_KEY_NAMES) return
-        sendIfAdvertised(ServerFeatures.KEYBOARD, ClientMessage.TypeKey(key, modifiers.sortedBy { it.ordinal }.map { it.wire }))
+        sendPaced(ServerFeatures.KEYBOARD, ClientMessage.TypeKey(key, modifiers.sortedBy { it.ordinal }.map { it.wire }))
+    }
+
+    // PROTOCOL.md v1.4: click + typeText + typeKey ≤ 30/s, and the desktop DROPS the excess. One
+    // keyboard edit can be 30+ messages (Backspaces then text), so they are paced, never dropped.
+    // Sends happen under the lock so the order on the wire is the order of the calls.
+    private val inputPacer = InputPacer<PacedInput>(merge = ::mergeTyping)
+    private var inputFlush: Job? = null
+
+    private data class PacedInput(val feature: String, val message: ClientMessage)
+
+    /** Two waiting `typeText`s become one while it stays within the 256-unit limit. */
+    private fun mergeTyping(queued: PacedInput, next: PacedInput): PacedInput? {
+        val a = queued.message as? ClientMessage.TypeText ?: return null
+        val b = next.message as? ClientMessage.TypeText ?: return null
+        val text = a.text + b.text
+        return if (text.length <= RemoteInputRules.MAX_TYPE_TEXT) queued.copy(message = ClientMessage.TypeText(text)) else null
+    }
+
+    private fun sendPaced(feature: String, message: ClientMessage) {
+        if (mutableState.value !is ConnectionState.Connected || feature !in mutableServerFeatures.value) return
+        synchronized(inputPacer) {
+            inputPacer.offer(PacedInput(feature, message), nowMs()).forEach { sendIfAdvertised(it.feature, it.message) }
+            scheduleInputFlush()
+        }
+    }
+
+    /** Must hold the [inputPacer] lock. */
+    private fun scheduleInputFlush() {
+        val wait = inputPacer.msUntilNext(nowMs()) ?: return
+        if (inputFlush?.isActive == true) return
+        inputFlush = scope.launch {
+            delay(wait)
+            synchronized(inputPacer) {
+                inputFlush = null
+                inputPacer.release(nowMs()).forEach { sendIfAdvertised(it.feature, it.message) }
+                scheduleInputFlush()
+            }
+        }
+    }
+
+    private fun clearPacedInput() {
+        synchronized(inputPacer) {
+            inputPacer.clear()
+            inputFlush?.cancel()
+            inputFlush = null
+        }
     }
 
     /** v1.4 client → server messages go out only while connected and while their feature is advertised. */
@@ -238,6 +285,7 @@ class WebSocketDeckRemote(
 
     private fun clearV14State() {
         clearMotion()
+        clearPacedInput()
         mutableServerFeatures.value = emptySet()
         mutableKeyStates.value = emptyMap()
         mutableProfiles.value = null
