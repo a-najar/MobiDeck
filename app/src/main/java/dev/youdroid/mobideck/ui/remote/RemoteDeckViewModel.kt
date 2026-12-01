@@ -9,6 +9,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.youdroid.mobideck.MobiDeckApplication
 import dev.youdroid.mobideck.domain.remote.ClickState
 import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.DeckLocation
+import dev.youdroid.mobideck.domain.remote.DeckNavigation
 import dev.youdroid.mobideck.domain.remote.DeckProfiles
 import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.KeyModifier
@@ -81,6 +83,7 @@ class RemoteDeckViewModel(
     private val local = MutableStateFlow(RemoteDeckUiState())
     private var discoveryJob: Job? = null
     private var localNetworkReady = false
+    private var deckTouched = false
 
     val state: StateFlow<RemoteDeckUiState> = combine(baseState(), v14State()) { ui, extra ->
         ui.copy(
@@ -97,7 +100,8 @@ class RemoteDeckViewModel(
     ))
 
     private fun baseState() = combine(remote.state, remote.keyImages, remote.strip, displayPrefs(), local) { connection, images, strip, prefs, ui ->
-        val pageCount = connection.profileOrNull()?.pages?.size ?: 0
+        val profile = connection.profileOrNull()
+        val pageCount = profile?.visiblePages?.size ?: 0
         ui.copy(
             connection = connection,
             keyImages = images,
@@ -106,6 +110,8 @@ class RemoteDeckViewModel(
             hapticStrength = prefs.hapticStrength,
             releaseClick = prefs.releaseClick,
             pageIndex = ui.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
+            // v1.4 (T3): never point at a folder the current layout doesn't have.
+            folderStack = profile?.let { DeckNavigation.sanitize(it, ui.folderStack) }.orEmpty(),
         )
     }
 
@@ -121,6 +127,12 @@ class RemoteDeckViewModel(
     init {
         viewModelScope.launch { remote.pressResults.collect(::onPressResult) }
         viewModelScope.launch { remote.showPageHints.collect(::onShowPageHint) }
+        // v1.4 (T3): the folder stack is cleared on every new layout (and on disconnect).
+        viewModelScope.launch {
+            remote.state.map { it.profileOrNull() }.distinctUntilChanged().collect {
+                local.update { ui -> ui.copy(folderStack = emptyList()) }
+            }
+        }
         viewModelScope.launch {
             remote.state.map { it.wantsDiscovery() }.distinctUntilChanged().collect { wanted ->
                 if (wanted && localNetworkReady) startDiscovery() else stopDiscovery()
@@ -174,6 +186,7 @@ class RemoteDeckViewModel(
 
     fun onKeyPressed(keyId: String) {
         if (remote.state.value !is ConnectionState.Connected) return
+        if (navigateFrom(keyId)) return // v1.4: folder / back keys never reach the desktop
         local.update { it.copy(keyFeedback = it.keyFeedback + (keyId to KeyFeedback.Pending), pressError = null) }
         remote.press(keyId)
     }
@@ -186,16 +199,41 @@ class RemoteDeckViewModel(
         remote.press(keyId, gesture)
     }
 
-    /** v1.4 folders (T3): open [pageId] on the phone; no press goes to the desktop. TODO(T3). */
-    @Suppress("UNUSED_PARAMETER")
-    fun onOpenFolder(pageId: String) = Unit
+    /** v1.4 folders (T3): open [pageId] on the phone; no press goes to the desktop. */
+    fun onOpenFolder(pageId: String) {
+        val profile = remote.state.value.profileOrNull() ?: return
+        updateLocation { DeckNavigation.openFolder(profile, it, pageId) }
+    }
 
-    /** v1.4 folders (T3): back out of the current folder (also the system Back). TODO(T3). */
-    fun onFolderBack() = Unit
+    /** v1.4 folders (T3): back out of the current folder (also the system Back). */
+    fun onFolderBack() = updateLocation(DeckNavigation::back)
 
-    /** v1.4 follow-app (T3): the desktop suggests a page. TODO(T3): jump unless the pref is off or a key is held. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun onShowPageHint(hint: ShowPageHint) = Unit
+    /** v1.4 follow-app (T3): the desktop suggests a page; jump unless the pref is off or a key is held. */
+    private fun onShowPageHint(hint: ShowPageHint) {
+        val profile = remote.state.value.profileOrNull() ?: return
+        updateLocation { location ->
+            DeckNavigation.followHint(profile, location, hint.pageId, preferences.followFrontmostApp.value, deckTouched) ?: location
+        }
+    }
+
+    /** v1.4 (T3): a finger is on the deck (a key is held), so follow-app hints must not move it. */
+    fun onDeckTouchChange(touching: Boolean) {
+        deckTouched = touching
+    }
+
+    /** Folder / back keys (and the phone's own Back key) navigate here; false for every other key. */
+    private fun navigateFrom(keyId: String): Boolean {
+        val profile = remote.state.value.profileOrNull() ?: return false
+        val current = local.value.let { DeckLocation(it.pageIndex, it.folderStack) }
+        val next = DeckNavigation.navigate(profile, current, keyId) ?: return false
+        updateLocation { next }
+        return true
+    }
+
+    private fun updateLocation(transform: (DeckLocation) -> DeckLocation) = local.update { ui ->
+        val next = transform(DeckLocation(ui.pageIndex, ui.folderStack))
+        ui.copy(pageIndex = next.pageIndex, folderStack = next.folderStack)
+    }
 
     fun onFollowFrontmostAppChange(enabled: Boolean) = preferences.setFollowFrontmostApp(enabled)
 

@@ -82,6 +82,9 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
             onHapticStrengthChange = viewModel::onHapticStrengthChange,
             onReleaseClickChange = viewModel::onReleaseClickChange,
             onKeyGesture = viewModel::onKeyGesture,
+            onFolderBack = viewModel::onFolderBack,
+            onDeckTouchChange = viewModel::onDeckTouchChange,
+            onFollowFrontmostAppChange = viewModel::onFollowFrontmostAppChange,
         ),
     )
 }

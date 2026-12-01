@@ -43,7 +43,8 @@ designsystem/
                DeckTabs, DeckGlyph, DeckHintBar, DeckScaffold, DeckTopBar,
                DeckKey, DeckKeyPlaceholder (remote-deck keys; content scales with key size),
                DeckKeyStateDecor (internal: v1.4 gauge / badge / LED layer of DeckKey),
-               DeckPageIndicator (page dots), DeckTextField, DeckCodeField,
+               DeckPageIndicator (page dots), DeckFolderBar (open-folder back + breadcrumb),
+               DeckTextField, DeckCodeField,
                DeckSpinner, DeckBanner
 ui/catalog/    DesignSystemCatalog: living showcase of every component (preview-only now;
                the app starts on ui/remote/RemoteDeckRoute)
@@ -196,6 +197,15 @@ camera band holds the rail instead of wasting space beside the keys; in portrait
 bottom bar. Pages change by swipe (`HorizontalPager`) or the rail chevrons. Messages float
 over the grid (`DeckBanner` overlay) rather than taking rows. Don't reintroduce fixed-size
 key content: everything inside `DeckKey` is proportional to the key's shorter side.
+
+**Folders (v1.4).** Folder pages (`RemotePage.hidden`) are never part of the pager or the page dots:
+the pager and the rail use `profile.visiblePages`. An open folder replaces the pager (zoom in on
+open, zoom out on leave, `DeckTheme.motion.contentDurationMs` / `pageAwayScale`) under a
+`DeckFolderBar` whose back button is always there, so a folder is never a dead end; a folder page
+without a Back key also gets one drawn in slot 0 when that slot is free. System Back leaves the
+innermost folder. Navigation logic lives in `domain/remote/DeckNavigation.kt` (pure, JVM-tested),
+the composable in `ui/remote/FolderNavigation.kt`. A follow-app `showPage` jump animates through
+the same pager scroll as the rail chevrons.
 
 ## 9. Review checklist
 

@@ -62,6 +62,10 @@
     <string name="strip_collapse">Back to keys</string>
     <string name="remote_previous_page">Previous page</string>
     <string name="remote_next_page">Next page</string>
+    <string name="remote_folder_back">Back</string>
+    <string name="remote_folder_leave">Leave folder</string>
+    <string name="settings_follow_app">Follow the computer\'s app</string>
+    <string name="settings_follow_app_hint">Jump to the page your desktop picked for the app in front, unless you are holding a key</string>
     <string name="remote_status_connected">Connected to %1$s</string>
     <string name="remote_try_again">Try again</string>
     <string name="remote_failed_unreachable">Couldn\'t reach %1$s. Check that the companion is running and that your computer\'s firewall allows it on private networks.</string>

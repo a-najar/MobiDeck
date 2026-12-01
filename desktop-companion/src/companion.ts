@@ -31,6 +31,7 @@ import { createLiveKeyService } from './live/service.ts';
 import type { LiveDeps } from './live/service.ts';
 import { systemLiveDeps } from './live/system.ts';
 import { createFollowAppService } from './follow/service.ts';
+import { createFrontmostHub } from './follow/shared-frontmost.ts';
 import { createClipboardHistory } from './clipboard/history.ts';
 import type { ClipboardReader } from './clipboard/history.ts';
 import { createRemoteInput } from './remote-input/service.ts';
@@ -196,11 +197,13 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     logger,
   });
   const stripDeps = options.strip ?? {};
+  // One frontmost-app watcher feeds both the strip and follow-the-frontmost-app (v1.4 T3).
+  const frontmostHub = createFrontmostHub('frontmost' in stripDeps ? stripDeps.frontmost : createFrontmostSource({ platform, logger }));
   const strip = createStripService({
     platform,
     logger,
     deps: {
-      frontmost: 'frontmost' in stripDeps ? stripDeps.frontmost : createFrontmostSource({ platform, logger }),
+      frontmost: frontmostHub.subscriber(),
       levels: 'levels' in stripDeps ? stripDeps.levels : createLevelsSource(platform, logger),
       sliders: stripDeps.sliders ?? systemSliderBackends(platform, executor),
       loadAppIcon:
@@ -227,7 +230,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   }
   const keyStates = createKeyStateHub();
   const live = createLiveKeyService({ hub: keyStates, platform, deps: { ...systemLiveDeps({ platform, executor, imageLoader, logger }), ...options.live } });
-  const follow = createFollowAppService({});
+  const follow = createFollowAppService({ frontmost: frontmostHub.subscriber() });
   const clipboard = createClipboardHistory({
     hub: keyStates,
     settings: settings.clipboardHistory,

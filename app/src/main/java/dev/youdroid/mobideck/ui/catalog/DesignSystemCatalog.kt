@@ -40,6 +40,7 @@ import dev.youdroid.mobideck.designsystem.component.DeckKey
 import dev.youdroid.mobideck.designsystem.component.DeckKeyStatus
 import dev.youdroid.mobideck.designsystem.component.DeckListRow
 import dev.youdroid.mobideck.designsystem.component.DeckPageIndicator
+import dev.youdroid.mobideck.designsystem.component.DeckFolderBar
 import dev.youdroid.mobideck.designsystem.component.DeckSectionHeader
 import dev.youdroid.mobideck.designsystem.component.DeckSurface
 import dev.youdroid.mobideck.designsystem.component.DeckTabs
@@ -122,6 +123,8 @@ private fun CatalogContent() {
                 DeckKey(label = "Muted", icon = deckSymbol("mic-off"), lit = true, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))
                 DeckKey(label = "Mail", icon = deckSymbol("mail"), caption = "12 unread", badge = "12", onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))
             }
+            // v1.4: the bar over an open folder (back + breadcrumb).
+            DeckFolderBar(path = listOf("Main", "Tools", "Git"), backDescription = "Leave folder", onBack = {}, modifier = Modifier.padding(horizontal = spacing.lg))
         }
         item { DeckSectionHeader(stringResource(R.string.catalog_section_symbols), Modifier.padding(horizontal = spacing.lg)) }
         item { DeckSymbolGrid(Modifier.padding(horizontal = spacing.lg)) }

@@ -46,6 +46,8 @@ internal fun DeckSettingsPanel(
     onReleaseClickChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    followFrontmostApp: Boolean = true,
+    onFollowFrontmostAppChange: (Boolean) -> Unit = {},
 ) {
     val spacing = DeckTheme.spacing
     val context = LocalContext.current
@@ -98,6 +100,12 @@ internal fun DeckSettingsPanel(
                     checked = releaseClick,
                     onCheckedChange = onReleaseClickChange,
                     enabled = hapticStrength != HapticStrength.Off,
+                )
+                DeckToggleRow(
+                    title = stringResource(R.string.settings_follow_app),
+                    subtitle = stringResource(R.string.settings_follow_app_hint),
+                    checked = followFrontmostApp,
+                    onCheckedChange = onFollowFrontmostAppChange,
                 )
                 DeckButton(stringResource(R.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))
             }

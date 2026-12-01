@@ -24,6 +24,7 @@ import { ICON_PATHS, iconPaths } from './icons.ts';
 import { formatKeys, recordShortcut } from './shortcut.ts';
 import { GESTURE_NAMES, createMultiStepEditor } from './multistep.ts';
 import type { ExtraGesture } from './multistep.ts';
+import { decorateTab, dropOnFolder, folderPopoverActions, initFolders, navigationKind, renderFolderAndFollow } from './folders.ts';
 
 declare global {
   interface Window {
@@ -380,6 +381,7 @@ function slotButton(pageId: string, slot: number, key: DeckKeyView | undefined):
     button.classList.remove('drop-target');
     const keyId = dragKeyId;
     dragKeyId = undefined;
+    if (keyId && dropOnFolder(key, keyId)) return; // v1.4: into the folder
     if (keyId && keyId !== key?.id) void edit({ kind: 'moveKey', keyId, toPageId: pageId, toSlot: slot });
   });
   return button;
@@ -415,6 +417,7 @@ function renderDeck(): void {
         renderDeck();
       });
       tab.addEventListener('dblclick', () => renamePage(p.id, p.name));
+      decorateTab(tab, p);
       tab.addEventListener('dragover', (event) => {
         if (!dragKeyId || p.id === page.id) return;
         event.preventDefault();
@@ -446,6 +449,7 @@ function renderDeck(): void {
   const cells: HTMLElement[] = [];
   for (let slot = 0; slot < slots; slot++) cells.push(slotButton(page.id, slot, bySlot.get(slot)));
   grid.replaceChildren(...cells);
+  renderFolderAndFollow();
   const needAppIcons = page.keys.some((k) => !k.imageHash && k.app);
   if (needAppIcons && !apps) void ensureApps().then(() => renderDeck());
 }
@@ -464,7 +468,7 @@ function openKeyPopover(anchor: HTMLElement, key: DeckKeyView): void {
   const pop = byId('popover');
   popoverKeyId = key.id;
   const title = el('div', 'pop-title', key.label || key.id);
-  const sub = el('div', 'muted small', key.kind === 'app' ? 'Opens an app' : 'Action');
+  const sub = el('div', 'muted small', navigationKind(key) ?? (key.kind === 'app' ? 'Opens an app' : 'Action'));
   const actions = el('div', 'pop-actions');
   const action = (label: string, onClick: () => void, cls = 'btn'): HTMLButtonElement => {
     const b = el('button', cls, label);
@@ -476,7 +480,8 @@ function openKeyPopover(anchor: HTMLElement, key: DeckKeyView): void {
     return b;
   };
   actions.append(action('Rename', () => renameKey(key)));
-  if (deck?.canAddApps) {
+  actions.append(...folderPopoverActions(key, action));
+  if (deck?.canAddApps && !navigationKind(key)) {
     const change = action('Change…', () => void openPicker({ kind: 'change', keyId: key.id, label: key.label || key.id }, key.kind === 'app' ? 'apps' : 'actions'));
     change.title = 'Give this key another app or action';
     actions.append(change);
@@ -494,7 +499,7 @@ function openKeyPopover(anchor: HTMLElement, key: DeckKeyView): void {
   const icon = action('Icon…', () => openIconChooser(key));
   icon.id = 'pop-icon';
   actions.append(icon);
-  actions.append(action('Remove', () => void edit({ kind: 'removeKey', keyId: key.id }), 'btn danger'));
+  actions.append(action('Remove', () => void edit(key.folder ? { kind: 'removeFolder', keyId: key.id } : { kind: 'removeKey', keyId: key.id }), 'btn danger'));
   pop.replaceChildren(title, sub, actions);
   pop.hidden = false;
   const r = anchor.getBoundingClientRect();
@@ -1439,6 +1444,20 @@ api.onStripChanged(() => {
   if (view === 'strip') void loadStrip();
 });
 renderStripSettings();
+initFolders({
+  deck: () => deck,
+  page: currentPage,
+  edit: (request) => edit(request),
+  ask,
+  toast,
+  showPage: (pageId) => {
+    currentPageId = pageId;
+    closePopover();
+    renderDeck();
+  },
+  listApps: () => ensureApps(),
+  icon: (name) => iconSvg(name),
+});
 
 // ---- v1.4 (T2): multi-step editor and hold / double-tap ----
 
