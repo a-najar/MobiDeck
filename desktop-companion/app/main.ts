@@ -7,7 +7,7 @@
 import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import { homedir } from 'node:os';
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CompanionStartError, startCompanion } from '../src/companion.ts';
@@ -39,6 +39,9 @@ import type { AppEntry, AppState, PickKind, PickedPathView } from './model.ts';
 import { clipboardSettingsView, parseClipboardSettingsInput, withClipboardSettings } from './clipboard-model.ts';
 import { mergeRemoteInput, remoteInputView } from './remote-input-model.ts';
 import type { RemoteInputSetResult } from './remote-input-model.ts';
+import type { DeckExportResult, PreviewOutcome } from './model.ts';
+import { encodeQr, qrRows } from '../src/profiles/qr.ts';
+import { DECK_LIMITS } from '../src/profiles/bundle.ts';
 
 const isMac = process.platform === 'darwin';
 const ACCESSIBILITY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -116,7 +119,10 @@ const catalog = createAppCatalog(() => discoverInstalledApps({ platform, homeDir
 // "Open file or folder…": only paths this process's own open dialog returned, for 10 minutes.
 const pickedPaths = createPickedPaths();
 const deckService = createDeckService({
-  profilePath,
+  // v1.4 decks: always the ACTIVE deck's file (read on every load/apply).
+  get profilePath() {
+    return companion?.profilePath ?? profilePath;
+  },
   platform,
   findApp: (path) => catalog.find(path),
   findPickedPath: (path) => pickedPaths.find(path),
@@ -163,6 +169,7 @@ async function startOrRetry(): Promise<void> {
       events: {
         pairingCodeChanged: (code) => {
           state.pairingCode = code;
+          refreshPairingQr();
           publish();
         },
         devicePaired: () => publish(),
@@ -187,6 +194,11 @@ async function startOrRetry(): Promise<void> {
           delete state.configWarning;
           publish();
         },
+        profilesChanged: () => {
+          if (companion) state.profilePath = companion.profilePath;
+          publish();
+          notifyProfilesChanged();
+        },
       },
     });
     if (stripPreviewActive) companion.holdStripPreview(true);
@@ -196,6 +208,7 @@ async function startOrRetry(): Promise<void> {
     state.addresses = companion.addresses().map((a) => `${a}:${companion!.port}`);
     state.pairingCode = companion.pairingCode;
     state.profilePath = companion.profilePath;
+    refreshPairingQr();
   } catch (error) {
     if (error instanceof CompanionStartError && error.code === 'PORT_IN_USE') {
       state.status = 'port-in-use';
@@ -314,8 +327,8 @@ function rebuildTrayMenu(): void {
     { type: 'separator' },
     { label: state.status === 'running' ? `Show pairing code (${formatPairingCode(state.pairingCode)})…` : 'Show MobiDeck…', click: showWindow },
     { label: 'Edit deck…', click: showWindow },
-    { label: 'Open profile.json', click: () => void shell.openPath(profilePath) },
-    { label: 'Reveal config folder', click: () => shell.showItemInFolder(profilePath) },
+    { label: 'Open profile.json', click: () => void shell.openPath(companion?.profilePath ?? profilePath) },
+    { label: 'Reveal config folder', click: () => shell.showItemInFolder(companion?.profilePath ?? profilePath) },
     { type: 'separator' },
     {
       label: 'Start at login',
@@ -434,7 +447,7 @@ function registerIpc(): void {
   ipcMain.handle('mobideck:pick-path', async (event, kind: unknown) => (fromOurWindow(event) && isPickKind(kind) ? pickPath(kind) : undefined));
   ipcMain.handle('mobideck:open-profile', async (event) => {
     if (!fromOurWindow(event)) return;
-    await shell.openPath(profilePath);
+    await shell.openPath(companion?.profilePath ?? profilePath);
   });
   // v1.4 (T2) multi-step editor: views only; the steps are built and checked in deckService.
   ipcMain.handle('mobideck:multistep-load', (event, keyId: unknown, gesture: unknown) =>
@@ -460,6 +473,78 @@ function registerIpc(): void {
     logger.info(`Remote input ${merged.settings.remoteInput.enabled ? 'enabled' : 'disabled'} (pointer speed ${merged.settings.remoteInput.pointerSpeed})`);
     return { ok: true, view: remoteInputView(merged.settings.remoteInput) };
   });
+  registerProfileIpc();
+}
+
+// ---- v1.4 decks: switch / create / rename / duplicate / delete / export / import (track T6) ----
+
+function notifyProfilesChanged(): void {
+  if (win && !win.isDestroyed()) win.webContents.send('mobideck:profiles-changed');
+}
+
+/** The QR of the pairing link; regenerated whenever the code rotates (codes stay single-use). */
+function refreshPairingQr(): void {
+  const uri = companion?.pairingUri();
+  if (!uri) {
+    delete state.pairingQr;
+    return;
+  }
+  const code = encodeQr(uri);
+  state.pairingQr = { size: code.size, rows: qrRows(code) };
+}
+
+const NOT_RUNNING = { ok: false as const, message: 'MobiDeck is not running.' };
+
+async function exportProfile(id: unknown): Promise<DeckExportResult> {
+  if (!companion) return NOT_RUNNING;
+  const exported = await companion.profiles.exportDeck(id);
+  if (!exported.ok) return exported;
+  const options = {
+    title: 'Export deck',
+    defaultPath: join(app.getPath('documents'), exported.fileName),
+    filters: [{ name: 'MobiDeck deck', extensions: ['json'] }],
+  };
+  const choice = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  if (choice.canceled || !choice.filePath) return { ok: false, cancelled: true };
+  writeFileSync(choice.filePath, exported.text, { mode: 0o600 });
+  logger.info(`Exported a deck to ${choice.filePath} (${exported.images} images).`);
+  return { ok: true, path: choice.filePath, images: exported.images, warnings: exported.warnings };
+}
+
+/** Only files the user picked in OUR open dialog are read; nothing in them is run or saved here. */
+async function pickDeckImport(): Promise<PreviewOutcome | undefined> {
+  if (!companion) return NOT_RUNNING;
+  const options = {
+    title: 'Import deck',
+    properties: ['openFile' as const],
+    filters: [{ name: 'MobiDeck deck', extensions: ['json', 'mobideck'] }],
+  };
+  const choice = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  const path = choice.filePaths[0];
+  if (choice.canceled || !path) return undefined;
+  try {
+    const size = statSync(path).size;
+    if (size > DECK_LIMITS.maxFileBytes) return { ok: false, message: `That file is larger than ${DECK_LIMITS.maxFileBytes / (1024 * 1024)} MiB; it is not a MobiDeck deck.` };
+    return companion.profiles.previewImport(readFileSync(path, 'utf8'));
+  } catch (error) {
+    return { ok: false, message: `Cannot read ${basename(path)}: ${(error as Error).message}` };
+  }
+}
+
+function registerProfileIpc(): void {
+  ipcMain.handle('mobideck:profiles-get', (event) => (fromOurWindow(event) ? companion?.profiles.view() : undefined));
+  ipcMain.handle('mobideck:profiles-create', (event, name: unknown) => (fromOurWindow(event) && companion ? companion.profiles.create(name) : NOT_RUNNING));
+  ipcMain.handle('mobideck:profiles-duplicate', (event, id: unknown, name: unknown) =>
+    fromOurWindow(event) && companion ? companion.profiles.duplicate(id, name) : NOT_RUNNING,
+  );
+  ipcMain.handle('mobideck:profiles-rename', (event, id: unknown, name: unknown) => (fromOurWindow(event) && companion ? companion.profiles.rename(id, name) : NOT_RUNNING));
+  ipcMain.handle('mobideck:profiles-delete', async (event, id: unknown) => (fromOurWindow(event) && companion ? companion.profiles.remove(id) : NOT_RUNNING));
+  ipcMain.handle('mobideck:profiles-select', async (event, id: unknown) => (fromOurWindow(event) && companion ? companion.profiles.select(id) : NOT_RUNNING));
+  ipcMain.handle('mobideck:profiles-export', async (event, id: unknown) => (fromOurWindow(event) ? exportProfile(id) : NOT_RUNNING));
+  ipcMain.handle('mobideck:profiles-import-pick', async (event) => (fromOurWindow(event) ? pickDeckImport() : undefined));
+  ipcMain.handle('mobideck:profiles-import-commit', (event, token: unknown, acceptRisky: unknown) =>
+    fromOurWindow(event) && companion ? companion.profiles.commitImport(token, acceptRisky === true) : NOT_RUNNING,
+  );
 }
 
 function hardenWebContents(): void {

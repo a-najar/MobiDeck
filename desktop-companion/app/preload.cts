@@ -4,6 +4,7 @@
 import type { IpcRendererEvent } from 'electron';
 import type { RemoteInputApi } from './remote-input-model.ts';
 import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, ClipboardSettingsView, DeckResult, KeyStepsResult, MobiDeckApi, PickedPathView, StepDescription, StripPreview } from './model.ts';
+import type { DeckExportResult, PreviewOutcome, ProfileOutcome, ProfilesView } from './model.ts';
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
@@ -49,6 +50,23 @@ const api: MobiDeckApi = {
   getClipboardSettings: () => ipcRenderer.invoke('mobideck:clipboard-get-settings') as Promise<ClipboardSettingsView>,
   setClipboardSettings: (settings) =>
     ipcRenderer.invoke('mobideck:clipboard-set-settings', { enabled: settings.enabled === true, maxItems: Number(settings.maxItems) }) as Promise<ClipboardSettingsView>,
+  // v1.4 decks (track T6)
+  getProfiles: () => ipcRenderer.invoke('mobideck:profiles-get') as Promise<ProfilesView | undefined>,
+  onProfilesChanged(listener) {
+    const handler = (): void => listener();
+    ipcRenderer.on('mobideck:profiles-changed', handler);
+    return () => {
+      ipcRenderer.off('mobideck:profiles-changed', handler);
+    };
+  },
+  createProfile: (name) => ipcRenderer.invoke('mobideck:profiles-create', String(name)) as Promise<ProfileOutcome>,
+  duplicateProfile: (id, name) => ipcRenderer.invoke('mobideck:profiles-duplicate', String(id), String(name)) as Promise<ProfileOutcome>,
+  renameProfile: (id, name) => ipcRenderer.invoke('mobideck:profiles-rename', String(id), String(name)) as Promise<ProfileOutcome>,
+  deleteProfile: (id) => ipcRenderer.invoke('mobideck:profiles-delete', String(id)) as Promise<ProfileOutcome>,
+  selectProfile: (id) => ipcRenderer.invoke('mobideck:profiles-select', String(id)) as Promise<ProfileOutcome>,
+  exportProfile: (id) => ipcRenderer.invoke('mobideck:profiles-export', String(id)) as Promise<DeckExportResult>,
+  pickDeckImport: () => ipcRenderer.invoke('mobideck:profiles-import-pick') as Promise<PreviewOutcome | undefined>,
+  commitDeckImport: (token, acceptRisky) => ipcRenderer.invoke('mobideck:profiles-import-commit', String(token), acceptRisky === true) as Promise<ProfileOutcome>,
 };
 
 contextBridge.exposeInMainWorld('mobideck', api);

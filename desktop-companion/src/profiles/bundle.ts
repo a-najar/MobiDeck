@@ -12,6 +12,7 @@ import { validateProfileConfig } from '../config.ts';
 import type { ProfileConfig, ValidationError } from '../config.ts';
 import type { Action } from '../actions/types.ts';
 import { MAX_IMAGE_BYTES } from '../images/png.ts';
+import type { StripItemConfig } from '../strip/config.ts';
 
 export const DECK_FORMAT = 'mobideck-deck';
 export const DECK_VERSION = 1;
@@ -113,7 +114,7 @@ export function validateDeckBundle(input: unknown): BundleResult {
 }
 
 /** Every `image` field of keys and strip buttons, with its path for error messages. */
-function forEachImageField(profile: Raw, visit: (holder: Raw, field: string, path: string) => void): void {
+export function forEachImageField(profile: Raw, visit: (holder: Raw, field: string, path: string) => void): void {
   const pages = Array.isArray(profile['pages']) ? profile['pages'] : [];
   pages.forEach((page, p) => {
     if (!isRecord(page) || !Array.isArray(page['keys'])) return;
@@ -130,14 +131,14 @@ function forEachImageField(profile: Raw, visit: (holder: Raw, field: string, pat
     });
   };
   visitItems(strip['items'], 'touchStrip.items');
-  if (Array.isArray(strip['apps'])) {
-    strip['apps'].forEach((app, a) => {
-      if (isRecord(app)) visitItems(app['items'], `touchStrip.apps[${a}].items`);
-    });
+  // profile.json writes per-app items as { "<app>": [items…] } (strip/config.ts).
+  const apps = strip['apps'];
+  if (isRecord(apps)) {
+    for (const [match, list] of Object.entries(apps)) visitItems(list, `touchStrip.apps[${JSON.stringify(match.slice(0, 40))}]`);
   }
 }
 
-/** shell and openApp actions anywhere in the profile's keys (incl. gestures, toggles, multi). */
+/** shell and openApp actions anywhere in the profile: keys (incl. gestures, toggles, multi) and the Touch strip. */
 export function riskyActions(config: ProfileConfig): RiskyAction[] {
   const out: RiskyAction[] = [];
   const walk = (action: Action | undefined, path: string): void => {
@@ -165,6 +166,17 @@ export function riskyActions(config: ProfileConfig): RiskyAction[] {
       }
     });
   });
-  // Touch-strip actions are walked by the T6 importer with the same rule (strip/config.ts types).
+  // Touch-strip buttons and scrubber entries run actions too.
+  const strip = config.touchStrip;
+  const walkItems = (items: StripItemConfig[] | undefined, base: string): void => {
+    items?.forEach((item, i) => {
+      if (item.kind === 'button') walk(item.action, `${base}[${i}].action`);
+      else if (item.kind === 'scrubber') item.items.forEach((entry, e) => walk(entry.action, `${base}[${i}].items[${e}].action`));
+    });
+  };
+  if (strip) {
+    walkItems(strip.items, 'touchStrip.items');
+    for (const app of strip.apps) walkItems(app.items, `touchStrip.apps[${JSON.stringify(app.match.slice(0, 40))}]`);
+  }
   return out;
 }

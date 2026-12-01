@@ -41,6 +41,12 @@ import { loadSettings, saveSettings } from './settings.ts';
 import type { MachineSettings } from './settings.ts';
 import { defaultFeatures } from './server.ts';
 import type { ServerFeature } from './protocol.ts';
+import { DEFAULT_PROFILE_ID, createProfileStore } from './profiles/store.ts';
+import { createProfileSwitcher } from './profiles/switcher.ts';
+import { createProfileManager } from './profiles/manager.ts';
+import type { ProfileManager } from './profiles/manager.ts';
+import { buildPairingUri } from './profiles/pairing-uri.ts';
+import { resolveUserPath } from './images/source.ts';
 
 export type { ConnectedDevice, Logger } from './server.ts';
 export type { StripPreview } from './strip/service.ts';
@@ -78,6 +84,8 @@ export interface CompanionEvents {
   stripChanged?(): void;
   /** v1.4: settings.json was invalid; defaults (privacy features off) are in effect. */
   settingsError?(message: string): void;
+  /** v1.4 profiles: the deck list or the active deck changed (window, phone or a file edit). */
+  profilesChanged?(): void;
 }
 
 export interface CompanionOptions {
@@ -115,6 +123,7 @@ export interface CompanionHandle {
   readonly serverId: string;
   readonly serverName: string;
   readonly port: number;
+  /** The ACTIVE deck's file (profile.json for the default deck, else profiles/<id>.json). */
   readonly profilePath: string;
   readonly platform: Platform;
   readonly responsibleApp: string | undefined;
@@ -137,6 +146,10 @@ export interface CompanionHandle {
   settings(): MachineSettings;
   /** Saves settings.json and applies it (clipboard history, remote input → advertised features). */
   setSettings(next: MachineSettings): void;
+  /** v1.4 decks: list / create / rename / duplicate / delete / switch / export / import. */
+  readonly profiles: ProfileManager;
+  /** v1.4 QR pairing link for the current code (undefined without a LAN address). */
+  pairingUri(): string | undefined;
   stop(): Promise<void>;
 }
 
@@ -241,9 +254,48 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   });
   const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput, ...(responsibleApp ? { responsibleApp } : {}), onAccessibilityBlocked: () => events.accessibilityBlocked?.(responsibleApp) });
   const featuresFor = (s: MachineSettings): ServerFeature[] => [
-    ...defaultFeatures({}),
+    ...defaultFeatures({ profiles }),
     ...(s.remoteInput.enabled ? (['pointer', 'keyboard'] as const) : []),
   ];
+  // v1.4 decks (track T6): profile.json is the "default" deck; settings.activeProfile picks one.
+  const profileStore = createProfileStore(dataDir);
+  let watcher: { close(): void } | undefined;
+  const profiles = createProfileSwitcher({
+    store: profileStore,
+    getActive: () => settings.activeProfile,
+    setActive(id) {
+      const next: MachineSettings = structuredClone(settings);
+      if (id === undefined) delete next.activeProfile;
+      else next.activeProfile = id;
+      saveSettings(dataDir, next);
+      settings = next;
+    },
+    async activate(id, config) {
+      logger.info(`Switched to deck "${config.name}" (${id}).`);
+      watchActiveProfile();
+      await publisher.publish(config);
+    },
+  });
+  let startConfig = loaded.config;
+  if (profiles.activeId() !== DEFAULT_PROFILE_ID) {
+    const active = profileStore.load(profiles.activeId());
+    if (active?.ok) startConfig = active.config;
+    else {
+      logger.error(`The active deck "${profiles.activeId()}" is invalid; showing profile.json instead.`);
+      delete settings.activeProfile;
+    }
+  } else if (settings.activeProfile !== undefined && settings.activeProfile !== DEFAULT_PROFILE_ID) {
+    logger.warn(`The active deck "${settings.activeProfile}" no longer exists; showing profile.json.`);
+  }
+  profiles.subscribe(() => {
+    if (started) events.profilesChanged?.();
+  });
+  const profileManager = createProfileManager({
+    store: profileStore,
+    switcher: profiles,
+    loadImage: async (spec) => imageLoader.load({ kind: 'file', path: resolveUserPath(spec, dataDir, homedir()) }),
+  });
+
   let server: CompanionServer | undefined;
   let current: { config: ProfileConfig; images: ProfileImages } = { config: loaded.config, images: NO_IMAGES };
   const publisher = createLayoutPublisher({
@@ -256,7 +308,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     logger,
     ...(options.imageWaitMs === undefined ? {} : { timeoutMs: options.imageWaitMs }),
   });
-  await publisher.publish(loaded.config);
+  await publisher.publish(startConfig);
 
   try {
     server = await startServer({
@@ -275,6 +327,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       follow,
       clipboard,
       remoteInput,
+      profiles,
       features: featuresFor(settings),
       events: {
         devicePaired: (device) => events.devicePaired?.(device),
@@ -299,20 +352,26 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     options.advertise === false
       ? undefined
       : advertise(identity, liveServer.port, (error) => logger.warn(`mDNS advertising failed (${error.message}); phones can still connect by IP.`));
-  const watcher = watchConfigFile(
-    profilePath,
-    (config) => {
-      events.configReloaded?.();
-      void publisher.publish(config);
-    },
-    {
-      info: (m) => logger.info(m),
-      error: (m) => {
-        logger.error(m);
-        events.configError?.(m);
+  // Watches the ACTIVE deck's file; a switch moves the watch (v1.4 decks).
+  function watchActiveProfile(): void {
+    watcher?.close();
+    watcher = watchConfigFile(
+      profiles.activePath(),
+      (config) => {
+        events.configReloaded?.();
+        void publisher.publish(config);
+        profiles.changed(); // a hand edit may have renamed the deck
       },
-    },
-  );
+      {
+        info: (m) => logger.info(m),
+        error: (m) => {
+          logger.error(m);
+          events.configError?.(m);
+        },
+      },
+    );
+  }
+  watchActiveProfile();
   started = true;
 
   let stopping: Promise<void> | undefined;
@@ -320,7 +379,15 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     serverId: identity.serverId,
     serverName: identity.serverName,
     port: liveServer.port,
-    profilePath,
+    get profilePath() {
+      return profiles.activePath() || profilePath;
+    },
+    profiles: profileManager,
+    pairingUri() {
+      const hosts = lanIPv4Addresses().slice(0, 4);
+      if (hosts.length === 0) return undefined;
+      return buildPairingUri({ hosts, port: liveServer.port, serverId: identity.serverId, serverName: identity.serverName, code: pairing.code });
+    },
     platform,
     responsibleApp,
     get pairingCode() {
@@ -344,6 +411,9 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     imageBytes: (hash) => current.images.byHash.get(hash) ?? strip.imageBytes(hash),
     settings: () => structuredClone(settings),
     setSettings(next) {
+      // The active deck is owned by the deck switcher; a settings form never changes it.
+      next = { ...next, ...(settings.activeProfile === undefined ? {} : { activeProfile: settings.activeProfile }) };
+      if (settings.activeProfile === undefined) delete next.activeProfile;
       saveSettings(dataDir, next);
       settings = structuredClone(next);
       clipboard.setSettings(settings.clipboardHistory);
@@ -361,7 +431,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     stop() {
       stopping ??= (async () => {
-        watcher.close();
+        watcher?.close();
         await Promise.all([mdns?.stop(), liveServer.close(), publisher.idle()]);
         strip.close();
         live.close();

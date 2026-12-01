@@ -36,6 +36,8 @@
           <h2>Pair a phone</h2>
           <p class="muted small">In the MobiDeck app, pick this computer and enter:</p>
           <p id="code" class="code" aria-label="Pairing code">––– –––</p>
+          <div id="pairing-qr" class="qr" role="img" aria-label="Pairing QR code" hidden></div>
+          <p id="pairing-qr-hint" class="muted small" hidden>Or scan this with the phone’s camera, then confirm in MobiDeck.</p>
           <p class="muted small">Or connect manually:</p>
           <ul id="addresses" class="addresses"></ul>
         </section>
@@ -70,6 +72,17 @@
             the same Accessibility permission as hotkeys.
           </p>
           <p id="ri-error" class="small ri-error" role="alert" hidden></p>
+        </section>
+
+        <section class="card" id="decks" hidden>
+          <h2>Decks</h2>
+          <ul id="deck-list" class="list deck-list" aria-label="Decks"></ul>
+          <div class="deck-buttons">
+            <button id="deck-new" class="btn" type="button">New deck</button>
+            <button id="deck-import" class="btn" type="button">Import…</button>
+          </div>
+          <p id="deck-message" class="muted small" role="status" hidden></p>
+          <p class="muted small">One deck is on your phones at a time; phones can switch it too.</p>
         </section>
 
         <section class="card">
@@ -349,6 +362,38 @@
           <button class="btn primary" type="submit">Save</button>
         </div>
       </form>
+    </div>
+
+    <div id="deck-prompt" class="overlay" hidden>
+      <form id="deck-prompt-form" class="dialog prompt" role="dialog" aria-modal="true" aria-labelledby="deck-prompt-title">
+        <h2 id="deck-prompt-title"></h2>
+        <input id="deck-prompt-input" class="search" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
+        <p class="muted small">Up to 64 characters.</p>
+        <div class="dialog-actions">
+          <button id="deck-prompt-cancel" class="btn" type="button">Cancel</button>
+          <button class="btn primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="deck-import-dialog" class="overlay" hidden>
+      <div class="dialog deck-import" role="dialog" aria-modal="true" aria-labelledby="deck-import-title">
+        <h2 id="deck-import-title">Import deck</h2>
+        <p><strong id="deck-import-name"></strong></p>
+        <p id="deck-import-summary" class="muted small"></p>
+        <div id="deck-import-risky" class="banner warn" hidden>
+          <p><strong>This deck runs commands or opens apps on this computer.</strong> Check every one. Nothing runs now —
+            only when you press the key later.</p>
+          <ul id="deck-import-risky-list" class="risky-list"></ul>
+          <label class="check"><input id="deck-import-confirm" type="checkbox" /> <span>I checked these and trust this deck</span></label>
+        </div>
+        <p id="deck-import-error" class="form-error" role="alert" hidden></p>
+        <p class="muted small">The deck is added to your list; your phones keep the current deck until you press Use.</p>
+        <div class="dialog-actions">
+          <button id="deck-import-cancel" class="btn" type="button">Cancel</button>
+          <button id="deck-import-save" class="btn primary" type="button">Import</button>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="renderer.js"></script>

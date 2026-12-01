@@ -68,6 +68,7 @@ async function pair(handle: CompanionHandle): Promise<{ client: TestClient; layo
   const layout = await client.next();
   assert.equal(layout['type'], 'layout');
   assert.equal((await client.next())['type'], 'strip'); // v1.2: the strip follows the layout
+  assert.equal((await client.next())['type'], 'profiles'); // v1.4: then the deck list
   return { client, layout };
 }
 

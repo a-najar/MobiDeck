@@ -27,6 +27,8 @@ import type { ExtraGesture } from './multistep.ts';
 import { decorateTab, dropOnFolder, folderPopoverActions, initFolders, navigationKind, renderFolderAndFollow } from './folders.ts';
 import { clipboardActionFields, initClipboardPanel, renderSnippetLibrary } from './clipboard.ts';
 import { initRemoteInput } from './remote-input.ts';
+import { initProfiles } from './profiles.ts';
+import { renderPairingQr } from './pairing-qr.ts';
 
 declare global {
   interface Window {
@@ -145,6 +147,7 @@ function render(state: AppState): void {
 
   byId('pairing').hidden = state.status !== 'running';
   byId('code').textContent = pairingCode(state.pairingCode);
+  renderPairingQr(state);
   const addresses = byId('addresses');
   addresses.replaceChildren(
     ...(state.addresses.length > 0 ? state.addresses.map((a) => el('li', undefined, a)) : [el('li', undefined, 'No LAN address — is Wi-Fi connected?')]),
@@ -171,6 +174,7 @@ byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility()
 api.onState(render);
 void api.getState().then(render);
 initRemoteInput(api);
+initProfiles(api);
 
 // =============================================================================================
 // Deck editor

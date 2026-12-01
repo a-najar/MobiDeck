@@ -55,11 +55,17 @@ class RemoteDeckActions(
     val onFollowFrontmostAppChange: (Boolean) -> Unit = {},
     /** v1.4 trackpad & keyboard mode (T5). */
     val trackpad: TrackpadActions = TrackpadActions.None,
+    /** v1.4 (T6): switch the desktop's active deck. */
+    val onSelectProfile: (String) -> Unit = {},
+    /** v1.4 (T6): the user confirmed / dismissed a scanned pairing link. */
+    val onConfirmPairingLink: () -> Unit = {},
+    val onDismissPairingLink: () -> Unit = {},
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */
 @Composable
 fun RemoteDeckScreen(state: RemoteDeckUiState, actions: RemoteDeckActions, modifier: Modifier = Modifier) {
+    state.pairingLink?.let { return PairingLinkScreen(it, actions.onConfirmPairingLink, actions.onDismissPairingLink, modifier) }
     val connection = state.connection
     if (connection.profileOrNull() != null) {
         // Deck mode: no app chrome at all — the keys are the UI. System bars are hidden while

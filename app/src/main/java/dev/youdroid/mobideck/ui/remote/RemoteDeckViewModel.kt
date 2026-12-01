@@ -26,6 +26,9 @@ import dev.youdroid.mobideck.domain.remote.TouchStrip
 import dev.youdroid.mobideck.domain.remote.StripPosition
 import dev.youdroid.mobideck.domain.remote.DeckPreferences
 import dev.youdroid.mobideck.domain.remote.parseManualAddress
+import dev.youdroid.mobideck.domain.remote.PairingLinkFlow
+import dev.youdroid.mobideck.domain.remote.PairingLinkResult
+import dev.youdroid.mobideck.domain.remote.parsePairingLink
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +73,8 @@ data class RemoteDeckUiState(
     val followFrontmostApp: Boolean = true,
     /** Open folders, outermost first (T3). Empty = on a normal page. */
     val folderStack: List<String> = emptyList(),
+    /** v1.4 (T6): a scanned pairing link waiting for the user's confirmation, or being paired. */
+    val pairingLink: PairingLinkUi? = null,
 )
 
 class RemoteDeckViewModel(
@@ -78,6 +83,7 @@ class RemoteDeckViewModel(
     private val store: PairingStore,
     private val preferences: DeckPreferences,
     private val feedbackHoldMs: Long = FEEDBACK_HOLD_MS,
+    private val pairingLinkFlow: PairingLinkFlow = PairingLinkFlow(remote, store),
 ) : ViewModel() {
 
     private val local = MutableStateFlow(RemoteDeckUiState())
@@ -237,9 +243,46 @@ class RemoteDeckViewModel(
 
     fun onFollowFrontmostAppChange(enabled: Boolean) = preferences.setFollowFrontmostApp(enabled)
 
-    /** v1.4 profiles (T6). */
+    /** v1.4 profiles (T6): switches the desktop's (global) active deck; the new layout follows. */
     fun onSelectProfile(profileId: String) {
-        if (remote.state.value is ConnectionState.Connected) remote.selectProfile(profileId)
+        if (remote.state.value !is ConnectionState.Connected) return
+        local.update { it.copy(pageIndex = 0) } // a different deck starts on its first page
+        remote.selectProfile(profileId)
+    }
+
+    // ---- v1.4 QR pairing link (T6). Never pairs without the user's tap on "Pair". ----
+    private var pairingLinkJob: Job? = null
+
+    /** A `mobideck://pair` link arrived (deep link). Malformed links are ignored. */
+    fun onPairingLink(uri: String) {
+        val link = parsePairingLink(uri) ?: return
+        pairingLinkJob?.cancel()
+        local.update { it.copy(pairingLink = PairingLinkUi(link, PairingLinkStep.Confirm)) }
+    }
+
+    /** The user confirmed the desktop's name and addresses. */
+    fun onConfirmPairingLink() {
+        val pending = local.value.pairingLink ?: return
+        if (pending.step == PairingLinkStep.Pairing) return
+        local.update { it.copy(pairingLink = pending.copy(step = PairingLinkStep.Pairing, error = null)) }
+        pairingLinkJob = viewModelScope.launch {
+            val result = pairingLinkFlow.pair(pending.link)
+            local.update { ui ->
+                when {
+                    ui.pairingLink?.link != pending.link -> ui // replaced or dismissed meanwhile
+                    result == PairingLinkResult.Paired -> ui.copy(pairingLink = null, pageIndex = 0)
+                    else -> ui.copy(pairingLink = pending.copy(step = PairingLinkStep.Confirm, error = result))
+                }
+            }
+        }
+    }
+
+    fun onDismissPairingLink() {
+        val pending = local.value.pairingLink ?: return
+        pairingLinkJob?.cancel()
+        pairingLinkJob = null
+        local.update { it.copy(pairingLink = null) }
+        if (pending.step == PairingLinkStep.Pairing) remote.disconnect()
     }
 
     // v1.4 trackpad & keyboard mode (T5). Thin pass-throughs; the remote gates them on the features.

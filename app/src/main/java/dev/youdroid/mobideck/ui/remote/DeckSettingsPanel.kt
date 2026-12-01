@@ -48,6 +48,8 @@ internal fun DeckSettingsPanel(
     modifier: Modifier = Modifier,
     followFrontmostApp: Boolean = true,
     onFollowFrontmostAppChange: (Boolean) -> Unit = {},
+    profileSwitcher: ProfileSwitcherState? = null,
+    onSelectProfile: (String) -> Unit = {},
 ) {
     val spacing = DeckTheme.spacing
     val context = LocalContext.current
@@ -107,6 +109,7 @@ internal fun DeckSettingsPanel(
                     checked = followFrontmostApp,
                     onCheckedChange = onFollowFrontmostAppChange,
                 )
+                profileSwitcher?.let { ProfileSwitcherSection(it, onSelectProfile) }
                 DeckButton(stringResource(R.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))
             }
         }

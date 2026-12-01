@@ -697,6 +697,63 @@ click and type on this computer. Switching it off releases any held button strai
   (`macInputHelperSpawn({ dryRun: true })`). It then builds every CGEvent, doesn't post it, and
   answers `ok dry <event summary>`.
 
+### Decks (profiles), deck files and QR pairing (track T6)
+
+**Several decks.** Your existing `~/.mobideck/profile.json` is the deck with id `default`. Nothing
+moves when you upgrade, so it stays active until you pick another deck. Every other deck is
+`~/.mobideck/profiles/<id>.json`. Each one uses the same format and the same validation as
+profile.json, and has the same private permissions. A deck's name is the `name` inside its file.
+Its id is made from that name when the deck is created (`Streaming Setup` → `streaming-setup`) and
+never changes. You can have up to 50 decks. The active deck is saved as `activeProfile` in
+`settings.json`. If that file is missing or invalid, MobiDeck starts on profile.json and logs why.
+
+- **Window → Decks:** **Use** switches the deck shown on every phone. **New deck** makes one empty
+  page with the current grid size. **Rename** and **Duplicate** do what they say. **Delete**
+  needs a second click to confirm. profile.json can't be deleted. If you delete the active deck,
+  every phone switches to profile.json first. The deck editor and the file watcher always work
+  on the active deck's file. The tray's "Open profile.json" opens the active deck's file too.
+- **From the phone:** Deck settings list the decks (`profiles` message), and tapping one sends
+  `selectProfile`.
+- **The active deck is global, not per phone.** A key runs its action on this one computer, so
+  if two phones showed two different decks, what a key does would depend on which phone you hold.
+  PROTOCOL.md §Profiles defines it as global too. A switch from any phone or from the window sends
+  every phone the new `layout` (with `profile.id`), its key state and a new `profiles` list.
+  `selectProfile` counts toward the press rate limit. An unknown id gets `UNKNOWN_PROFILE`, and a
+  deck with errors is never offered or switched to.
+
+**Export a deck (Export…).** This writes one file, `<name>.mobideck.json` (PROTOCOL.md "Deck
+file"). Every key and Touch-strip picture **file** is embedded as PNG and its path is replaced by
+`bundle:<sha256>`, so no local path (which may contain your user name) leaves the computer.
+`app:<name>` icons stay as references, and the other computer draws its own. A picture that
+can't be loaded is left out, and the window says so. The file is at most 8 MiB and holds at most
+200 images. `settings.json` (clipboard history, remote input, the active deck) is **never**
+included. The file **does** contain your actions, including shell commands, so share it only with
+people you trust.
+
+**Import a deck (Import…).** You pick the file in the system's open dialog; the window can't name
+a path itself.
+
+- **Validation:** the file must be at most 8 MiB and a valid profile. Every image's bytes must
+  match its hash, and every `bundle:` reference must name an image in the file. If anything is
+  wrong, nothing is imported.
+- **Nothing runs and nothing is saved during the preview.** The window lists every `shell` and
+  `openApp` action, from keys (including hold, double-tap, toggles and multi steps) and from the
+  Touch strip. Each one must be confirmed with "I checked these and trust this deck" before
+  **Import** is enabled. The main process refuses the save without that confirmation.
+- **Saving:** images go to `~/.mobideck/images/<sha256>.png`, and the deck becomes a new,
+  inactive deck. Your phones keep the current deck until you press **Use**. The preview token is
+  single-use and expires after 10 minutes.
+
+**QR pairing.** The pairing card shows a QR code of
+`mobideck://pair?v=1&host=…&port=…&id=<serverId>&name=…&code=<current code>` (PROTOCOL.md "Pairing
+link"), with up to four LAN addresses. The code inside is the normal pairing code. It is still
+single-use, it rotates after every pairing and after 5 wrong tries, and the QR is redrawn every
+time it rotates. The phone never pairs silently: it shows this computer's name and addresses and
+pairs only after you tap **Pair**. It also drops the connection, and keeps no token, if the
+computer that answers has a different `serverId`. The QR encoder (`src/profiles/qr.ts`) is a small
+built-in one (byte mode, error correction M), so there is no new dependency. Its tests decode the
+output again and check the Reed–Solomon codes.
+
 ## Platform notes
 
 ### macOS — Accessibility permission

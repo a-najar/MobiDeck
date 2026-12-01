@@ -9,6 +9,8 @@ export type { ApplyResponse, DeckKeyView, DeckPageView, DeckResult, DeckView, St
 export type { StripPreview } from '../src/strip/service.ts';
 export type { StripMessage, WireStripItem } from '../src/protocol.ts';
 export type { EditRequest } from '../src/profile-editor.ts';
+export type { ImportPreviewView, PreviewOutcome, ProfileOutcome, ProfileView, ProfilesView } from '../src/profiles/manager.ts';
+import type { PreviewOutcome, ProfileOutcome, ProfilesView } from '../src/profiles/manager.ts';
 export type { ActionCatalogView, ActionCategoryView, ActionEntryView, ActionForm, ActionParams } from '../src/action-catalog.ts';
 import type { ActionCatalogView } from '../src/action-catalog.ts';
 export type { ActionSummary, KeyGestureSlot, KeyStepsResult, KeyStepsView, StepRequest, StepView } from '../src/multi-step.ts';
@@ -54,6 +56,13 @@ export interface AppState {
   /** App that macOS attributes keystrokes to (normally "MobiDeck"). */
   responsibleApp?: string;
   profilePath?: string;
+  /** v1.4: QR code of the pairing link for the current code ("1"/"0" rows, no quiet zone). */
+  pairingQr?: PairingQrView;
+}
+
+export interface PairingQrView {
+  size: number;
+  rows: string[];
 }
 
 /** The narrow API the preload script exposes to the window as `window.mobideck`. */
@@ -103,7 +112,23 @@ export interface MobiDeckApi {
   getClipboardSettings(): Promise<ClipboardSettingsView>;
   /** Saves settings.json; resolves with what is now in effect. */
   setClipboardSettings(settings: { enabled: boolean; maxItems: number }): Promise<ClipboardSettingsView>;
+  // v1.4 decks (profiles), export / import
+  getProfiles(): Promise<ProfilesView | undefined>;
+  onProfilesChanged(listener: () => void): () => void;
+  createProfile(name: string): Promise<ProfileOutcome>;
+  duplicateProfile(id: string, name: string): Promise<ProfileOutcome>;
+  renameProfile(id: string, name: string): Promise<ProfileOutcome>;
+  deleteProfile(id: string): Promise<ProfileOutcome>;
+  selectProfile(id: string): Promise<ProfileOutcome>;
+  /** Shows the save dialog in main; the deck file is written there. */
+  exportProfile(id: string): Promise<DeckExportResult>;
+  /** Shows the open dialog in main and validates the file; nothing is saved yet. */
+  pickDeckImport(): Promise<PreviewOutcome | undefined>;
+  /** Saves the previewed deck. `acceptRisky` must be true when the preview listed risky actions. */
+  commitDeckImport(token: string, acceptRisky: boolean): Promise<ProfileOutcome>;
 }
+
+export type DeckExportResult = { ok: true; path: string; images: number; warnings: string[] } | { ok: false; message: string } | { ok: false; cancelled: true };
 
 export type PickKind = 'file' | 'folder';
 

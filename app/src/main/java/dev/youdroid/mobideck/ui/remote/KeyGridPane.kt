@@ -107,6 +107,8 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
                         onDismiss = { settingsOpen = false },
                         followFrontmostApp = state.followFrontmostApp,
                         onFollowFrontmostAppChange = actions.onFollowFrontmostAppChange,
+                        profileSwitcher = state.profileSwitcher(),
+                        onSelectProfile = actions.onSelectProfile,
                     )
                 }
             }
