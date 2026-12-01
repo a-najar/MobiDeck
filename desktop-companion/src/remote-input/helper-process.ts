@@ -20,7 +20,8 @@ export interface SpawnSpec {
 
 /** The parts of a ChildProcess the driver uses. */
 export interface HelperChild {
-  stdin: { write(chunk: string): boolean; end(): void } | null;
+  /** `on('error')` is how a real pipe reports EPIPE; unhandled, it would crash the whole app. */
+  stdin: { write(chunk: string): boolean; end(): void; on?(event: 'error', listener: (error: Error) => void): unknown } | null;
   stdout: { on(event: 'data', listener: (chunk: Buffer | string) => void): unknown } | null;
   on(event: 'exit', listener: (code: number | null) => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
@@ -103,6 +104,9 @@ export function createHelperProcess(options: HelperProcessOptions): HelperProces
     }
     spawned.on('error', () => detach(spawned));
     spawned.on('exit', () => detach(spawned));
+    // A helper that died (or closed its stdin) makes the next write fail with EPIPE on the pipe,
+    // emitted as an 'error' event: without a listener Node throws it and takes MobiDeck down.
+    spawned.stdin?.on?.('error', () => detach(spawned));
     spawned.stdout?.on('data', (chunk) => {
       if (child !== spawned) return;
       buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');

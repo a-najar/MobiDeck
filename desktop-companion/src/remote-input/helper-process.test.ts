@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHelperProcess, HELPER_UNAVAILABLE } from './helper-process.ts';
+import { createHelperProcess, HELPER_UNAVAILABLE, realSpawn } from './helper-process.ts';
 import { createFakeHelper } from '../testing/remote-input-fakes.ts';
 
 const spec = { file: '/bin/fake', args: ['x'], env: { A: '1' } };
@@ -99,5 +99,30 @@ describe('createHelperProcess', () => {
       },
     });
     assert.deepEqual(await helper.send('p'), { kind: 'err', message: HELPER_UNAVAILABLE });
+  });
+
+  it('a helper whose stdin pipe broke (EPIPE) fails the command instead of crashing the app', async () => {
+    // A real, harmless child: plain Node that closes its stdin and idles (no OS input involved).
+    const crashes: unknown[] = [];
+    const onUncaught = (error: unknown): void => {
+      crashes.push(error);
+    };
+    process.on('uncaughtException', onUncaught);
+    try {
+      const helper = createHelperProcess({
+        spec: { file: process.execPath, args: ['-e', "require('node:fs').closeSync(0); setTimeout(() => {}, 3000)"], env: {} },
+        spawn: realSpawn,
+        replyTimeoutMs: 1_000,
+      });
+      const first = helper.send('p'); // starts the child
+      await new Promise((r) => setTimeout(r, 300)); // it has closed its stdin by now
+      const replies = await Promise.all([first, helper.send('p'), helper.send('p')]);
+      for (const reply of replies) assert.equal(reply.kind, 'err');
+      helper.close();
+      await new Promise((r) => setTimeout(r, 50));
+      assert.deepEqual(crashes, []);
+    } finally {
+      process.off('uncaughtException', onUncaught);
+    }
   });
 });
