@@ -115,6 +115,14 @@ private fun CatalogContent() {
                 DeckPageIndicator(pageCount = 3, selectedIndex = 1)
             }
         }
+        item {
+            // v1.4 live state: a gauge with a caption, a lit toggle, and a count badge.
+            Row(Modifier.padding(horizontal = spacing.lg), horizontalArrangement = Arrangement.spacedBy(spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                DeckKey(label = "CPU", icon = deckSymbol("cpu"), caption = "37%", gauge = 0.37f, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))
+                DeckKey(label = "Muted", icon = deckSymbol("mic-off"), lit = true, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))
+                DeckKey(label = "Mail", icon = deckSymbol("mail"), caption = "12 unread", badge = "12", onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))
+            }
+        }
         item { DeckSectionHeader(stringResource(R.string.catalog_section_symbols), Modifier.padding(horizontal = spacing.lg)) }
         item { DeckSymbolGrid(Modifier.padding(horizontal = spacing.lg)) }
         item { DeckSectionHeader(stringResource(R.string.catalog_section_recent), Modifier.padding(horizontal = spacing.lg)) }

@@ -58,15 +58,14 @@ import dev.youdroid.mobideck.R
 import dev.youdroid.mobideck.designsystem.component.DeckBanner
 import dev.youdroid.mobideck.designsystem.component.DeckBannerTone
 import dev.youdroid.mobideck.designsystem.component.DeckIconButton
-import dev.youdroid.mobideck.designsystem.component.DeckKey
 import dev.youdroid.mobideck.designsystem.component.DeckKeyPlaceholder
 import dev.youdroid.mobideck.designsystem.component.DeckKeyStatus
 import dev.youdroid.mobideck.designsystem.component.DeckPageIndicator
 import dev.youdroid.mobideck.designsystem.component.DeckText
 import dev.youdroid.mobideck.designsystem.icon.DeckIcons
-import dev.youdroid.mobideck.designsystem.icon.deckSymbol
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.KeyStateOverride
 import dev.youdroid.mobideck.domain.remote.RemoteKey
 import dev.youdroid.mobideck.domain.remote.RemotePage
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
@@ -255,6 +254,7 @@ private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, onlin
             images = state.keyImages,
             enabled = online,
             onKeyPressed = actions.onKeyPressed,
+            keyStates = state.keyStates,
         )
     }
 }
@@ -269,6 +269,7 @@ private fun KeyGrid(
     enabled: Boolean,
     onKeyPressed: (String) -> Unit,
     modifier: Modifier = Modifier,
+    keyStates: Map<String, KeyStateOverride> = emptyMap(),
 ) {
     val gap = DeckTheme.spacing.sm
     val keyMax = DeckTheme.sizes.keyMax
@@ -288,7 +289,7 @@ private fun KeyGrid(
                             if (key == null) {
                                 DeckKeyPlaceholder(Modifier.fillMaxSize())
                             } else {
-                                RemoteKeyButton(key, key.imageHash?.let(images::get), feedback[key.id], enabled, onKeyPressed)
+                                RemoteKeyButton(key, images, feedback[key.id], enabled, onKeyPressed, keyStates[key.id])
                             }
                         }
                     }
@@ -370,20 +371,18 @@ private fun ConnectionDot(connection: ConnectionState) {
 @Composable
 private fun RemoteKeyButton(
     key: RemoteKey,
-    imageBytes: ByteArray?,
+    images: Map<String, ByteArray>,
     feedback: KeyFeedback?,
     enabled: Boolean,
     onKeyPressed: (String) -> Unit,
+    override: KeyStateOverride?,
 ) {
-    // Decode off the main thread; keyed by hash, so each picture is decoded once per key.
-    val image by rememberDecodedImage(key.imageHash, imageBytes)
-    DeckKey(
-        label = key.label,
-        glyph = key.glyph,
-        icon = deckSymbol(key.iconName),
-        image = image,
+    // v1.4 (T1): live state (label, caption, gauge, badge, lit toggle) is drawn by KeyStateDeckKey.
+    KeyStateDeckKey(
+        key = key,
+        override = override,
+        images = images,
         background = key.backgroundRgb?.let(::opaque),
-        foreground = key.foregroundRgb?.let(::opaque),
         status = when (feedback) {
             null -> DeckKeyStatus.Idle
             KeyFeedback.Pending -> DeckKeyStatus.Pending

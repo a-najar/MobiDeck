@@ -59,6 +59,11 @@ enum class DeckKeyStatus { Idle, Pending, Success, Failure }
  * Sinks while held (physical key travel), ticks the haptic motor, and flashes its outline when
  * the computer answers — accent while waiting, green on success, red on failure.
  * Size it with [modifier] (the grid computes the cell size).
+ *
+ * **Live state (v1.4).** [caption] is a small secondary line under the label (a value, an artist,
+ * the date); [gauge] (0..1) draws a thin level bar along the bottom edge in place of the accent
+ * bar; [badge] is a short count shown in a pill at the top end; [lit] marks an "on" toggle: a
+ * raised fill, accent-tinted icon and an accent LED. All of it stays inside the calm palette.
  */
 @Composable
 fun DeckKey(
@@ -72,6 +77,10 @@ fun DeckKey(
     @Suppress("UNUSED_PARAMETER") foreground: Color? = null,
     status: DeckKeyStatus = DeckKeyStatus.Idle,
     enabled: Boolean = true,
+    caption: String? = null,
+    gauge: Float? = null,
+    badge: String? = null,
+    lit: Boolean = false,
 ) {
     val colors = DeckTheme.colors
     val motion = DeckTheme.motion
@@ -104,7 +113,7 @@ fun DeckKey(
                 scaleX = scale
                 scaleY = scale
             }
-            .background(colors.surfaceRaised, shape)
+            .background(if (lit) colors.surfaceHigh else colors.surfaceRaised, shape)
             .border(DeckTheme.sizes.keyFeedbackStroke, outline, shape)
             .clickable(
                 interactionSource = interactionSource,
@@ -117,8 +126,9 @@ fun DeckKey(
             .padding(DeckTheme.spacing.xxs),
         contentAlignment = Alignment.Center,
     ) {
-        KeyFace(label = label, glyph = glyph, image = image, icon = icon, content = content)
-        if (background != null) AccentBar(background)
+        KeyFace(label = label, glyph = glyph, image = image, icon = icon, content = content, caption = caption, iconTint = if (lit) colors.accent else content)
+        DeckKeyStateDecor(gauge = gauge, badge = badge, lit = lit)
+        if (background != null && gauge == null) AccentBar(background)
     }
 }
 
@@ -141,7 +151,15 @@ private fun BoxScope.AccentBar(color: Color) {
  * on a small phone and a 200dp key on a tablet look the same, just bigger.
  */
 @Composable
-private fun KeyFace(label: String, glyph: String?, image: ImageBitmap?, icon: ImageVector?, content: Color) {
+private fun KeyFace(
+    label: String,
+    glyph: String?,
+    image: ImageBitmap?,
+    icon: ImageVector?,
+    content: Color,
+    caption: String? = null,
+    iconTint: Color = content,
+) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = min(maxWidth, maxHeight)
         val density = LocalDensity.current
@@ -153,7 +171,12 @@ private fun KeyFace(label: String, glyph: String?, image: ImageBitmap?, icon: Im
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(side * GAP_RATIO, Alignment.CenterVertically),
         ) {
-            val artSide = side * if (hasLabel) ART_WITH_LABEL_RATIO else ART_ALONE_RATIO
+            val hasCaption = !caption.isNullOrBlank()
+            val artSide = side * when {
+                hasCaption -> ART_WITH_CAPTION_RATIO
+                hasLabel -> ART_WITH_LABEL_RATIO
+                else -> ART_ALONE_RATIO
+            }
             if (image != null) {
                 Image(
                     bitmap = image,
@@ -163,7 +186,7 @@ private fun KeyFace(label: String, glyph: String?, image: ImageBitmap?, icon: Im
                 )
             } else if (icon != null) {
                 // The label (or onClickLabel) already names the key, so the icon is decorative.
-                DeckIcon(icon, contentDescription = null, tint = content, size = artSide)
+                DeckIcon(icon, contentDescription = null, tint = iconTint, size = artSide)
             } else if (glyph != null) {
                 val glyphSize = with(density) { (artSide * GLYPH_RATIO).toSp() }
                 DeckText(
@@ -182,6 +205,16 @@ private fun KeyFace(label: String, glyph: String?, image: ImageBitmap?, icon: Im
                     maxLines = if (hasArt) 1 else 3,
                 )
             }
+            if (hasCaption && caption != null) {
+                val captionSize = labelSize * CAPTION_SCALE
+                DeckText(
+                    caption,
+                    style = DeckTheme.typography.caption.copy(fontSize = captionSize, lineHeight = captionSize * LINE_HEIGHT_RATIO),
+                    color = DeckTheme.colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -189,6 +222,8 @@ private fun KeyFace(label: String, glyph: String?, image: ImageBitmap?, icon: Im
 // Proportions of the key's shorter side.
 private const val ART_WITH_LABEL_RATIO = 0.58f
 private const val ART_ALONE_RATIO = 0.74f
+private const val ART_WITH_CAPTION_RATIO = 0.44f
+private const val CAPTION_SCALE = 0.85f
 private const val GLYPH_RATIO = 0.78f
 private const val LABEL_RATIO = 0.12f
 private const val GAP_RATIO = 0.03f
