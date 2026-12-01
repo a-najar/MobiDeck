@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Protocol v1 talks to the desktop companion over plaintext ws:// on the local network, and
+    LAN addresses are dynamic, so they can't be listed per-domain. MobiDeck makes no other
+    network calls. Protocol v2 (TLS + certificate pinning) removes this exception.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

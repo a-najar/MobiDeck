@@ -1,0 +1,304 @@
+// The companion as a library: everything `mobideck start` does, minus the terminal output.
+// Used by the CLI (src/main.ts) and by the desktop app (app/main.ts), which share ~/.mobideck.
+
+import { chmodSync, copyFileSync, existsSync } from 'node:fs';
+import { homedir, networkInterfaces } from 'node:os';
+import { join } from 'node:path';
+import { formatErrors, loadConfigFile, watchConfigFile } from './config.ts';
+import type { ProfileConfig } from './config.ts';
+import { createFileDeviceStore } from './device-store.ts';
+import { PairingService } from './pairing.ts';
+import { loadServerIdentity } from './server-identity.ts';
+import { startServer } from './server.ts';
+import type { CompanionServer, ConnectedDevice, Logger } from './server.ts';
+import { advertise } from './discovery.ts';
+import { createProcessExecutor } from './actions/executor.ts';
+import type { CommandExecutor } from './actions/executor.ts';
+import { platformFromNode } from './actions/types.ts';
+import type { Platform } from './actions/types.ts';
+import { createImageResolver, createProcessImageLoader, NO_IMAGES } from './images/resolver.ts';
+import type { ImageLoader, ProfileImages } from './images/resolver.ts';
+import { createLayoutPublisher } from './images/publisher.ts';
+import { detectResponsibleApp } from './responsible-app.ts';
+import { FILE_MODE, ensureDataDir } from './storage.ts';
+import { checkKeyImage, sha256Hex } from './images/png.ts';
+import { createStripService } from './strip/service.ts';
+import type { StripDeps, StripPreview } from './strip/service.ts';
+import { createFrontmostSource } from './strip/frontmost.ts';
+import { createLevelsSource, systemSliderBackends } from './strip/levels.ts';
+
+export type { ConnectedDevice, Logger } from './server.ts';
+export type { StripPreview } from './strip/service.ts';
+
+export interface KeyFailure {
+  keyId: string;
+  message: string;
+  at: Date;
+}
+
+export interface PairedDevice {
+  deviceId: string;
+  deviceName: string;
+  pairedAt: string;
+  lastSeenAt: string;
+  connected: boolean;
+}
+
+/** Observers for a UI. All optional; none of them receive secrets (tokens, hashes). */
+export interface CompanionEvents {
+  /** A new code after a pairing or 5 failures (the first code is `handle.pairingCode`). */
+  pairingCodeChanged?(code: string): void;
+  devicePaired?(device: ConnectedDevice): void;
+  deviceRevoked?(deviceId: string): void;
+  connectionsChanged?(devices: ConnectedDevice[]): void;
+  keyFailed?(failure: KeyFailure): void;
+  /** macOS refused a keystroke; `responsibleApp` is the app that needs the permission. */
+  accessibilityBlocked?(responsibleApp: string | undefined): void;
+  /** An edit to profile.json was invalid; the last good profile stays active. */
+  configError?(message: string): void;
+  configReloaded?(): void;
+  /** A profile (and/or its images) was just applied — what phones now get. */
+  layoutApplied?(): void;
+  /** The Touch strip phones get changed (frontmost app, profile, sliders, slider levels). */
+  stripChanged?(): void;
+}
+
+export interface CompanionOptions {
+  dataDir: string;
+  port: number;
+  /** Copied to <dataDir>/profile.json on first run. */
+  exampleProfilePath: string;
+  logger: Logger;
+  events?: CompanionEvents;
+  host?: string;
+  platform?: Platform;
+  /** Defaults to the real process executor. Tests inject a fake. */
+  executor?: CommandExecutor;
+  /** Defaults to detection via the parent-process chain (macOS). */
+  responsibleApp?: string;
+  /** Defaults to sips/osascript (mac) or PowerShell (windows). Tests inject a fake. */
+  imageLoader?: ImageLoader;
+  /** mDNS advertising; default true. */
+  advertise?: boolean;
+  imageWaitMs?: number;
+  /**
+   * Touch strip OS access (frontmost app, volume/brightness, app icons). Each missing piece
+   * defaults to the real one for this platform; tests inject fakes.
+   */
+  strip?: StripDeps;
+}
+
+export interface CompanionHandle {
+  readonly serverId: string;
+  readonly serverName: string;
+  readonly port: number;
+  readonly profilePath: string;
+  readonly platform: Platform;
+  readonly responsibleApp: string | undefined;
+  readonly pairingCode: string;
+  /** LAN IPv4 addresses for manual entry on the phone. */
+  addresses(): string[];
+  devices(): PairedDevice[];
+  connectedDevices(): ConnectedDevice[];
+  /** The profile and images currently served to phones. */
+  layout(): { config: ProfileConfig; images: ProfileImages };
+  /** The Touch strip as phones currently get it, for the window's preview. */
+  stripPreview(): StripPreview;
+  /** Keeps the strip's watchers running while the window shows the preview. */
+  holdStripPreview(active: boolean): void;
+  /** PNG bytes for a key or strip image hash currently served to phones. */
+  imageBytes(hash: string): Buffer | undefined;
+  /** Unpairs a phone and disconnects it right away. */
+  revoke(deviceId: string): boolean;
+  stop(): Promise<void>;
+}
+
+export type CompanionStartErrorCode = 'PORT_IN_USE' | 'CONFIG_INVALID';
+
+export class CompanionStartError extends Error {
+  readonly code: CompanionStartErrorCode;
+  constructor(code: CompanionStartErrorCode, message: string) {
+    super(message);
+    this.name = 'CompanionStartError';
+    this.code = code;
+  }
+}
+
+export function lanIPv4Addresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((iface) => iface !== undefined && iface.family === 'IPv4' && !iface.internal)
+    .map((iface) => iface!.address);
+}
+
+export async function startCompanion(options: CompanionOptions): Promise<CompanionHandle> {
+  const { dataDir, logger } = options;
+  const events = options.events ?? {};
+  const platform = options.platform ?? platformFromNode(process.platform);
+
+  ensureDataDir(dataDir);
+  const profilePath = join(dataDir, 'profile.json');
+  if (!existsSync(profilePath)) {
+    copyFileSync(options.exampleProfilePath, profilePath);
+    chmodSync(profilePath, FILE_MODE);
+    logger.info(`Created ${profilePath} from the example profile. Edit it to change your keys; changes reload live.`);
+  }
+  const loaded = loadConfigFile(profilePath);
+  if (!loaded.ok) {
+    throw new CompanionStartError('CONFIG_INVALID', `${profilePath} is invalid:\n${formatErrors(loaded.errors)}`);
+  }
+
+  const identity = loadServerIdentity(dataDir);
+  let started = false;
+  const store = createFileDeviceStore(dataDir);
+  const pairing = new PairingService({
+    store,
+    onCodeChange: (code) => {
+      if (started) events.pairingCodeChanged?.(code);
+    },
+  });
+
+  const responsibleApp = options.responsibleApp ?? detectResponsibleApp();
+  const executor = options.executor ?? createProcessExecutor({ responsibleApp });
+
+  const imageLoader = options.imageLoader ?? createProcessImageLoader(platform);
+  // Images: resolved after each (re)load; the layout waits at most imageWaitMs for them.
+  const resolver = createImageResolver({
+    loader: imageLoader,
+    platform,
+    profileDir: dataDir,
+    homeDir: homedir(),
+    logger,
+  });
+  const stripDeps = options.strip ?? {};
+  const strip = createStripService({
+    platform,
+    logger,
+    deps: {
+      frontmost: 'frontmost' in stripDeps ? stripDeps.frontmost : createFrontmostSource({ platform, logger }),
+      levels: 'levels' in stripDeps ? stripDeps.levels : createLevelsSource(platform, logger),
+      sliders: stripDeps.sliders ?? systemSliderBackends(platform, executor),
+      loadAppIcon:
+        stripDeps.loadAppIcon ??
+        (async (path) => {
+          const bytes = await imageLoader.load({ kind: 'app', app: path });
+          return checkKeyImage(bytes) ? undefined : { hash: sha256Hex(bytes), bytes };
+        }),
+    },
+  });
+  // The window's preview also shows slider levels, so a level change counts as a strip change for it.
+  const stripChanged = (): void => {
+    if (started) events.stripChanged?.();
+  };
+  strip.subscribe({ strip: stripChanged, sliderValue: stripChanged });
+  let server: CompanionServer | undefined;
+  let current: { config: ProfileConfig; images: ProfileImages } = { config: loaded.config, images: NO_IMAGES };
+  const publisher = createLayoutPublisher({
+    resolve: (config) => resolver.resolve(config),
+    apply: (config, images) => {
+      current = { config, images };
+      server?.updateConfig(config, images);
+      if (started) events.layoutApplied?.();
+    },
+    logger,
+    ...(options.imageWaitMs === undefined ? {} : { timeoutMs: options.imageWaitMs }),
+  });
+  await publisher.publish(loaded.config);
+
+  try {
+    server = await startServer({
+      port: options.port,
+      ...(options.host === undefined ? {} : { host: options.host }),
+      identity,
+      pairing,
+      config: current.config,
+      images: current.images,
+      platform,
+      executor,
+      logger,
+      strip,
+      events: {
+        devicePaired: (device) => events.devicePaired?.(device),
+        connectionsChanged: (devices) => events.connectionsChanged?.(devices),
+        keyFailed: (failure) => {
+          events.keyFailed?.({ keyId: failure.keyId, message: failure.message, at: new Date() });
+          if (failure.accessibilityBlocked) events.accessibilityBlocked?.(responsibleApp);
+        },
+      },
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      throw new CompanionStartError('PORT_IN_USE', `Port ${options.port} is already in use.`);
+    }
+    throw error;
+  }
+  const liveServer = server;
+  // Images that arrived while the server was starting.
+  liveServer.updateConfig(current.config, current.images);
+
+  const mdns =
+    options.advertise === false
+      ? undefined
+      : advertise(identity, liveServer.port, (error) => logger.warn(`mDNS advertising failed (${error.message}); phones can still connect by IP.`));
+  const watcher = watchConfigFile(
+    profilePath,
+    (config) => {
+      events.configReloaded?.();
+      void publisher.publish(config);
+    },
+    {
+      info: (m) => logger.info(m),
+      error: (m) => {
+        logger.error(m);
+        events.configError?.(m);
+      },
+    },
+  );
+  started = true;
+
+  let stopping: Promise<void> | undefined;
+  return {
+    serverId: identity.serverId,
+    serverName: identity.serverName,
+    port: liveServer.port,
+    profilePath,
+    platform,
+    responsibleApp,
+    get pairingCode() {
+      return pairing.code;
+    },
+    addresses: lanIPv4Addresses,
+    devices() {
+      const connected = new Set(liveServer.connectedDevices().map((d) => d.deviceId));
+      return store.list().map((d) => ({
+        deviceId: d.deviceId,
+        deviceName: d.deviceName,
+        pairedAt: d.pairedAt,
+        lastSeenAt: d.lastSeenAt,
+        connected: connected.has(d.deviceId),
+      }));
+    },
+    connectedDevices: () => liveServer.connectedDevices(),
+    layout: () => current,
+    stripPreview: () => strip.preview(),
+    holdStripPreview: (active) => strip.hold('window', active),
+    imageBytes: (hash) => current.images.byHash.get(hash) ?? strip.imageBytes(hash),
+    revoke(deviceId) {
+      const removed = pairing.revoke(deviceId);
+      liveServer.disconnectDevice(deviceId);
+      if (removed) {
+        logger.info(`Revoked ${deviceId}`);
+        events.deviceRevoked?.(deviceId);
+      }
+      return removed;
+    },
+    stop() {
+      stopping ??= (async () => {
+        watcher.close();
+        await Promise.all([mdns?.stop(), liveServer.close(), publisher.idle()]);
+        strip.close();
+      })();
+      return stopping;
+    },
+  };
+}

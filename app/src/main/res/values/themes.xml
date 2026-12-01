@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MobiDeck" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+        Window-level theme only. All in-app styling comes from DeckTheme (Compose).
+        Base framework theme, not Theme.Material: MobiDeck does not use Material at any layer.
+    -->
+    <style name="Theme.MobiDeck" parent="android:Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/deck_background</item>
+        <item name="android:colorBackground">@color/deck_background</item>
+        <!-- The pre-Holo base theme doesn't draw system bar backgrounds by default, which blocks
+             edge-to-edge: Compose could not paint behind the status/navigation bars. -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

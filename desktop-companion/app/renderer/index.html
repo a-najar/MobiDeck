@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MobiDeck</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img class="logo" src="logo.png" alt="" width="28" height="28" />
+      <div class="titles">
+        <h1>MobiDeck</h1>
+        <p id="server-name" class="muted">Starting…</p>
+      </div>
+      <span id="status" class="pill">Starting…</span>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" aria-label="Connection">
+        <section id="problem" class="banner danger" hidden>
+          <p id="problem-text"></p>
+          <button id="retry" class="btn primary" type="button">Retry</button>
+        </section>
+
+        <section id="config-warning" class="banner warn" hidden>
+          <p><strong>Your last edit to profile.json was ignored.</strong> The previous version is still active.</p>
+          <pre id="config-warning-text"></pre>
+        </section>
+
+        <section class="card" id="pairing">
+          <h2>Pair a phone</h2>
+          <p class="muted small">In the MobiDeck app, pick this computer and enter:</p>
+          <p id="code" class="code" aria-label="Pairing code">––– –––</p>
+          <p class="muted small">Or connect manually:</p>
+          <ul id="addresses" class="addresses"></ul>
+        </section>
+
+        <section class="card" id="accessibility" hidden>
+          <div class="row">
+            <div>
+              <h2>Accessibility</h2>
+              <p class="muted small">Needed for hotkey and text keys.</p>
+            </div>
+            <span id="a11y-ok" class="pill ok" hidden>Allowed</span>
+            <button id="a11y-grant" class="btn primary" type="button" hidden>Grant access…</button>
+          </div>
+          <p id="a11y-help" class="muted small" hidden></p>
+        </section>
+
+        <section class="card">
+          <h2>Paired phones</h2>
+          <ul id="devices" class="list"></ul>
+        </section>
+
+        <section class="card">
+          <h2>Recent key failures</h2>
+          <ul id="failures" class="list"></ul>
+        </section>
+      </aside>
+
+      <main class="editor" aria-label="Editor">
+        <div class="view-switch" role="tablist" aria-label="Edit">
+          <button id="tab-deck" class="seg active" type="button" role="tab" aria-selected="true" aria-controls="deck-view">Deck</button>
+          <button id="tab-strip" class="seg" type="button" role="tab" aria-selected="false" aria-controls="strip-view">Touch strip</button>
+        </div>
+
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+        <div id="deck-view" class="view" role="tabpanel" aria-labelledby="tab-deck">
+        <div class="editor-bar">
+          <div id="tabs" class="tabs" role="tablist" aria-label="Pages"></div>
+          <button id="add-page" class="btn icon" type="button" title="Add page" aria-label="Add page">＋</button>
+          <div class="spacer"></div>
+          <button id="add-app" class="btn primary" type="button">Add key</button>
+        </div>
+        <div class="page-actions">
+          <span id="page-info" class="muted small"></span>
+          <button id="rename-page" class="link" type="button">Rename page</button>
+          <button id="delete-page" class="link danger" type="button">Delete page</button>
+        </div>
+
+        <section id="deck-error" class="banner danger" hidden>
+          <p id="deck-error-text"></p>
+          <button id="deck-error-open" class="btn" type="button">Open profile.json</button>
+        </section>
+
+        <div class="grid-wrap">
+          <div id="grid" class="grid" aria-label="Keys"></div>
+        </div>
+
+        <p class="editor-foot muted small">
+          Click an empty key to add an app or an action, a key to rename it, change it, pick its icon or remove it, or drag keys to rearrange them
+          (drop on a page tab to move them there). Changes reach your phone right away. Multi-step actions are made in
+          <button id="open-profile" class="link" type="button">profile.json</button>.
+        </p>
+        </div>
+
+        <div id="strip-view" class="view strip-view" role="tabpanel" aria-labelledby="tab-strip" hidden>
+          <section class="strip-preview-card">
+            <div class="row">
+              <h2>Preview</h2>
+              <span id="strip-app" class="strip-app"></span>
+            </div>
+            <div id="strip-preview" class="touchbar" aria-label="Touch strip preview"></div>
+            <p id="strip-status" class="muted small"></p>
+          </section>
+
+          <section id="strip-error" class="banner danger" hidden>
+            <p id="strip-error-text"></p>
+          </section>
+
+          <div class="strip-settings">
+            <section class="card">
+              <h2>Strip</h2>
+              <label class="check"><input id="strip-enabled" type="checkbox" /> <span>Show the Touch strip on phones</span></label>
+              <label class="check"><input id="strip-escape" type="checkbox" /> <span>Esc key on the left</span></label>
+              <label class="check"><input id="strip-fn" type="checkbox" /> <span>Function keys F1–F12 (the phone's <b>fn</b> button)</span></label>
+            </section>
+
+            <section class="card">
+              <h2>Control strip</h2>
+              <p class="muted small">The controls on the right. Tick to show, use the arrows to order them.</p>
+              <ul id="strip-controls" class="control-list" aria-label="Controls"></ul>
+            </section>
+
+            <section class="card strip-help">
+              <h2>App buttons</h2>
+              <p class="muted small">
+                The middle of the strip follows the app in front on this computer: browsers get Back, Forward and
+                Reload; Finder, terminals, code editors, Messages, Music and Notes get their own buttons; other apps get
+                media buttons. To choose your own buttons for an app, add them to <code>touchStrip.apps</code> in
+                profile.json (by app name, bundle id or Windows exe name):
+              </p>
+              <pre class="snippet">"touchStrip": {
+  "apps": {
+    "Safari": [
+      { "id": "reader", "label": "Reader", "icon": "file",
+        "action": { "type": "hotkey", "keys": ["cmd", "shift", "r"] } },
+      "emoji"
+    ]
+  }
+}</pre>
+              <p class="muted small"><code>"items"</code> sets the buttons for every other app. <button id="strip-open-profile" class="link" type="button">Open profile.json</button></p>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="popover" class="popover" role="dialog" aria-label="Key" hidden></div>
+
+    <div id="picker" class="overlay" hidden>
+      <div class="dialog picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div class="dialog-head">
+          <h2 id="picker-title">Add a key</h2>
+          <button id="picker-refresh" class="btn" type="button">Refresh</button>
+          <button id="picker-close" class="btn icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="view-switch picker-tabs" role="tablist" aria-label="Key type">
+          <button id="picker-tab-apps" class="seg active" type="button" role="tab" aria-selected="true" aria-controls="picker-apps">Apps</button>
+          <button id="picker-tab-actions" class="seg" type="button" role="tab" aria-selected="false" aria-controls="picker-actions">Actions</button>
+        </div>
+
+        <div id="picker-apps" class="picker-pane" role="tabpanel" aria-labelledby="picker-tab-apps">
+          <input id="picker-search" class="search" type="search" placeholder="Search apps" autocomplete="off" spellcheck="false" aria-controls="picker-list" />
+          <ul id="picker-list" class="app-list" role="listbox" aria-label="Installed apps"></ul>
+          <p id="picker-status" class="muted small"></p>
+        </div>
+
+        <div id="picker-actions" class="picker-pane" role="tabpanel" aria-labelledby="picker-tab-actions" hidden>
+          <input id="actions-search" class="search" type="search" placeholder="Search actions" autocomplete="off" spellcheck="false" aria-controls="actions-list" />
+          <div id="actions-list" class="app-list action-list" role="listbox" aria-label="Actions"></div>
+        </div>
+
+        <form id="action-form" class="picker-pane action-form" hidden novalidate>
+          <div class="form-head">
+            <button id="action-back" class="btn" type="button" aria-label="Back to the list">‹ Back</button>
+            <span id="action-form-icon" class="action-icon" aria-hidden="true"></span>
+            <h3 id="action-form-title"></h3>
+          </div>
+          <div id="action-fields" class="fields"></div>
+          <p id="action-error" class="form-error" role="alert" hidden></p>
+          <div class="dialog-actions">
+            <button id="action-cancel" class="btn" type="button">Cancel</button>
+            <button id="action-submit" class="btn primary" type="submit">Add</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="icon-chooser" class="overlay" hidden>
+      <div class="dialog icons-dialog" role="dialog" aria-modal="true" aria-labelledby="icon-title">
+        <div class="dialog-head">
+          <h2 id="icon-title">Choose an icon</h2>
+          <button id="icon-close" class="btn icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <input id="icon-search" class="search" type="search" placeholder="Search icons" autocomplete="off" spellcheck="false" aria-controls="icon-grid" />
+        <div id="icon-grid" class="icon-grid" role="listbox" aria-label="Icons"></div>
+        <p id="icon-note" class="muted small"></p>
+        <div class="dialog-actions">
+          <button id="icon-auto" class="btn" type="button">Automatic</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prompt" class="overlay" hidden>
+      <form id="prompt-form" class="dialog prompt" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
+        <h2 id="prompt-title"></h2>
+        <input id="prompt-input" class="search" type="text" autocomplete="off" spellcheck="false" />
+        <p id="prompt-hint" class="muted small"></p>
+        <div class="dialog-actions">
+          <button id="prompt-cancel" class="btn" type="button">Cancel</button>
+          <button class="btn primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <script type="module" src="renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,407 @@
+package dev.youdroid.mobideck.ui.remote
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp
+import kotlin.math.absoluteValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.min
+import dev.youdroid.mobideck.R
+import dev.youdroid.mobideck.designsystem.component.DeckBanner
+import dev.youdroid.mobideck.designsystem.component.DeckBannerTone
+import dev.youdroid.mobideck.designsystem.component.DeckIconButton
+import dev.youdroid.mobideck.designsystem.component.DeckKey
+import dev.youdroid.mobideck.designsystem.component.DeckKeyPlaceholder
+import dev.youdroid.mobideck.designsystem.component.DeckKeyStatus
+import dev.youdroid.mobideck.designsystem.component.DeckPageIndicator
+import dev.youdroid.mobideck.designsystem.component.DeckText
+import dev.youdroid.mobideck.designsystem.icon.DeckIcons
+import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import dev.youdroid.mobideck.designsystem.theme.DeckTheme
+import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.RemoteKey
+import dev.youdroid.mobideck.domain.remote.RemotePage
+import dev.youdroid.mobideck.domain.remote.RemoteProfile
+import dev.youdroid.mobideck.domain.remote.StripPosition
+
+/**
+ * The deck, full screen like the hardware: keys take every pixel the grid can use, and the
+ * controls (disconnect, status, pages) live in a slim rail on the long side's leftover space —
+ * right edge in landscape, bottom edge in portrait. Swipe sideways to change pages.
+ */
+@Composable
+internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
+    val connection = state.connection
+    val profile = connection.profileOrNull() ?: return
+    val cutout = WindowInsets.displayCutout
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    // In landscape the rail goes on the camera side: the rail's ends are free, so the cutout band
+    // (otherwise dead space beside the keys) holds the rail instead of pushing the keys inward.
+    val railOnStart = cutout.getLeft(density, direction) > cutout.getRight(density, direction)
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = settingsOpen) { settingsOpen = false }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val landscape = maxWidth >= maxHeight
+        val rail = @Composable { DeckRail(state, profile.pages.size, actions, landscape, onSettings = { settingsOpen = true }) }
+        val deck = @Composable { modifier: Modifier ->
+            Box(modifier) {
+                DeckArea(state, profile, actions, Modifier.fillMaxSize())
+                if (settingsOpen) {
+                    DeckSettingsPanel(
+                        stripPosition = state.stripPosition,
+                        onStripPositionChange = actions.onStripPositionChange,
+                        hapticStrength = state.hapticStrength,
+                        onHapticStrengthChange = actions.onHapticStrengthChange,
+                        releaseClick = state.releaseClick,
+                        onReleaseClickChange = actions.onReleaseClickChange,
+                        onDismiss = { settingsOpen = false },
+                    )
+                }
+            }
+        }
+        if (landscape) {
+            val keySide = if (railOnStart) WindowInsetsSides.End else WindowInsetsSides.Start
+            Row(Modifier.fillMaxSize()) {
+                if (railOnStart) rail()
+                deck(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(cutout.only(keySide + WindowInsetsSides.Vertical)))
+                if (!railOnStart) rail()
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                deck(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(cutout))
+                rail()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckArea(state: RemoteDeckUiState, profile: RemoteProfile, actions: RemoteDeckActions, modifier: Modifier) {
+    val connection = state.connection
+    val online = connection is ConnectionState.Connected
+    // "Hidden" removes the strip (and its expand mode) entirely; the keys get the space.
+    val strip = state.strip?.takeIf { state.stripPosition != StripPosition.Hidden }
+    val stripOnTop = state.stripPosition == StripPosition.Top
+    // Expand mode: the Touch Bar takes over the deck area (keys slide away), for when it's what
+    // you're using. Survives rotation; drops back to keys if the desktop stops sending a strip.
+    var barExpanded by rememberSaveable { mutableStateOf(false) }
+    if (strip == null && barExpanded) barExpanded = false
+    BackHandler(enabled = barExpanded) { barExpanded = false }
+    val contentMs = DeckTheme.motion.contentDurationMs
+    val awayScale = DeckTheme.motion.pageAwayScale
+
+    AnimatedContent(
+        targetState = barExpanded && strip != null,
+        transitionSpec = {
+            // Expanding: the bar rises from the bottom while the keys recede; collapsing reverses.
+            val enter = fadeIn(tween(contentMs)) + slideInVertically(tween(contentMs)) { if (targetState) it / EXPAND_SLIDE_FRACTION else -it / EXPAND_SLIDE_FRACTION }
+            val exit = fadeOut(tween(contentMs / 2)) + scaleOut(tween(contentMs), targetScale = awayScale)
+            enter.togetherWith(exit)
+        },
+        modifier = modifier,
+        label = "touchBarExpand",
+    ) { expanded ->
+        if (expanded && strip != null) {
+            TouchBarExpanded(
+                strip = strip,
+                images = state.keyImages,
+                enabled = online,
+                onPress = actions.onKeyPressed,
+                onSlide = actions.onSlide,
+                onCollapse = { barExpanded = false },
+                modifier = Modifier.padding(DeckTheme.spacing.sm),
+            )
+        } else {
+            Column(Modifier.fillMaxSize().padding(DeckTheme.spacing.sm), verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.sm)) {
+                val bar = @Composable {
+                    if (strip != null) {
+                        TouchStripBar(
+                            strip = strip,
+                            images = state.keyImages,
+                            enabled = online,
+                            onPress = actions.onKeyPressed,
+                            onSlide = actions.onSlide,
+                            onExpandBar = { barExpanded = true },
+                        )
+                    }
+                }
+                if (stripOnTop) bar()
+                Box(Modifier.weight(1f).fillMaxWidth()) { KeysWithBanner(state, profile, online, actions) }
+                if (!stripOnTop) bar()
+            }
+        }
+    }
+}
+
+private const val EXPAND_SLIDE_FRACTION = 4
+
+@Composable
+private fun BoxScope.KeysWithBanner(
+    state: RemoteDeckUiState,
+    profile: RemoteProfile,
+    online: Boolean,
+    actions: RemoteDeckActions,
+) {
+    val connection = state.connection
+    if (profile.pages.isEmpty()) {
+        DeckText(
+            stringResource(R.string.remote_empty_profile),
+            modifier = Modifier.align(Alignment.Center),
+            color = DeckTheme.colors.textSecondary,
+        )
+    } else {
+        PagedKeyGrid(state, profile, online, actions)
+    }
+    // Messages float over the keys instead of pushing them down.
+    val banner = when {
+        connection is ConnectionState.Reconnecting ->
+            stringResource(R.string.remote_reconnecting, connection.serverName) to DeckBannerTone.Warning
+        state.keyFeedback.containsValue(KeyFeedback.Failure) ->
+            (state.pressError ?: stringResource(R.string.remote_press_failed)) to DeckBannerTone.Error
+        else -> null
+    }
+    if (banner != null) {
+        DeckBanner(
+            banner.first,
+            tone = banner.second,
+            modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = DeckTheme.sizes.contentMaxWidth),
+        )
+    }
+}
+
+@Composable
+private fun PagedKeyGrid(state: RemoteDeckUiState, profile: RemoteProfile, online: Boolean, actions: RemoteDeckActions) {
+    val pageCount = profile.pages.size
+    val pager = rememberPagerState(initialPage = state.pageIndex.coerceIn(0, pageCount - 1)) { pageCount }
+    val onPageSelected by rememberUpdatedState(actions.onPageSelected)
+    // ViewModel → pager (rail buttons, reconnect clamping) …
+    LaunchedEffect(state.pageIndex, pageCount) {
+        val target = state.pageIndex.coerceIn(0, pageCount - 1)
+        if (pager.currentPage != target) pager.animateScrollToPage(target)
+    }
+    // … and pager → ViewModel (swipes), once a swipe settles.
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { onPageSelected(it) }
+    }
+    HorizontalPager(
+        state = pager,
+        modifier = Modifier.fillMaxSize(),
+        userScrollEnabled = pageCount > 1,
+        pageSpacing = DeckTheme.spacing.lg,
+        key = { profile.pages[it].id },
+    ) { index ->
+        val motion = DeckTheme.motion
+        KeyGrid(
+            modifier = Modifier.graphicsLayer {
+                val offset = ((pager.currentPage - index) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+                val scale = lerp(1f, motion.pageAwayScale, offset)
+                scaleX = scale
+                scaleY = scale
+                alpha = lerp(1f, motion.pageAwayAlpha, offset)
+            },
+            page = profile.pages[index],
+            columns = profile.columns,
+            rows = profile.rows,
+            feedback = state.keyFeedback,
+            images = state.keyImages,
+            enabled = online,
+            onKeyPressed = actions.onKeyPressed,
+        )
+    }
+}
+
+@Composable
+private fun KeyGrid(
+    page: RemotePage,
+    columns: Int,
+    rows: Int,
+    feedback: Map<String, KeyFeedback>,
+    images: Map<String, ByteArray>,
+    enabled: Boolean,
+    onKeyPressed: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val gap = DeckTheme.spacing.sm
+    val keyMax = DeckTheme.sizes.keyMax
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val cellWidth = cellSize(maxWidth, columns, gap)
+        val cellHeight = cellSize(maxHeight, rows, gap)
+        // As big as the space allows. Keys may grow a little wider than tall to use a wide
+        // screen, but never so much that they stop reading as keys.
+        val keyHeight = minOf(cellHeight, cellWidth * MAX_KEY_ASPECT, keyMax)
+        val keyWidth = min(cellWidth, keyHeight * MAX_KEY_ASPECT)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(rows) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(columns) { column ->
+                        val key = page.keyAt(row * columns + column)
+                        Box(Modifier.size(keyWidth, keyHeight)) {
+                            if (key == null) {
+                                DeckKeyPlaceholder(Modifier.fillMaxSize())
+                            } else {
+                                RemoteKeyButton(key, key.imageHash?.let(images::get), feedback[key.id], enabled, onKeyPressed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Disconnect + connection status at one end, page navigation in the middle. */
+@Composable
+private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit) {
+    val spacing = DeckTheme.spacing
+    val railModifier = Modifier.background(DeckTheme.colors.surface)
+    // The spacer comes from the Row/Column scope so it can take the remaining space.
+    val content: @Composable (flexSpace: @Composable () -> Unit) -> Unit = { flexSpace ->
+        // Ends only: in landscape the middle of the rail may sit under the camera hole.
+        DeckIconButton(DeckIcons.Power, stringResource(R.string.remote_disconnect), onClick = actions.onDisconnect)
+        ConnectionDot(state.connection)
+        DeckIconButton(DeckIcons.Settings, stringResource(R.string.remote_settings), onClick = onSettings)
+        flexSpace()
+        if (pageCount > 1) {
+            val index = state.pageIndex
+            DeckIconButton(
+                DeckIcons.ChevronRight,
+                stringResource(R.string.remote_previous_page),
+                onClick = { actions.onPageSelected(index - 1) },
+                enabled = index > 0,
+                modifier = Modifier.rotate(if (vertical) -90f else 180f),
+            )
+            DeckPageIndicator(
+                pageCount = pageCount,
+                selectedIndex = index,
+                orientation = if (vertical) Orientation.Vertical else Orientation.Horizontal,
+            )
+            DeckIconButton(
+                DeckIcons.ChevronRight,
+                stringResource(R.string.remote_next_page),
+                onClick = { actions.onPageSelected(index + 1) },
+                enabled = index < pageCount - 1,
+                modifier = Modifier.rotate(if (vertical) 90f else 0f),
+            )
+            if (!vertical) flexSpace()
+        }
+    }
+    if (vertical) {
+        Column(
+            railModifier.fillMaxHeight().width(DeckTheme.sizes.deckRail).padding(vertical = spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) { content { Spacer(Modifier.weight(1f)) } }
+    } else {
+        Row(
+            railModifier.fillMaxWidth().height(DeckTheme.sizes.deckRail).padding(horizontal = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) { content { Spacer(Modifier.weight(1f)) } }
+    }
+}
+
+/** Green while live, amber while reconnecting — the hardware's status LED. */
+@Composable
+private fun ConnectionDot(connection: ConnectionState) {
+    val online = connection is ConnectionState.Connected
+    val color = if (online) DeckTheme.colors.success else DeckTheme.colors.warning
+    val description = when (connection) {
+        is ConnectionState.Connected -> stringResource(R.string.remote_status_connected, connection.serverName)
+        is ConnectionState.Reconnecting -> stringResource(R.string.remote_reconnecting, connection.serverName)
+        else -> ""
+    }
+    Box(
+        Modifier
+            .size(DeckTheme.sizes.statusDot)
+            .background(color, DeckTheme.shapes.pill)
+            .semantics { contentDescription = description },
+    )
+}
+
+@Composable
+private fun RemoteKeyButton(
+    key: RemoteKey,
+    imageBytes: ByteArray?,
+    feedback: KeyFeedback?,
+    enabled: Boolean,
+    onKeyPressed: (String) -> Unit,
+) {
+    // Decode off the main thread; keyed by hash, so each picture is decoded once per key.
+    val image by rememberDecodedImage(key.imageHash, imageBytes)
+    DeckKey(
+        label = key.label,
+        glyph = key.glyph,
+        icon = deckSymbol(key.iconName),
+        image = image,
+        background = key.backgroundRgb?.let(::opaque),
+        foreground = key.foregroundRgb?.let(::opaque),
+        status = when (feedback) {
+            null -> DeckKeyStatus.Idle
+            KeyFeedback.Pending -> DeckKeyStatus.Pending
+            KeyFeedback.Success -> DeckKeyStatus.Success
+            KeyFeedback.Failure -> DeckKeyStatus.Failure
+        },
+        enabled = enabled,
+        onPress = { onKeyPressed(key.id) },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+private fun cellSize(available: Dp, count: Int, gap: Dp): Dp = (available - gap * (count - 1)) / count
+
+/** Widest a key may get relative to its height (and vice versa in portrait). */
+private const val MAX_KEY_ASPECT = 1.25f
+
+/** Profile colours are 0xRRGGBB user content; Compose wants ARGB. */
+private fun opaque(rgb: Int): Color = Color(OPAQUE_ALPHA or rgb)
+
+private const val OPAQUE_ALPHA = 0xFF shl 24

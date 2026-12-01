@@ -1,0 +1,449 @@
+// The window's action picker: a fixed catalogue of user-level actions ("Play/Pause", "Lock
+// screen", "Keyboard shortcut…"), and the ONLY place a key's action is built from what the window
+// sends. PURE: no I/O.
+//
+// Security: the window never sends an action object. It sends a catalogue entry id plus a few
+// typed parameters (a label, a URL, recorded key names, …); every action below is assembled here,
+// from constants and from parameters that were checked first. A file/folder path is accepted only
+// when the main process itself got it from the native dialog (see `findPickedPath`).
+
+import type { Action, MediaCommand } from './actions/types.ts';
+import { MAX_SHELL_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH, MAX_APP_LENGTH, normaliseHttpUrl } from './actions/validate.ts';
+import { hotkeyUnavailableReason, splitHotkey } from './actions/keys.ts';
+import { deriveIcon } from './icons.ts';
+import type { IconName } from './icons.ts';
+import { slugify } from './profile-editor.ts';
+import type { PlatformKey } from './profile-editor.ts';
+
+export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced';
+/** Which form the window shows before adding (every form also has a label field). */
+export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell';
+
+export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
+  { id: 'media', name: 'Media' },
+  { id: 'sound', name: 'Sound' },
+  { id: 'system', name: 'System' },
+  { id: 'custom', name: 'Custom' },
+  { id: 'advanced', name: 'Advanced' },
+];
+
+/** macOS players the media keys can target (Windows media keys go to whichever player is active). */
+export const MEDIA_PLAYERS = ['Music', 'Spotify'] as const;
+export const MAX_PARAM_LABEL = 256;
+export const MAX_PICKED_PATH = 1024;
+
+/** What the window may send with an entry id. Every field is optional and checked per entry. */
+export interface ActionParams {
+  label?: string;
+  /** Recorded shortcut, as hotkey key names (["cmd", "shift", "4"]). */
+  keys?: string[];
+  text?: string;
+  url?: string;
+  /** A path the main process returned from its own open dialog. */
+  path?: string;
+  command?: string;
+  /** macOS media player (one of MEDIA_PLAYERS); absent = whatever is playing (system media keys). */
+  player?: string;
+}
+
+export interface PickedPath {
+  path: string;
+  isDirectory: boolean;
+}
+
+export interface BuildContext {
+  platform: PlatformKey;
+  /** Only paths the main process got from its own dialog (short-lived allow-list). */
+  findPickedPath(path: string): PickedPath | undefined;
+}
+
+/** A key ready for the profile editor: it picks the final unique id and slot. */
+export interface NewKey {
+  /** `<kind>-<slug>`; the editor appends `-2`, `-3`, … on collision. */
+  idBase: string;
+  label: string;
+  icon?: IconName;
+  action: Action;
+  /** `null` turns off the automatic app picture of an openApp action that is not really an app. */
+  image?: null;
+}
+
+export type BuildResult = { ok: true; key: NewKey } | { ok: false; message: string };
+
+type PerPlatform<T> = Readonly<Partial<Record<PlatformKey, T>>>;
+
+interface Entry {
+  id: string;
+  category: CategoryId;
+  name: string;
+  /** Platform-specific name ("Task view" on Windows). */
+  names?: PerPlatform<string>;
+  icon: IconName;
+  defaultLabel: string;
+  /** Platform-specific default label. */
+  labels?: PerPlatform<string>;
+  /** Short explanation shown in the list (the shortcut it sends, …). */
+  hints?: PerPlatform<string>;
+  form: ActionForm;
+  /** Id prefix for keys made from this entry. */
+  kind: string;
+  /** Platforms the entry works on. */
+  platforms: readonly PlatformKey[];
+  build(params: ActionParams, ctx: BuildContext): BuildResult;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Parameter checks
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+// Multi-line fields: tab and newline are fine, other control characters are not.
+// eslint-disable-next-line no-control-regex
+const CONTROL_EXCEPT_TAB_NL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+
+const fail = (message: string): BuildResult => ({ ok: false, message });
+
+function labelOr(params: ActionParams, fallback: string): string {
+  const label = params.label?.replace(/\s+/g, ' ').trim();
+  return label ? label : fallback;
+}
+
+function key(kind: string, label: string, slugFallback: string, icon: IconName | undefined, action: Action, extra: Partial<NewKey> = {}): BuildResult {
+  return { ok: true, key: { idBase: `${kind}-${slugify(label, slugFallback)}`, label, ...(icon ? { icon } : {}), action, ...extra } };
+}
+
+function mediaAction(command: MediaCommand, player: string | undefined): Action {
+  // The `app` only matters on macOS; Windows sends a media key to the active player.
+  return player === undefined ? { type: 'media', command } : { type: 'media', command, app: player };
+}
+
+function checkPlayer(params: ActionParams): string | undefined | false {
+  if (params.player === undefined || params.player === '') return undefined;
+  return (MEDIA_PLAYERS as readonly string[]).includes(params.player) ? params.player : false;
+}
+
+/** Display form of key names: "⌘⇧4" on macOS, "Ctrl+Shift+S" on Windows. */
+export function formatShortcut(keys: readonly string[], platform: PlatformKey): string {
+  const mac: Record<string, string> = { ctrl: '⌃', alt: '⌥', shift: '⇧', cmd: '⌘', win: '⌘' };
+  const names: Record<string, string> = {
+    enter: 'Enter', tab: 'Tab', space: 'Space', escape: 'Esc', backspace: 'Backspace', delete: 'Delete',
+    up: '↑', down: '↓', left: '←', right: '→', home: 'Home', end: 'End', pageup: 'PgUp', pagedown: 'PgDn',
+  };
+  const keyName = (k: string): string => names[k] ?? k.toUpperCase();
+  const order = ['ctrl', 'alt', 'shift', 'cmd', 'win'];
+  const mods = keys.filter((k) => order.includes(k)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const rest = keys.filter((k) => !order.includes(k)).map(keyName);
+  if (platform === 'mac') return [...mods.map((m) => mac[m] ?? m), ...rest].join('');
+  const win: Record<string, string> = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', cmd: 'Win', win: 'Win' };
+  return [...mods.map((m) => win[m] ?? m), ...rest].join('+');
+}
+
+/** POSIX single-quoting: the only way a path reaches a shell string, and it cannot break out. */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+function baseName(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Builders
+
+function fixed(kind: string, icon: IconName, action: Action, fallbackLabel: string) {
+  return (params: ActionParams): BuildResult => {
+    const label = labelOr(params, fallbackLabel);
+    return key(kind, label, kind, icon, action);
+  };
+}
+
+function media(command: MediaCommand, icon: IconName, defaultLabel: string, kind: string) {
+  return (params: ActionParams): BuildResult => {
+    const player = checkPlayer(params);
+    if (player === false) return fail(`Choose a player: ${MEDIA_PLAYERS.join(' or ')}.`);
+    return key(kind, labelOr(params, defaultLabel), kind, icon, mediaAction(command, player));
+  };
+}
+
+const hk = (...keys: string[]): Action => ({ type: 'hotkey', keys });
+/** Windows "open" of a shell URI or CLSID through Start-Process (openApp); no app picture. */
+const winOpen = (target: string): Action => ({ type: 'openApp', app: target });
+
+function system(icon: IconName, defaultLabel: string, variant: { mac?: Action; windows?: Action }) {
+  return (params: ActionParams): BuildResult => {
+    const label = labelOr(params, defaultLabel);
+    // The other platform's variant is written too, so a profile copied to another computer works.
+    const action: Action = { ...(variant.mac ? { mac: variant.mac } : {}), ...(variant.windows ? { windows: variant.windows } : {}) };
+    // A Windows openApp of a shell URI has no app picture to extract: keep the named icon.
+    return key('system', label, 'system', icon, action, variant.windows?.type === 'openApp' ? { image: null } : {});
+  };
+}
+
+function buildShortcut(params: ActionParams, ctx: BuildContext): BuildResult {
+  const keys = params.keys;
+  if (!keys || keys.length === 0) return fail('Press the shortcut first.');
+  const split = splitHotkey(keys);
+  if (typeof split === 'string') return fail(`That shortcut can't be used: it ${split}.`);
+  const reason = hotkeyUnavailableReason(split, ctx.platform);
+  if (reason) return fail(`That shortcut can't be sent on this computer: ${reason}.`);
+  const normalised = [...split.modifiers, split.key];
+  const action: Action = { type: 'hotkey', keys: normalised };
+  const label = labelOr(params, formatShortcut(normalised, ctx.platform));
+  return {
+    ok: true,
+    key: {
+      idBase: `hotkey-${normalised.map((k) => slugify(k, 'key')).join('-')}`,
+      label,
+      icon: deriveIcon(action, ctx.platform) ?? 'keyboard',
+      // Recorded on this computer, for this computer (⌘ shortcuts mean nothing on Windows).
+      action: { [ctx.platform]: action },
+    },
+  };
+}
+
+function buildText(params: ActionParams): BuildResult {
+  const text = params.text?.replace(/\r\n?/g, '\n');
+  if (!text || text.trim().length === 0) return fail('Enter the text to type.');
+  if (text.length > MAX_TEXT_LENGTH) return fail(`The text can be at most ${MAX_TEXT_LENGTH} characters.`);
+  if (CONTROL_EXCEPT_TAB_NL.test(text)) return fail('The text contains control characters.');
+  const firstLine = text.trim().split('\n')[0] ?? '';
+  return key('text', labelOr(params, firstLine.length > 0 ? firstLine : 'Text'), 'text', 'text', { type: 'text', text });
+}
+
+function buildUrl(params: ActionParams): BuildResult {
+  const raw = params.url?.trim() ?? '';
+  if (raw.length === 0) return fail('Enter a web address.');
+  if (raw.length > MAX_URL_LENGTH) return fail(`Web addresses can be at most ${MAX_URL_LENGTH} characters.`);
+  // "example.com" is what people type: assume https.
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  const url = normaliseHttpUrl(withScheme);
+  if (!url) return fail('Enter a web address starting with http:// or https://.');
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  return key('url', labelOr(params, host), 'link', 'globe', { type: 'openUrl', url });
+}
+
+function buildPath(params: ActionParams, ctx: BuildContext): BuildResult {
+  if (!params.path) return fail('Choose a file or folder first.');
+  const picked = ctx.findPickedPath(params.path);
+  if (!picked) return fail('Choose the file or folder again (only paths from the Choose… dialog can be used).');
+  const { path, isDirectory } = picked;
+  const name = baseName(path).replace(/\.app$/i, '');
+  const label = labelOr(params, name);
+  if (ctx.platform === 'mac') {
+    // An application bundle opens as an app, with its own icon.
+    if (isDirectory && /\.app\/?$/i.test(path)) return key('app', label, 'app', undefined, { mac: { type: 'openApp', app: path } });
+    // `open -a` only opens applications, so documents and folders go through /usr/bin/open,
+    // with the dialog's path single-quoted (the one shell string here, and it cannot break out).
+    return key('open', label, 'path', isDirectory ? 'folder' : 'file', { mac: { type: 'shell', command: `/usr/bin/open -- ${shellQuote(path)}` } });
+  }
+  // Windows: Start-Process opens a file with its default app and a folder in Explorer.
+  if (path.length > MAX_APP_LENGTH) return fail(`That path is too long (at most ${MAX_APP_LENGTH} characters on Windows).`);
+  return key('open', label, 'path', isDirectory ? 'folder' : 'file', { windows: { type: 'openApp', app: path } }, { image: null });
+}
+
+function buildShell(params: ActionParams, ctx: BuildContext): BuildResult {
+  const command = params.command?.replace(/\r\n?/g, '\n') ?? '';
+  if (command.trim().length === 0) return fail('Enter a command.');
+  if (command.length > MAX_SHELL_LENGTH) return fail(`Commands can be at most ${MAX_SHELL_LENGTH} characters.`);
+  if (CONTROL_EXCEPT_TAB_NL.test(command)) return fail('The command contains control characters.');
+  const firstWord = command.trim().split(/\s+/)[0] ?? 'command';
+  return key('shell', labelOr(params, baseName(firstWord)), 'command', 'terminal', { [ctx.platform]: { type: 'shell', command } });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The catalogue
+
+const BOTH: readonly PlatformKey[] = ['mac', 'windows'];
+const MAC_ONLY: readonly PlatformKey[] = ['mac'];
+
+// Windows targets for things SendKeys cannot press (it has no Windows key): shell URIs opened with
+// Start-Process. Both are standard Windows 10/11 URIs.
+const WINDOWS_SNIP = 'ms-screenclip:';
+const WINDOWS_TASK_VIEW = 'shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}';
+const WINDOWS_SHOW_DESKTOP = 'shell:::{3080F90D-D7AD-11D9-BD98-0000947B0257}';
+// Quoted so PowerShell passes "user32.dll,LockWorkStation" as one argument.
+const WINDOWS_LOCK = "rundll32.exe 'user32.dll,LockWorkStation'";
+// Display power (macOS). Sleeping the display keeps the Mac awake; if "Require password after
+// screen saver begins or display is turned off" is on, it also locks.
+export const MAC_SLEEP_DISPLAY = '/usr/bin/pmset displaysleepnow';
+// Declares user activity for 2 s: turns the display on (at the login prompt when locked), ready
+// for Touch ID / Apple Watch. Never types or enters a password.
+export const MAC_WAKE_DISPLAY = '/usr/bin/caffeinate -u -t 2';
+// Keep awake is a toggle: one press starts a caffeinate with this exact argument list (our
+// marker), the next press stops it. Capped at 12 h so a forgotten toggle can't run forever.
+export const MAC_KEEP_AWAKE_ARGS = '-dimsu -t 43200';
+export const MAC_KEEP_AWAKE =
+  `if /usr/bin/pkill -f -x '/usr/bin/caffeinate ${MAC_KEEP_AWAKE_ARGS}'; then :; ` +
+  `else /usr/bin/nohup /usr/bin/caffeinate ${MAC_KEEP_AWAKE_ARGS} >/dev/null 2>&1 & fi`;
+
+const ENTRIES: readonly Entry[] = [
+  // Media (the media action works on both; the macOS player can be chosen).
+  { id: 'play-pause', category: 'media', name: 'Play/Pause', icon: 'play-pause', defaultLabel: 'Play/Pause', form: 'media', kind: 'media', platforms: BOTH, build: media('playPause', 'play-pause', 'Play/Pause', 'media') },
+  { id: 'next-track', category: 'media', name: 'Next track', icon: 'next', defaultLabel: 'Next', form: 'media', kind: 'media', platforms: BOTH, build: media('next', 'next', 'Next', 'media') },
+  { id: 'previous-track', category: 'media', name: 'Previous track', icon: 'previous', defaultLabel: 'Previous', form: 'media', kind: 'media', platforms: BOTH, build: media('previous', 'previous', 'Previous', 'media') },
+  // Sound
+  { id: 'volume-up', category: 'sound', name: 'Volume up', icon: 'volume-up', defaultLabel: 'Vol +', form: 'none', kind: 'sound', platforms: BOTH, build: fixed('sound', 'volume-up', { type: 'media', command: 'volumeUp' }, 'Vol +') },
+  { id: 'volume-down', category: 'sound', name: 'Volume down', icon: 'volume-down', defaultLabel: 'Vol -', form: 'none', kind: 'sound', platforms: BOTH, build: fixed('sound', 'volume-down', { type: 'media', command: 'volumeDown' }, 'Vol -') },
+  { id: 'mute', category: 'sound', name: 'Mute', icon: 'mute', defaultLabel: 'Mute', form: 'none', kind: 'sound', platforms: BOTH, build: fixed('sound', 'mute', { type: 'media', command: 'mute' }, 'Mute') },
+  // System (per-platform variants, like the example profile)
+  {
+    id: 'screenshot-area', category: 'system', name: 'Screenshot (selection)', icon: 'screenshot', defaultLabel: 'Screenshot', form: 'none', kind: 'system', platforms: BOTH,
+    hints: { mac: '⌘⇧4', windows: 'Snipping (Win+Shift+S)' },
+    build: system('screenshot', 'Screenshot', { mac: hk('cmd', 'shift', '4'), windows: winOpen(WINDOWS_SNIP) }),
+  },
+  {
+    id: 'screenshot-full', category: 'system', name: 'Screenshot (full screen)', icon: 'screenshot', defaultLabel: 'Full screen', form: 'none', kind: 'system', platforms: MAC_ONLY,
+    hints: { mac: '⌘⇧3' },
+    build: system('screenshot', 'Full screen', { mac: hk('cmd', 'shift', '3') }),
+  },
+  {
+    id: 'lock-screen', category: 'system', name: 'Lock screen', icon: 'lock', defaultLabel: 'Lock', form: 'none', kind: 'system', platforms: BOTH,
+    hints: { mac: '⌃⌘Q', windows: 'Locks the PC' },
+    build: system('lock', 'Lock', { mac: hk('cmd', 'ctrl', 'q'), windows: { type: 'shell', command: WINDOWS_LOCK } }),
+  },
+  {
+    id: 'sleep-display', category: 'system', name: 'Sleep display', icon: 'sleep', defaultLabel: 'Display off', form: 'none', kind: 'system', platforms: MAC_ONLY,
+    hints: { mac: 'Screen off' },
+    build: system('sleep', 'Display off', { mac: { type: 'shell', command: MAC_SLEEP_DISPLAY } }),
+  },
+  {
+    id: 'wake-display', category: 'system', name: 'Wake display', icon: 'brightness-up', defaultLabel: 'Wake', form: 'none', kind: 'system', platforms: MAC_ONLY,
+    hints: { mac: 'Screen on' },
+    build: system('brightness-up', 'Wake', { mac: { type: 'shell', command: MAC_WAKE_DISPLAY } }),
+  },
+  {
+    id: 'keep-awake', category: 'system', name: 'Keep awake (on/off)', icon: 'power', defaultLabel: 'Keep awake', form: 'none', kind: 'system', platforms: MAC_ONLY,
+    hints: { mac: 'On/off · 12 h max' },
+    build: system('power', 'Keep awake', { mac: { type: 'shell', command: MAC_KEEP_AWAKE } }),
+  },
+  {
+    id: 'mission-control', category: 'system', name: 'Mission Control', names: { windows: 'Task view' }, icon: 'mission-control', defaultLabel: 'Mission Ctrl', labels: { windows: 'Task view' }, form: 'none', kind: 'system', platforms: BOTH,
+    hints: { mac: '⌃↑', windows: 'Win+Tab' },
+    build: (params, ctx) => system('mission-control', ctx.platform === 'windows' ? 'Task view' : 'Mission Ctrl', { mac: hk('ctrl', 'up'), windows: winOpen(WINDOWS_TASK_VIEW) })(params),
+  },
+  {
+    id: 'show-desktop', category: 'system', name: 'Show desktop', icon: 'window', defaultLabel: 'Desktop', form: 'none', kind: 'system', platforms: BOTH,
+    hints: { mac: 'F11', windows: 'Win+D' },
+    build: system('window', 'Desktop', { mac: hk('f11'), windows: winOpen(WINDOWS_SHOW_DESKTOP) }),
+  },
+  {
+    id: 'emoji', category: 'system', name: 'Emoji & symbols', icon: 'emoji', defaultLabel: 'Emoji', form: 'none', kind: 'system', platforms: MAC_ONLY,
+    hints: { mac: '⌃⌘Space' },
+    build: system('emoji', 'Emoji', { mac: hk('cmd', 'ctrl', 'space') }),
+  },
+  {
+    id: 'search', category: 'system', name: 'Spotlight', names: { windows: 'Start / Search' }, icon: 'search', defaultLabel: 'Spotlight', labels: { windows: 'Search' }, form: 'none', kind: 'system', platforms: BOTH,
+    hints: { mac: '⌘Space', windows: 'Ctrl+Esc' },
+    build: (params, ctx) => system('search', ctx.platform === 'windows' ? 'Search' : 'Spotlight', { mac: hk('cmd', 'space'), windows: hk('ctrl', 'escape') })(params),
+  },
+  // Custom: forms
+  { id: 'shortcut', category: 'custom', name: 'Keyboard shortcut…', icon: 'keyboard', defaultLabel: 'Shortcut', form: 'shortcut', kind: 'hotkey', platforms: BOTH, build: buildShortcut },
+  { id: 'type-text', category: 'custom', name: 'Type text…', icon: 'text', defaultLabel: 'Text', form: 'text', kind: 'text', platforms: BOTH, build: buildText },
+  { id: 'open-website', category: 'custom', name: 'Open website…', icon: 'globe', defaultLabel: 'Website', form: 'url', kind: 'url', platforms: BOTH, build: buildUrl },
+  { id: 'open-path', category: 'custom', name: 'Open file or folder…', icon: 'folder', defaultLabel: 'Open', form: 'path', kind: 'open', platforms: BOTH, build: buildPath },
+  // Advanced
+  { id: 'shell-command', category: 'advanced', name: 'Run shell command…', icon: 'terminal', defaultLabel: 'Command', form: 'shell', kind: 'shell', platforms: BOTH, build: buildShell },
+];
+
+const BY_ID: ReadonlyMap<string, Entry> = new Map(ENTRIES.map((e) => [e.id, e]));
+
+export const CATALOG_ENTRY_IDS: readonly string[] = ENTRIES.map((e) => e.id);
+
+export function catalogEntryPlatforms(entryId: string): readonly PlatformKey[] | undefined {
+  return BY_ID.get(entryId)?.platforms;
+}
+
+/** Builds the key for a catalogue entry. Unknown ids, other-platform-only entries and bad params fail. */
+export function buildCatalogKey(entryId: string, params: ActionParams, ctx: BuildContext): BuildResult {
+  const entry = BY_ID.get(entryId);
+  if (!entry) return fail('That action is not in the list.');
+  if (!entry.platforms.includes(ctx.platform)) return fail(`“${entry.name}” is not available on ${ctx.platform === 'mac' ? 'macOS' : 'Windows'}.`);
+  return entry.build(params, ctx);
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the window gets (no actions, just what to show).
+
+export interface ActionEntryView {
+  id: string;
+  name: string;
+  icon: IconName;
+  defaultLabel: string;
+  form: ActionForm;
+  hint?: string;
+  available: boolean;
+}
+
+export interface ActionCategoryView {
+  id: CategoryId;
+  name: string;
+  entries: ActionEntryView[];
+}
+
+export interface ActionCatalogView {
+  platform: PlatformKey | 'unsupported';
+  categories: ActionCategoryView[];
+  players: string[];
+  limits: { label: number; text: number; url: number; command: number };
+}
+
+export function actionCatalogView(platform: PlatformKey | 'unsupported', maxLabel: number): ActionCatalogView {
+  const pick = <T>(map: PerPlatform<T> | undefined): T | undefined => (platform === 'unsupported' ? undefined : map?.[platform]);
+  return {
+    platform,
+    categories: CATEGORIES.map((c) => ({
+      id: c.id,
+      name: c.name,
+      entries: ENTRIES.filter((e) => e.category === c.id).map((e) => {
+        const hint = pick(e.hints);
+        return {
+          id: e.id,
+          name: pick(e.names) ?? e.name,
+          icon: e.icon,
+          defaultLabel: pick(e.labels) ?? e.defaultLabel,
+          form: e.form,
+          ...(hint ? { hint } : {}),
+          available: platform !== 'unsupported' && e.platforms.includes(platform),
+        };
+      }),
+    })),
+    players: [...MEDIA_PLAYERS],
+    limits: { label: maxLabel, text: MAX_TEXT_LENGTH, url: MAX_URL_LENGTH, command: MAX_SHELL_LENGTH },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// IPC input check for the parameters (shape only; the builders check meaning).
+
+const PARAM_LIMITS: Readonly<Record<Exclude<keyof ActionParams, 'keys'>, number>> = {
+  label: MAX_PARAM_LABEL,
+  text: MAX_TEXT_LENGTH,
+  url: MAX_URL_LENGTH,
+  path: MAX_PICKED_PATH,
+  command: MAX_SHELL_LENGTH,
+  player: 32,
+};
+const SINGLE_LINE = new Set(['label', 'url', 'path', 'player']);
+
+/** Returns the params, or undefined for anything malformed or any field that isn't a known param. */
+export function parseActionParams(input: unknown): ActionParams | undefined {
+  if (input === undefined) return {};
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined;
+  const out: ActionParams = {};
+  for (const [name, value] of Object.entries(input as Record<string, unknown>)) {
+    if (value === undefined) continue;
+    if (name === 'keys') {
+      if (!Array.isArray(value) || value.length === 0 || value.length > 6) return undefined;
+      if (!value.every((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 16 && !CONTROL_CHARS.test(k))) return undefined;
+      out.keys = value.map((k) => k.toLowerCase());
+      continue;
+    }
+    if (!Object.hasOwn(PARAM_LIMITS, name)) return undefined; // e.g. a raw `action`: never accepted
+    const field = name as Exclude<keyof ActionParams, 'keys'>;
+    if (typeof value !== 'string' || value.length > PARAM_LIMITS[field]) return undefined;
+    if ((SINGLE_LINE.has(field) ? CONTROL_CHARS : CONTROL_EXCEPT_TAB_NL).test(value.replace(/\r\n?/g, '\n'))) return undefined;
+    out[field] = value;
+  }
+  return out;
+}

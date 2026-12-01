@@ -1,0 +1,138 @@
+package dev.youdroid.mobideck.ui.remote
+
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.youdroid.mobideck.designsystem.foundation.rememberDeckHaptics
+import dev.youdroid.mobideck.designsystem.foundation.LocalDeckHaptics
+import dev.youdroid.mobideck.domain.remote.HapticStrength
+import dev.youdroid.mobideck.domain.remote.StripPosition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import dev.youdroid.mobideck.R
+import dev.youdroid.mobideck.designsystem.component.DeckScaffold
+import dev.youdroid.mobideck.designsystem.component.DeckTopBar
+import dev.youdroid.mobideck.designsystem.theme.DeckTheme
+import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.RemoteKey
+import dev.youdroid.mobideck.domain.remote.RemotePage
+import dev.youdroid.mobideck.domain.remote.RemoteProfile
+
+/** User intents of the remote deck, grouped so the screen signature stays readable. */
+@Immutable
+class RemoteDeckActions(
+    val onConnect: (DesktopEndpoint) -> Unit,
+    val onRefresh: () -> Unit,
+    val onManualAddressChange: (String) -> Unit,
+    val onConnectManual: () -> Unit,
+    val onPairingCodeChange: (String) -> Unit,
+    val onSubmitPairing: () -> Unit,
+    val onDisconnect: () -> Unit,
+    val onPageSelected: (Int) -> Unit,
+    val onKeyPressed: (String) -> Unit,
+    /** A touch-strip slider moved (id, 0..1). */
+    val onSlide: (String, Float) -> Unit,
+    /** The user picked where the touch strip goes. */
+    val onStripPositionChange: (StripPosition) -> Unit,
+    val onHapticStrengthChange: (HapticStrength) -> Unit,
+    val onReleaseClickChange: (Boolean) -> Unit,
+)
+
+/** Stateless: everything comes from [state], everything goes out through [actions]. */
+@Composable
+fun RemoteDeckScreen(state: RemoteDeckUiState, actions: RemoteDeckActions, modifier: Modifier = Modifier) {
+    val connection = state.connection
+    if (connection.profileOrNull() != null) {
+        // Deck mode: no app chrome at all — the keys are the UI. System bars are hidden while
+        // the deck shows (so this padding is usually zero); KeyGridPane handles the camera cutout.
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(DeckTheme.colors.background)
+                .windowInsetsPadding(WindowInsets.systemBars),
+        ) {
+            // The mechanical feel: every key, strip button and slider reads this.
+            val haptics = rememberDeckHaptics(state.hapticStrength.intensity, state.releaseClick)
+            CompositionLocalProvider(LocalDeckHaptics provides haptics) { KeyGridPane(state, actions) }
+        }
+        return
+    }
+    DeckScaffold(
+        modifier = modifier,
+        topBar = { DeckTopBar(title = stringResource(R.string.app_name)) },
+    ) {
+        when (connection) {
+            is ConnectionState.Connecting -> ConnectingPane(connection.endpoint.name, actions.onDisconnect)
+            is ConnectionState.NeedsPairing -> PairingPane(connection, state.pairingCode, actions)
+            else -> ConnectPane(state, actions)
+        }
+    }
+}
+
+
+private val PreviewProfile = RemoteProfile(
+    name = "Streaming",
+    columns = 5,
+    rows = 3,
+    pages = listOf(
+        RemotePage(
+            id = "main",
+            name = "Main",
+            keys = listOf(
+                RemoteKey("play", 0, "Play / Pause", "⏯", null, null),
+                RemoteKey("next", 1, "Next", "⏭", null, null),
+                RemoteKey("mute", 2, "Mute", "🔇", 0xC9303A, null),
+                RemoteKey("shot", 5, "Screenshot", "📸", 0x1A93EE, null),
+                RemoteKey("hello", 7, "Say hi", null, 0xF2B33D, null),
+            ),
+        ),
+        RemotePage(id = "apps", name = "Apps", keys = emptyList()),
+    ),
+)
+
+private val PreviewActions = RemoteDeckActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+private val PreviewDesktop = DesktopEndpoint("192.168.1.20", 7710, "Studio Mac")
+
+@Preview(widthDp = 900, heightDp = 420)
+@Composable
+private fun KeyGridPreview() = DeckTheme {
+    RemoteDeckScreen(
+        RemoteDeckUiState(
+            connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile),
+            keyFeedback = mapOf("mute" to KeyFeedback.Success),
+        ),
+        PreviewActions,
+    )
+}
+
+@Preview(widthDp = 420, heightDp = 900)
+@Composable
+private fun KeyGridPortraitPreview() = DeckTheme {
+    RemoteDeckScreen(
+        RemoteDeckUiState(connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile), pageIndex = 0),
+        PreviewActions,
+    )
+}
+
+@Preview(widthDp = 400, heightDp = 800)
+@Composable
+private fun ConnectPreview() = DeckTheme {
+    RemoteDeckScreen(RemoteDeckUiState(discovered = listOf(PreviewDesktop), isSearching = true), PreviewActions)
+}
+
+@Preview(widthDp = 400, heightDp = 800)
+@Composable
+private fun PairingPreview() = DeckTheme {
+    RemoteDeckScreen(
+        RemoteDeckUiState(connection = ConnectionState.NeedsPairing(PreviewDesktop, null), pairingCode = "123"),
+        PreviewActions,
+    )
+}

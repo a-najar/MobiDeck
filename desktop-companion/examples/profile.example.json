@@ -1,0 +1,81 @@
+{
+  "name": "My Deck",
+  "columns": 5,
+  "rows": 3,
+  "pages": [
+    {
+      "id": "main",
+      "name": "Main",
+      "keys": [
+        { "id": "media-prev", "slot": 0, "label": "Previous", "icon": "previous",
+          "action": { "type": "media", "command": "previous" } },
+        { "id": "media-play", "slot": 1, "label": "Play/Pause", "icon": "play-pause",
+          "action": { "type": "media", "command": "playPause" } },
+        { "id": "media-next", "slot": 2, "label": "Next", "icon": "next",
+          "action": { "type": "media", "command": "next" } },
+        { "id": "vol-down", "slot": 3, "label": "Vol -", "icon": "volume-down",
+          "action": { "type": "media", "command": "volumeDown" } },
+        { "id": "vol-up", "slot": 4, "label": "Vol +", "icon": "volume-up",
+          "action": { "type": "media", "command": "volumeUp" } },
+        { "id": "mute", "slot": 5, "label": "Mute", "icon": "mute",
+          "action": { "type": "media", "command": "mute" } },
+        { "id": "open-browser", "slot": 6, "label": "Browser", "icon": "globe",
+          "action": { "type": "openUrl", "url": "https://github.com" } },
+        { "id": "screenshot", "slot": 7, "label": "Screenshot", "icon": "screenshot",
+          "action": {
+            "mac": { "type": "hotkey", "keys": ["cmd", "shift", "4"] },
+            "windows": { "type": "hotkey", "keys": ["ctrl", "alt", "s"] }
+          } },
+        { "id": "snippet-thanks", "slot": 8, "label": "Thanks!", "icon": "message",
+          "action": { "type": "text", "text": "Thanks for watching! (see you next time)" } },
+        { "id": "copy-paste", "slot": 9, "label": "Dup line", "icon": "duplicate",
+          "action": {
+            "mac": { "type": "multi", "delayMs": 100, "actions": [
+              { "type": "hotkey", "keys": ["cmd", "c"] },
+              { "type": "hotkey", "keys": ["cmd", "v"] }
+            ] },
+            "windows": { "type": "multi", "delayMs": 100, "actions": [
+              { "type": "hotkey", "keys": ["ctrl", "c"] },
+              { "type": "hotkey", "keys": ["ctrl", "v"] }
+            ] }
+          } }
+      ]
+    },
+    {
+      "id": "apps",
+      "name": "Apps",
+      "keys": [
+        { "id": "app-browser", "slot": 0, "label": "Chrome",
+          "action": {
+            "mac": { "type": "openApp", "app": "Google Chrome" },
+            "windows": { "type": "openApp", "app": "chrome" }
+          } },
+        { "id": "app-spotify", "slot": 1, "label": "Spotify",
+          "action": {
+            "mac": { "type": "openApp", "app": "Spotify" },
+            "windows": { "type": "openApp", "app": "spotify" }
+          } },
+        { "id": "app-terminal", "slot": 2, "label": "Terminal",
+          "action": {
+            "mac": { "type": "openApp", "app": "Terminal" },
+            "windows": { "type": "openApp", "app": "wt" }
+          } },
+        { "id": "app-notes", "slot": 3, "label": "Notes",
+          "action": {
+            "mac": { "type": "openApp", "app": "Notes" },
+            "windows": { "type": "openApp", "app": "notepad" }
+          } },
+        { "id": "app-calculator", "slot": 4, "label": "Calculator",
+          "action": {
+            "mac": { "type": "openApp", "app": "Calculator" },
+            "windows": { "type": "openApp", "app": "calc" }
+          } },
+        { "id": "app-files", "slot": 5, "label": "Files", "icon": "folder",
+          "action": {
+            "mac": { "type": "openApp", "app": "Finder" },
+            "windows": { "type": "openApp", "app": "explorer" }
+          } }
+      ]
+    }
+  ]
+}

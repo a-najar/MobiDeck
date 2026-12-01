@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">MobiDeck</string>
+
+    <!-- Design-system catalog -->
+    <string name="catalog_tab_home">Home</string>
+    <string name="catalog_tab_library">Library</string>
+    <string name="catalog_tab_components">Components</string>
+    <string name="catalog_section_recent">Recent</string>
+    <string name="catalog_section_quick_settings">Quick settings</string>
+    <string name="catalog_section_buttons">Buttons</string>
+    <string name="catalog_section_symbols">Key icons</string>
+    <string name="catalog_tile_caption">Played %1$d h ago</string>
+    <string name="catalog_wifi">Wi-Fi</string>
+    <string name="catalog_wifi_subtitle">Connected · Home network</string>
+    <string name="catalog_performance_overlay">Performance overlay</string>
+    <string name="catalog_performance_overlay_subtitle">Show FPS and frame times</string>
+    <string name="catalog_downloads">Downloads</string>
+    <string name="catalog_downloads_subtitle">2 items queued</string>
+    <string name="catalog_button_play">Play</string>
+    <string name="catalog_button_install">Install</string>
+    <string name="catalog_button_details">Details</string>
+    <string name="catalog_button_uninstall">Uninstall</string>
+
+    <string name="action_search">Search</string>
+    <string name="action_power">Power menu</string>
+    <string name="hint_select">Select</string>
+    <string name="hint_back">Back</string>
+    <string name="hint_menu">Menu</string>
+
+    <!-- Remote deck -->
+    <string name="remote_connect_title">Connect to a computer</string>
+    <string name="remote_connect_intro">Open the MobiDeck app on your Mac or Windows PC, on the same Wi-Fi as this phone.</string>
+    <string name="remote_section_nearby">Nearby computers</string>
+    <string name="remote_searching">Searching your network…</string>
+    <string name="remote_none_found">No computers found yet. Make sure the companion is running, or enter its address below.</string>
+    <string name="remote_section_manual">Connect by address</string>
+    <string name="remote_manual_placeholder">192.168.1.20 or 192.168.1.20:7710</string>
+    <string name="remote_manual_invalid">Enter an IP address or host name, optionally with :port</string>
+    <string name="remote_connect">Connect</string>
+    <string name="remote_refresh">Search again</string>
+    <string name="remote_connecting">Connecting to %1$s…</string>
+    <string name="remote_reconnecting">Connection lost. Reconnecting to %1$s…</string>
+    <string name="remote_cancel">Cancel</string>
+    <string name="remote_disconnect">Disconnect</string>
+    <string name="strip_fn">fn</string>
+    <string name="strip_close_slider">Close slider</string>
+    <string name="remote_settings">Deck settings</string>
+    <string name="settings_title">Deck settings</string>
+    <string name="settings_strip_position">Touch strip position</string>
+    <string name="settings_strip_bottom">Bottom</string>
+    <string name="settings_strip_top">Top</string>
+    <string name="settings_strip_hidden">Hidden</string>
+    <string name="settings_haptics">Key feel (vibration)</string>
+    <string name="settings_haptics_off">Off</string>
+    <string name="settings_haptics_light">Light</string>
+    <string name="settings_haptics_medium">Medium</string>
+    <string name="settings_haptics_strong">Strong</string>
+    <string name="settings_release_click">Click on release</string>
+    <string name="settings_release_click_hint">A second, lighter click as the key springs back, like a mechanical switch</string>
+    <string name="settings_done">Done</string>
+    <string name="strip_expand">Expand Touch Bar</string>
+    <string name="strip_collapse">Back to keys</string>
+    <string name="remote_previous_page">Previous page</string>
+    <string name="remote_next_page">Next page</string>
+    <string name="remote_status_connected">Connected to %1$s</string>
+    <string name="remote_try_again">Try again</string>
+    <string name="remote_failed_unreachable">Couldn\'t reach %1$s. Check that the companion is running and that your computer\'s firewall allows it on private networks.</string>
+    <string name="remote_failed_version">%1$s runs an incompatible companion version. Update the app and the companion.</string>
+    <string name="remote_failed_protocol">%1$s sent something unexpected. Restart the companion and try again.</string>
+    <string name="remote_pair_title">Pair with %1$s</string>
+    <string name="remote_pair_intro">Enter the 6-digit code shown in the companion window on your computer.</string>
+    <string name="remote_pair_code_description">Pairing code</string>
+    <string name="remote_pair_button">Pair</string>
+    <string name="remote_pair_wrong_code">That code didn\'t match. Check the code on your computer and try again.</string>
+    <string name="remote_pair_too_many">Too many wrong codes. The companion has shown a new code — use that one.</string>
+    <string name="remote_pair_revoked">This phone was unpaired on the computer. Enter the current code to pair again.</string>
+    <string name="remote_empty_profile">This profile has no pages. Add keys in the companion\'s profile.json.</string>
+    <string name="remote_press_failed">The computer couldn\'t run that key.</string>
+    <string name="remote_permission_title">Allow access to your local network</string>
+    <string name="remote_permission_body">MobiDeck talks directly to the companion on your computer over your Wi-Fi. Android needs your permission for apps to reach devices on your local network.</string>
+    <string name="remote_permission_grant">Allow</string>
+    <string name="remote_permission_settings">Open settings</string>
+    <string name="remote_permission_denied">Permission was denied. Turn on \"Nearby devices\" for MobiDeck in Settings to connect.</string>
+</resources>

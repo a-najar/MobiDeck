@@ -1,0 +1,97 @@
+{
+  "name": "mobideck-desktop-companion",
+  "productName": "MobiDeck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MobiDeck desktop companion: runs the actions for keys pressed on the MobiDeck Android app.",
+  "license": "Apache-2.0",
+  "author": "MobiDeck",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "dist/app/main.js",
+  "bin": {
+    "mobideck": "src/main.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts start",
+    "test": "node --test \"src/**/*.test.ts\" \"app/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.app.json --noEmit",
+    "build:app": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.app.json && node scripts/copy-renderer-assets.ts",
+    "app": "npm run build:app && electron .",
+    "pack:mac": "npm run build:app && node scripts/dist.ts mac --dir",
+    "dist:mac": "npm run build:app && node scripts/dist.ts mac",
+    "dist:win": "npm run build:app && node scripts/dist.ts win",
+    "icons": "node scripts/generate-icons.ts"
+  },
+  "dependencies": {
+    "bonjour-service": "^1.4.4",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/ws": "^8.18.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "typescript": "^7.0.2"
+  },
+  "build": {
+    "appId": "dev.youdroid.mobideck.companion",
+    "productName": "MobiDeck",
+    "copyright": "Apache-2.0",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "examples/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSAppleEventsUsageDescription": "MobiDeck sends the keystrokes and media commands you assign to your phone's keys to other apps."
+      }
+    },
+    "dmg": {
+      "artifactName": "MobiDeck-${version}-${arch}.dmg"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "MobiDeck-Setup-${version}.exe"
+    }
+  }
+}

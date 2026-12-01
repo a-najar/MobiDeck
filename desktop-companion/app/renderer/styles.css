@@ -1,0 +1,1222 @@
+/* Dark handheld-console look, matching the phone app's Deck tokens. */
+:root {
+  --bg: #0b0e13;
+  --surface: #14181f;
+  --surface-2: #1d222b;
+  --accent: #1a93ee;
+  --text: #ffffff;
+  --text-2: #c4c9ce;
+  --ok: #2fbf71;
+  --danger: #e5484d;
+  --warn: #f5a524;
+  --radius-sm: 4px;
+  --radius: 8px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+h2 {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.logo {
+  border-radius: var(--radius-sm);
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.titles p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+/* ---- two-pane layout: connection sidebar + deck editor ---- */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.sidebar {
+  width: 300px;
+  flex: none;
+  overflow-y: auto;
+  padding: 12px 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-right: 1px solid var(--surface-2);
+}
+
+.sidebar .code {
+  font-size: 32px;
+  letter-spacing: 4px;
+}
+
+.editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 12px;
+  gap: 8px;
+  position: relative;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.row h2 {
+  margin-bottom: 2px;
+}
+
+.code {
+  margin: 8px 0 10px;
+  padding: 10px 0;
+  text-align: center;
+  font: 700 40px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  letter-spacing: 6px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.addresses {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.addresses li {
+  font: 12px ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--surface-2);
+}
+
+.list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.list .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.list .name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list .empty {
+  color: var(--text-2);
+}
+
+.failure .key {
+  font: 12px ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--text);
+}
+
+.failure .message {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  flex: none;
+}
+
+.dot.on {
+  background: var(--ok);
+}
+
+.pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.pill.ok {
+  background: rgba(47, 191, 113, 0.15);
+  color: var(--ok);
+}
+
+.pill.bad {
+  background: rgba(229, 72, 77, 0.15);
+  color: var(--danger);
+}
+
+.btn {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  border-color: var(--text-2);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn.primary {
+  background: var(--accent);
+}
+
+.btn.danger {
+  background: var(--danger);
+}
+
+.banner {
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.banner.danger {
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.5);
+}
+
+.banner.warn {
+  background: rgba(245, 165, 36, 0.1);
+  border: 1px solid rgba(245, 165, 36, 0.45);
+}
+
+.banner .btn {
+  align-self: flex-start;
+}
+
+.banner pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font: 11px ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--text-2);
+  max-height: 96px;
+  overflow: auto;
+}
+
+/* ---- editor ---- */
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  min-width: 0;
+  scrollbar-width: none;
+}
+
+.tab {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 5px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.active {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.tab.drop-target {
+  border-style: dashed;
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.btn.icon {
+  padding: 4px 8px;
+  line-height: 1;
+}
+
+.btn:disabled,
+.link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn:disabled:hover {
+  border-color: transparent;
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 18px;
+}
+
+.page-actions #page-info {
+  flex: 1;
+}
+
+.link {
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.link.danger {
+  color: var(--danger);
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.grid-wrap {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.grid {
+  display: grid;
+  gap: 10px;
+  /* keys stay square: limited by both the pane's width and its height (like the phone) */
+  --key: min(calc((100cqw - 8px - (var(--cols) - 1) * 10px) / var(--cols)), calc((100cqh - 8px - (var(--rows) - 1) * 10px) / var(--rows)), 120px);
+  grid-template-columns: repeat(var(--cols), var(--key));
+  grid-auto-rows: var(--key);
+  padding: 4px;
+}
+
+.slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 6px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.slot:hover {
+  border-color: var(--text-2);
+}
+
+.slot.empty {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-2);
+}
+
+.slot.empty .plus {
+  font-size: 22px;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+.slot.empty:hover .plus {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.slot.dragging {
+  opacity: 0.4;
+}
+
+.slot.drop-target {
+  border: 2px dashed var(--accent);
+}
+
+.face {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+.face img {
+  max-width: 72%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.face .glyph {
+  font-size: 26px;
+  line-height: 1;
+}
+
+/* v1.3 named icons: monochrome line icons in the text colour (keys share one neutral surface). */
+.icon-svg {
+  width: 44%;
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 1;
+  color: var(--text);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* A key's colour from profile.json is a thin accent, not a fill. */
+.slot .accent {
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  opacity: 0.85;
+}
+
+.slot .label {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.slot:focus-visible,
+.tab:focus-visible,
+.link:focus-visible,
+.app-row:focus-visible,
+.search:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.editor-foot {
+  line-height: 1.5;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  max-width: 80%;
+  z-index: 5;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.toast.error {
+  border-color: var(--danger);
+}
+
+/* ---- key popover ---- */
+.popover {
+  position: fixed;
+  z-index: 20;
+  width: 240px;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pop-title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* ---- dialogs ---- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(5, 7, 10, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.dialog {
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialog h2 {
+  margin: 0;
+  flex: 1;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.prompt {
+  width: 340px;
+}
+
+.picker {
+  width: 440px;
+  max-width: 100%;
+  height: min(560px, 100%);
+}
+
+.search {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.app-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+}
+
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.app-row:hover {
+  background: var(--surface-2);
+}
+
+.app-row.active {
+  background: rgba(26, 147, 238, 0.22);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.app-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.app-icon[src] {
+  background: transparent;
+}
+
+.app-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- Deck / Touch strip switcher --------------------------------------------------------- */
+
+.view-switch {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 14px;
+  cursor: pointer;
+}
+
+.seg:hover {
+  color: var(--text);
+}
+
+.seg.active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.seg:focus-visible,
+.check input:focus-visible,
+.control-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+/* ---- Touch strip tab ---------------------------------------------------------------------- */
+
+.strip-view {
+  overflow-y: auto;
+  gap: 12px;
+}
+
+.strip-preview-card .row {
+  align-items: baseline;
+}
+
+.strip-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.strip-app img {
+  width: 16px;
+  height: 16px;
+}
+
+.touchbar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 46px;
+  padding: 6px;
+  background: #000;
+  border: 1px solid var(--surface-2);
+  border-radius: 10px;
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+.touchbar .region {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.touchbar .region.app {
+  flex: 1 0 auto;
+}
+
+.touchbar .divider {
+  flex: 0 0 1px;
+  width: 1px;
+  background: var(--surface-2);
+  margin: 4px 2px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 46px;
+  height: 34px;
+  padding: 0 10px;
+  background: var(--surface-2);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.chip .icon-svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.chip img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.chip.text-only {
+  font-weight: 500;
+}
+
+.chip.slider .level {
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  background: #3a404b;
+  overflow: hidden;
+}
+
+.chip.slider .level span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}
+
+.chip.scrubber .glyphs {
+  font-size: 15px;
+  letter-spacing: 2px;
+  opacity: 0.9;
+}
+
+.chip .accent {
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.touchbar .empty-strip {
+  align-self: center;
+  color: var(--text-2);
+  padding: 0 8px;
+}
+
+.strip-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.check input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.control-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.control-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.control-list li .icon-svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
+}
+
+.control-list li.off .name {
+  color: var(--text-2);
+}
+
+.control-list .name {
+  flex: 1;
+}
+
+.control-list button {
+  font: inherit;
+  width: 26px;
+  height: 24px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.control-list button:hover:not(:disabled) {
+  border-color: var(--text-2);
+}
+
+.control-list button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.strip-help code,
+.snippet {
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+}
+
+.snippet {
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin: 8px 0;
+  overflow-x: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---- picker tabs: Apps | Actions ---------------------------------------------------------- */
+
+.picker {
+  height: min(600px, 100%);
+}
+
+.picker-tabs {
+  align-self: stretch;
+  display: flex;
+}
+
+.picker-tabs .seg {
+  flex: 1;
+}
+
+.picker-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.picker-pane[hidden] {
+  display: none;
+}
+
+.pad {
+  padding: 8px;
+}
+
+.action-group + .action-group {
+  margin-top: 10px;
+}
+
+.group-title {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.action-group .rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.action-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.action-icon .icon-svg {
+  width: 18px;
+}
+
+.app-row .hint {
+  margin-left: auto;
+  padding-left: 10px;
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.app-row .app-name {
+  flex: 0 1 auto;
+}
+
+.app-row.unavailable {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.app-row.unavailable:hover {
+  background: transparent;
+}
+
+.warn-line {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--warn);
+  background: rgba(245, 165, 36, 0.1);
+}
+
+/* ---- action form -------------------------------------------------------------------------- */
+
+.form-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.form-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.fields {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field p {
+  margin: 0;
+}
+
+.field-label {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.search.area {
+  resize: vertical;
+  min-height: 84px;
+  line-height: 1.4;
+}
+
+.search.mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+select.search {
+  appearance: auto;
+}
+
+.recorder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.recorder {
+  flex: 1;
+  font: inherit;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px dashed #3a414d;
+  border-radius: var(--radius);
+  padding: 14px 12px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.recorder.has-keys {
+  color: var(--text);
+  border-style: solid;
+}
+
+.recorder.has-keys .recorder-keys {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.recorder.recording {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(26, 147, 238, 0.25);
+  outline: none;
+}
+
+.form-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.path-display {
+  margin: 6px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* keep the file name visible when the path is long */
+  text-align: left;
+}
+
+/* ---- icon chooser ------------------------------------------------------------------------- */
+
+.icons-dialog {
+  width: 560px;
+  max-width: 100%;
+  height: min(600px, 100%);
+}
+
+.icon-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+
+.icon-cell {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 10px 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.icon-cell .icon-svg {
+  width: 24px;
+}
+
+.icon-cell:hover {
+  border-color: #3a414d;
+}
+
+.icon-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon-cell.selected {
+  border-color: var(--accent);
+  background: rgba(26, 147, 238, 0.22);
+}
+
+.icon-name {
+  max-width: 100%;
+  font-size: 10px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

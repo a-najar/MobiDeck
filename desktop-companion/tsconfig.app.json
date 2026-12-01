@@ -1,0 +1,16 @@
+{
+  // Emits the Electron app to dist/ (Electron runs JavaScript, not .ts). Relative `.ts` imports are
+  // rewritten to `.js` by `rewriteRelativeImportExtensions`, so src/ stays runnable by plain Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": ".",
+    "rewriteRelativeImportExtensions": true,
+    "sourceMap": false,
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["app/**/*.ts", "app/**/*.cts", "src/**/*.ts"],
+  "exclude": ["**/*.test.ts", "src/testing/**"]
+}
