@@ -16,6 +16,10 @@ import { isIconName } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { parseActionParams } from './action-catalog.ts';
 import type { ActionParams, NewKey } from './action-catalog.ts';
+import { removeSnippet, setSnippet } from './snippets/edit.ts';
+import { SNIPPET_LIMITS } from './snippets/config.ts';
+import { addClipboardPage } from './clipboard/page-edit.ts';
+import { MAX_CLIP_INDEX } from './actions/validate.ts';
 
 export type PlatformKey = 'mac' | 'windows';
 type Raw = Record<string, unknown>;
@@ -42,7 +46,13 @@ export type ProfileEdit =
   | { kind: 'renamePage'; pageId: string; name: string }
   | { kind: 'removePage'; pageId: string }
   /** v1.2 Touch strip switches and control-strip order; leaves `items` / `apps` untouched. */
-  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] };
+  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] }
+  /** v1.4 (T4): adds a snippet to the library (no `id`) or changes the one with `id`. */
+  | { kind: 'setSnippet'; id?: string; name: string; text: string }
+  /** v1.4 (T4): removes a snippet no key uses. */
+  | { kind: 'removeSnippet'; id: string }
+  /** v1.4 (T4): a new page of "paste recent clipboard item n" keys. */
+  | { kind: 'addClipboardPage'; count?: number };
 
 /**
  * What the window may send: like ProfileEdit, but apps are named by path only (main looks them
@@ -411,6 +421,15 @@ export function applyEdit(profile: unknown, edit: ProfileEdit, platform: Platfor
     case 'setStrip':
       draft = setStrip(copy, edit);
       break;
+    case 'setSnippet':
+      draft = setSnippet(copy, edit);
+      break;
+    case 'removeSnippet':
+      draft = removeSnippet(copy, edit.id);
+      break;
+    case 'addClipboardPage':
+      draft = addClipboardPage(copy, edit.count);
+      break;
   }
   if (!draft.ok) return draft;
   const after = validateProfileConfig(draft.profile);
@@ -482,9 +501,25 @@ export function parseEditRequest(input: unknown): EditRequest | undefined {
       return isId(r['pageId']) ? { kind: 'removePage', pageId: r['pageId'] } : undefined;
     case 'setStrip':
       return parseSetStrip(r);
+    case 'setSnippet':
+      if ((r['id'] !== undefined && !isId(r['id'])) || !isText(r['name']) || !isSnippetText(r['text'])) return undefined;
+      return { kind: 'setSnippet', name: r['name'], text: r['text'], ...(r['id'] === undefined ? {} : { id: r['id'] as string }) };
+    case 'removeSnippet':
+      return isId(r['id']) ? { kind: 'removeSnippet', id: r['id'] } : undefined;
+    case 'addClipboardPage': {
+      const count = r['count'];
+      if (count !== undefined && !(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_CLIP_INDEX + 1)) return undefined;
+      return count === undefined ? { kind: 'addClipboardPage' } : { kind: 'addClipboardPage', count };
+    }
     default:
       return undefined;
   }
+}
+
+/** Snippet text: multi-line; control characters other than tab / newline are refused. */
+function isSnippetText(value: unknown): value is string {
+  // eslint-disable-next-line no-control-regex
+  return typeof value === 'string' && value.length <= SNIPPET_LIMITS.maxText && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
 }
 
 function parseSetStrip(r: Raw): EditRequest | undefined {

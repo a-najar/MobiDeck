@@ -61,6 +61,32 @@
           <h2>Recent key failures</h2>
           <ul id="failures" class="list"></ul>
         </section>
+
+        <!-- v1.4 (T4) clipboard history: OFF by default, only this window can turn it on. -->
+        <section class="card" id="clipboard-card">
+          <div class="row">
+            <h2>Clipboard history</h2>
+            <span id="clip-state" class="pill">Off</span>
+          </div>
+          <label class="check"><input id="clip-enabled" type="checkbox" /> <span>Show my recent copies on my phones</span></label>
+          <p class="warn-line small">
+            When on, a short preview (up to 24 characters) of each text you copy is sent to your paired phones over
+            your network, <strong>without encryption</strong>. Copies stay in memory only and are never saved;
+            password-manager copies are skipped. Pressing a clipboard key types that copy here.
+          </p>
+          <label class="clip-max-row muted small" for="clip-max">Keep the last <select id="clip-max" class="search compact"></select> copies</label>
+          <button id="clip-add-page" class="link" type="button">Add a Clipboard page to the deck</button>
+        </section>
+
+        <!-- v1.4 (T4) snippet library (saved in profile.json). -->
+        <section class="card" id="snippets-card">
+          <div class="row">
+            <h2>Snippets</h2>
+            <button id="snippet-add" class="btn" type="button">Add</button>
+          </div>
+          <p class="muted small">Saved texts to put on keys (Add key › Actions › Snippet…). They can include {date}, {time}, {datetime} and {clipboard}.</p>
+          <ul id="snippet-list" class="list"></ul>
+        </section>
       </aside>
 
       <main class="editor" aria-label="Editor">
@@ -206,6 +232,29 @@
           <button id="icon-auto" class="btn" type="button">Automatic</button>
         </div>
       </div>
+    </div>
+
+    <div id="snippet-dialog" class="overlay" hidden>
+      <form id="snippet-form" class="dialog prompt snippet-dialog" role="dialog" aria-modal="true" aria-labelledby="snippet-title" novalidate>
+        <h2 id="snippet-title">New snippet</h2>
+        <div class="field">
+          <label class="field-label" for="snippet-name">Name</label>
+          <input id="snippet-name" class="search" type="text" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="snippet-text">Text</label>
+          <textarea id="snippet-text" class="search area" rows="6" spellcheck="false"></textarea>
+          <div id="snippet-chips" class="snippet-chips" aria-label="Insert a placeholder"></div>
+          <p class="muted small">Filled in when the key is pressed. Write {{ and }} for literal braces.</p>
+        </div>
+        <p id="snippet-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="snippet-delete" class="btn" type="button" hidden>Delete</button>
+          <span class="spacer"></span>
+          <button id="snippet-cancel" class="btn" type="button">Cancel</button>
+          <button class="btn primary" type="submit">Save</button>
+        </div>
+      </form>
     </div>
 
     <div id="prompt" class="overlay" hidden>

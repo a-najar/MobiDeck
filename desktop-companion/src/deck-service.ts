@@ -17,6 +17,7 @@ import { CONTROL_IDS, DEFAULT_STRIP_CONFIG } from './strip/config.ts';
 import type { ControlId } from './strip/config.ts';
 import type { IconName } from './icons.ts';
 import { actionCatalogView, buildCatalogKey } from './action-catalog.ts';
+import { SNIPPET_LIMITS } from './snippets/config.ts';
 import type { ActionCatalogView, PickedPath } from './action-catalog.ts';
 
 export interface DeckKeyView {
@@ -56,6 +57,15 @@ export interface DeckView {
   limits: { maxLabel: number; maxPageName: number; maxPages: number };
   /** v1.2 Touch strip settings as in profile.json (defaults when the block is absent). */
   strip: StripSettingsView;
+  /** v1.4 (T4) snippet library, for the Snippets editor and the "Snippet…" action. */
+  snippets: SnippetLibraryView;
+}
+
+export interface SnippetLibraryView {
+  items: Array<{ id: string; name: string; text: string }>;
+  maxSnippets: number;
+  maxName: number;
+  maxText: number;
 }
 
 export interface StripSettingsView {
@@ -111,6 +121,12 @@ export function deckView(snapshot: ProfileSnapshot, platform: Platform, imageHas
     canAddApps: platform !== 'unsupported',
     limits: { maxLabel: LIMITS.maxLabel, maxPageName: LIMITS.maxPageName, maxPages: LIMITS.maxPages },
     strip: stripSettings(snapshot),
+    snippets: {
+      items: (config.snippets ?? []).map((sn) => ({ id: sn.id, name: sn.name, text: sn.text })),
+      maxSnippets: SNIPPET_LIMITS.maxSnippets,
+      maxName: SNIPPET_LIMITS.maxName,
+      maxText: SNIPPET_LIMITS.maxText,
+    },
   };
 }
 

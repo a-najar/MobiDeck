@@ -22,6 +22,7 @@ import type {
 } from '../model.ts';
 import { ICON_PATHS, iconPaths } from './icons.ts';
 import { formatKeys, recordShortcut } from './shortcut.ts';
+import { clipboardActionFields, initClipboardPanel, renderSnippetLibrary } from './clipboard.ts';
 
 declare global {
   interface Window {
@@ -372,6 +373,7 @@ function renderDeck(): void {
   const hasDeck = Boolean(deck && page);
   for (const id of ['add-page', 'add-app', 'rename-page', 'delete-page']) (byId(id) as HTMLButtonElement).disabled = !hasDeck;
   renderStripSettings();
+  renderSnippetLibrary(deck); // v1.4 T4
   if (!deck || !page) {
     tabs.replaceChildren();
     grid.replaceChildren();
@@ -808,6 +810,8 @@ interface ActionFormState {
   read(): ActionParams;
   /** The label to suggest from the current fields. */
   suggest(): string;
+  /** v1.4 (T4) forms: why the form can't be sent yet. */
+  missing?(): string | undefined;
 }
 let actionForm: ActionFormState | undefined;
 
@@ -1028,6 +1032,14 @@ function openActionForm(entry: ActionEntryView): void {
       focus = area;
       break;
     }
+    case 'snippet':
+    case 'clip': {
+      const extra = clipboardActionFields(entry.form, deck, refreshSuggestedLabel)!; // v1.4 T4
+      fields.push(...extra.fields);
+      Object.assign(state, { read: extra.read, suggest: extra.suggest, missing: extra.missing });
+      focus = extra.focus;
+      break;
+    }
   }
 
   const label = textInput('action-label', catalog.limits.label);
@@ -1055,6 +1067,8 @@ async function submitActionForm(): Promise<void> {
   if (entry.form === 'url' && !params.url?.trim()) return setFormError('Enter a web address.');
   if (entry.form === 'path' && !params.path) return setFormError('Choose a file or folder first.');
   if (entry.form === 'shell' && !params.command?.trim()) return setFormError('Enter a command.');
+  const missing = state.missing?.(); // v1.4 T4 forms
+  if (missing) return setFormError(missing);
   const request: EditRequest = target.kind === 'change'
     ? { kind: 'setAction', keyId: target.keyId, entryId: entry.id, params }
     : { kind: 'addAction', pageId: target.pageId, entryId: entry.id, params, ...(target.slot === undefined ? {} : { slot: target.slot }) };
@@ -1355,3 +1369,6 @@ api.onStripChanged(() => {
   if (view === 'strip') void loadStrip();
 });
 renderStripSettings();
+
+// v1.4 (T4): clipboard history switch and snippet library (app/renderer/clipboard.ts).
+initClipboardPanel({ api, getDeck: () => deck, edit, toast });

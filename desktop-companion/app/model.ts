@@ -11,6 +11,9 @@ export type { StripMessage, WireStripItem } from '../src/protocol.ts';
 export type { EditRequest } from '../src/profile-editor.ts';
 export type { ActionCatalogView, ActionCategoryView, ActionEntryView, ActionForm, ActionParams } from '../src/action-catalog.ts';
 import type { ActionCatalogView } from '../src/action-catalog.ts';
+export type { SnippetLibraryView } from '../src/deck-service.ts';
+export type { ClipboardSettingsView } from './clipboard-model.ts';
+import type { ClipboardSettingsView } from './clipboard-model.ts';
 
 export type CompanionStatus = 'starting' | 'running' | 'port-in-use' | 'config-error' | 'error';
 export type AccessibilityState = 'allowed' | 'not-allowed' | 'not-applicable';
@@ -85,6 +88,11 @@ export interface MobiDeckApi {
   onStripChanged(listener: () => void): () => void;
   /** While true, the frontmost-app watcher runs even without a phone, so the preview follows it. */
   setStripPreview(active: boolean): Promise<void>;
+
+  // Clipboard history (v1.4 T4). Machine setting, OFF by default; snippets are deck edits (applyEdit).
+  getClipboardSettings(): Promise<ClipboardSettingsView>;
+  /** Saves settings.json; resolves with what is now in effect. */
+  setClipboardSettings(settings: { enabled: boolean; maxItems: number }): Promise<ClipboardSettingsView>;
 }
 
 export type PickKind = 'file' | 'folder';
