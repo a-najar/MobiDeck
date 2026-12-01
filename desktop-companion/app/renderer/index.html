@@ -52,6 +52,26 @@
           <p id="a11y-help" class="muted small" hidden></p>
         </section>
 
+        <section class="card" id="remote-input" hidden>
+          <div class="row">
+            <div>
+              <h2>Remote input</h2>
+              <p class="muted small">Trackpad &amp; keyboard mode on your phone.</p>
+            </div>
+            <label class="ri-switch">
+              <input id="ri-enabled" type="checkbox" role="switch" />
+              <span id="ri-enabled-text">Off</span>
+            </label>
+          </div>
+          <label class="ri-speed" for="ri-speed">Pointer speed <output id="ri-speed-value" for="ri-speed">1×</output></label>
+          <input id="ri-speed" type="range" min="0.25" max="4" step="0.25" value="1" />
+          <p class="muted small">
+            Off by default. While on, every paired phone can move this computer's pointer, click and type. On macOS it needs
+            the same Accessibility permission as hotkeys.
+          </p>
+          <p id="ri-error" class="small ri-error" role="alert" hidden></p>
+        </section>
+
         <section class="card">
           <h2>Paired phones</h2>
           <ul id="devices" class="list"></ul>

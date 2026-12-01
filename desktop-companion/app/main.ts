@@ -37,6 +37,8 @@ import {
 } from './model.ts';
 import type { AppEntry, AppState, PickKind, PickedPathView } from './model.ts';
 import { clipboardSettingsView, parseClipboardSettingsInput, withClipboardSettings } from './clipboard-model.ts';
+import { mergeRemoteInput, remoteInputView } from './remote-input-model.ts';
+import type { RemoteInputSetResult } from './remote-input-model.ts';
 
 const isMac = process.platform === 'darwin';
 const ACCESSIBILITY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -447,6 +449,16 @@ function registerIpc(): void {
     companion.setSettings(withClipboardSettings(companion.settings(), next));
     logger.info(`Clipboard history ${next.enabled ? `on (last ${next.maxItems} items, memory only)` : 'off'}.`);
     return clipboardSettingsView(companion.settings());
+  });
+  // v1.4 T5: the "Remote input" switch and pointer speed (machine settings; never part of a deck).
+  ipcMain.handle('mobideck:remote-input-get', (event) => (fromOurWindow(event) && companion ? remoteInputView(companion.settings().remoteInput) : undefined));
+  ipcMain.handle('mobideck:remote-input-set', (event, request: unknown): RemoteInputSetResult => {
+    if (!fromOurWindow(event) || !companion) return { ok: false, message: 'MobiDeck is not running.' };
+    const merged = mergeRemoteInput(companion.settings(), request);
+    if (!merged.ok) return merged;
+    companion.setSettings(merged.settings);
+    logger.info(`Remote input ${merged.settings.remoteInput.enabled ? 'enabled' : 'disabled'} (pointer speed ${merged.settings.remoteInput.pointerSpeed})`);
+    return { ok: true, view: remoteInputView(merged.settings.remoteInput) };
   });
 }
 

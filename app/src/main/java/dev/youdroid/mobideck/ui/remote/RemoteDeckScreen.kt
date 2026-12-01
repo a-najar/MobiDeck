@@ -53,6 +53,8 @@ class RemoteDeckActions(
     /** A finger went down on / came off the deck; follow-app hints wait while one is down. */
     val onDeckTouchChange: (Boolean) -> Unit = {},
     val onFollowFrontmostAppChange: (Boolean) -> Unit = {},
+    /** v1.4 trackpad & keyboard mode (T5). */
+    val trackpad: TrackpadActions = TrackpadActions.None,
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */

@@ -85,6 +85,13 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
             onFolderBack = viewModel::onFolderBack,
             onDeckTouchChange = viewModel::onDeckTouchChange,
             onFollowFrontmostAppChange = viewModel::onFollowFrontmostAppChange,
+            trackpad = TrackpadActions(
+                onPointerMove = viewModel::onPointerMove,
+                onScroll = viewModel::onScroll,
+                onClick = viewModel::onClick,
+                onTypeText = viewModel::onTypeText,
+                onTypeKey = viewModel::onTypeKey,
+            ),
         ),
     )
 }

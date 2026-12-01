@@ -26,6 +26,7 @@ import { GESTURE_NAMES, createMultiStepEditor } from './multistep.ts';
 import type { ExtraGesture } from './multistep.ts';
 import { decorateTab, dropOnFolder, folderPopoverActions, initFolders, navigationKind, renderFolderAndFollow } from './folders.ts';
 import { clipboardActionFields, initClipboardPanel, renderSnippetLibrary } from './clipboard.ts';
+import { initRemoteInput } from './remote-input.ts';
 
 declare global {
   interface Window {
@@ -169,6 +170,7 @@ byId('retry').addEventListener('click', () => void api.retry());
 byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility());
 api.onState(render);
 void api.getState().then(render);
+initRemoteInput(api);
 
 // =============================================================================================
 // Deck editor

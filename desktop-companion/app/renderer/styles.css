@@ -1478,3 +1478,34 @@ select.search {
 #snippet-list {
   margin-top: 6px;
 }
+
+/* ---- v1.4 T5: remote input card ---- */
+.ri-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.ri-switch input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.ri-speed {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+#ri-speed {
+  width: 100%;
+  accent-color: var(--accent);
+}
+#ri-speed:disabled {
+  opacity: 0.5;
+}
+.ri-error {
+  color: var(--danger);
+}
