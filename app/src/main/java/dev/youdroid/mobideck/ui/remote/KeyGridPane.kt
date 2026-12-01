@@ -202,7 +202,11 @@ private fun BoxScope.KeysWithBanner(
         )
     } else {
         FolderAwareDeck(state, profile, actions, pager = { PagedKeyGrid(state, profile, online, actions) }) { folder ->
-            KeyGrid(folder, profile.columns, profile.rows, state.keyFeedback, state.keyImages, online, actions.onKeyPressed)
+            KeyGrid(
+                folder, profile.columns, profile.rows, state.keyFeedback, state.keyImages, online, actions.onKeyPressed,
+                keyStates = state.keyStates,
+                keyInput = rememberKeyGestureInput(state.serverFeatures, online, actions.onKeyPressed, actions.onKeyGesture),
+            )
         }
     }
     // Messages float over the keys instead of pushing them down.
