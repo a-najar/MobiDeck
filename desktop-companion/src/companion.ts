@@ -232,7 +232,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     settings: settings.clipboardHistory,
     ...(options.clipboardReader ? { reader: options.clipboardReader } : {}),
   });
-  const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput });
+  const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput, ...(responsibleApp ? { responsibleApp } : {}), onAccessibilityBlocked: () => events.accessibilityBlocked?.(responsibleApp) });
   const featuresFor = (s: MachineSettings): ServerFeature[] => [
     ...defaultFeatures({}),
     ...(s.remoteInput.enabled ? (['pointer', 'keyboard'] as const) : []),

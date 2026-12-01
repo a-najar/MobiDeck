@@ -22,6 +22,7 @@ import type {
 } from '../model.ts';
 import { ICON_PATHS, iconPaths } from './icons.ts';
 import { formatKeys, recordShortcut } from './shortcut.ts';
+import { initRemoteInput } from './remote-input.ts';
 
 declare global {
   interface Window {
@@ -165,6 +166,7 @@ byId('retry').addEventListener('click', () => void api.retry());
 byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility());
 api.onState(render);
 void api.getState().then(render);
+initRemoteInput(api);
 
 // =============================================================================================
 // Deck editor

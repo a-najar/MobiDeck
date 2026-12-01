@@ -525,6 +525,38 @@ invalid, everything below is off.
   "remoteInput": { "enabled": false, "pointerSpeed": 1 } }     // OFF by default; trackpad & keyboard mode from the phone
 ```
 
+### Remote input: trackpad & keyboard mode
+
+Turn on **Remote input** in the MobiDeck window's sidebar. It's off by default, and the
+**Pointer speed** slider (0.25×–4×) sits under the switch. Both are saved to `settings.json`. While
+remote input is on, the desktop advertises the `pointer` and `keyboard` features, and phones show a
+trackpad button in the deck's rail. While it is on, **every paired phone** can move the pointer,
+click and type on this computer. Switching it off releases any held button straight away.
+
+- **What the phone sends.** `pointer` and `scroll` carry relative moves, which the desktop scales
+  by the pointer speed. Fractions of a pixel are carried over, so slow moves don't get lost.
+  `click` has three states: `click`, and `down` / `up` for drags. A button left down is released
+  after 10 s, or when the phone disconnects. Text arrives as `typeText`, and Return, Tab, the
+  arrow keys, Backspace and shortcuts arrive as `typeKey`. The server clamps every value and
+  rate-limits it: 120/s for pointer and scroll, 30/s for clicks and typing.
+- **How events are posted.** One long-lived helper process is started the first time it's
+  needed and stopped when you switch remote input off. It reads one command per line on stdin,
+  so events keep their order and each one takes well under a millisecond (`src/remote-input/`).
+  - **macOS:** `osascript -l JavaScript` posts CGEvents. Moves become drags while a button is
+    held, double-clicks are counted the way macOS counts them, scrolling is pixel-precise, text
+    is typed as Unicode (emoji included), and shortcut keys go by key position.
+  - **Windows:** PowerShell calls `SendInput`. Windows doesn't deliver input to elevated
+    (administrator) windows, and says so.
+  - The script is a constant. Phone input only ever reaches it as numbers, whitelisted letters
+    or base64 text, never as script source.
+- **Accessibility (macOS).** Remote input needs the same permission as hotkey keys. Without it,
+  the window shows the Accessibility card. The phone gets one error, at most every 2 s, instead
+  of one for every pointer move.
+- **Development.** Tests use a fake backend and a fake child process, so nothing is ever posted.
+  To check that the real macOS script builds its events, start it with `MD_INPUT_DRY_RUN=1`
+  (`macInputHelperSpawn({ dryRun: true })`). It then builds every CGEvent, doesn't post it, and
+  answers `ok dry <event summary>`.
+
 ## Platform notes
 
 ### macOS — Accessibility permission

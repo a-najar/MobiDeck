@@ -2,6 +2,7 @@
 // Exposes a narrow, typed API; the renderer never sees ipcRenderer itself.
 
 import type { IpcRendererEvent } from 'electron';
+import type { RemoteInputApi } from './remote-input-model.ts';
 import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, DeckResult, MobiDeckApi, PickedPathView, StripPreview } from './model.ts';
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
@@ -45,3 +46,10 @@ const api: MobiDeckApi = {
 };
 
 contextBridge.exposeInMainWorld('mobideck', api);
+
+// v1.4 T5: remote input settings, on their own key so tracks don't collide in `api`.
+const remoteInputApi: RemoteInputApi = {
+  get: () => ipcRenderer.invoke('mobideck:remote-input-get') as ReturnType<RemoteInputApi['get']>,
+  set: (next) => ipcRenderer.invoke('mobideck:remote-input-set', { enabled: next.enabled === true, pointerSpeed: Number(next.pointerSpeed) }) as ReturnType<RemoteInputApi['set']>,
+};
+contextBridge.exposeInMainWorld('mobideckRemoteInput', remoteInputApi);
