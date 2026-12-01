@@ -81,4 +81,14 @@
     <string name="remote_permission_grant">Allow</string>
     <string name="remote_permission_settings">Open settings</string>
     <string name="remote_permission_denied">Permission was denied. Turn on \"Nearby devices\" for MobiDeck in Settings to connect.</string>
+    <!-- v1.4 decks (profiles) and QR pairing links -->
+    <string name="settings_profiles">Deck on the computer</string>
+    <string name="settings_profiles_active">Showing</string>
+    <string name="settings_profiles_hint">Switching changes the deck for every phone connected to this computer.</string>
+    <string name="pair_link_title">Pair with this computer?</string>
+    <string name="pair_link_addresses">%1$s · port %2$d</string>
+    <string name="pair_link_warning">Only pair if this is your computer. Once paired, its keys run actions on it when you press them.</string>
+    <string name="pair_link_pairing">Pairing with %1$s…</string>
+    <string name="pair_link_mismatch">A different computer answered than the one in the QR code, so MobiDeck didn\'t pair. Scan the code shown on %1$s again.</string>
+    <string name="pair_link_code_used">That code is no longer valid. Scan the new QR code on your computer.</string>
 </resources>

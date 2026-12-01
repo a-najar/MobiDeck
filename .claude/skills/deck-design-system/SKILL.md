@@ -172,6 +172,19 @@ bottom bar. Pages change by swipe (`HorizontalPager`) or the rail chevrons. Mess
 over the grid (`DeckBanner` overlay) rather than taking rows. Don't reintroduce fixed-size
 key content: everything inside `DeckKey` is proportional to the key's shorter side.
 
+Settings that belong to the *desktop* rather than the phone go in the Deck settings panel
+(`DeckSettingsPanel`) as their own section, built from existing components. Example: the v1.4
+deck (profile) switcher, `ui/remote/ProfileSwitcher.kt`. It is a `DeckSectionHeader` and a
+`DeckSurface` of `DeckListRow`s. The active row has `selected` semantics, the `layers` symbol and
+a "Showing" label, never a coloured fill. A section is shown only when the desktop advertises the
+matching feature.
+
+Screens that act on **untrusted input**, such as a scanned `mobideck://pair` QR link, show what
+will happen before doing it. `PairingLinkScreen` uses the same layout as the pairing pane. It
+shows the desktop's name in a `DeckSurface`, the addresses in `caption` / `textSecondary`, and
+one plain warning sentence. Ghost **Cancel** sits next to primary **Pair**, and the last error
+appears as a `DeckBanner(tone = Error)`. Nothing happens until the user taps Pair.
+
 ## 9. Review checklist
 
 - [ ] Zero `androidx.compose.material` imports; no Material-named lookalikes re-exported

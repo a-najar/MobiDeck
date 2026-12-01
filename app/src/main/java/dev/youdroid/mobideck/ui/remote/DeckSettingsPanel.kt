@@ -46,6 +46,8 @@ internal fun DeckSettingsPanel(
     onReleaseClickChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    profileSwitcher: ProfileSwitcherState? = null,
+    onSelectProfile: (String) -> Unit = {},
 ) {
     val spacing = DeckTheme.spacing
     val context = LocalContext.current
@@ -99,6 +101,7 @@ internal fun DeckSettingsPanel(
                     onCheckedChange = onReleaseClickChange,
                     enabled = hapticStrength != HapticStrength.Off,
                 )
+                profileSwitcher?.let { ProfileSwitcherSection(it, onSelectProfile) }
                 DeckButton(stringResource(R.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))
             }
         }

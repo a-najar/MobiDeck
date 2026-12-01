@@ -104,6 +104,8 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
                         releaseClick = state.releaseClick,
                         onReleaseClickChange = actions.onReleaseClickChange,
                         onDismiss = { settingsOpen = false },
+                        profileSwitcher = state.profileSwitcher(),
+                        onSelectProfile = actions.onSelectProfile,
                     )
                 }
             }

@@ -81,6 +81,9 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
             onStripPositionChange = viewModel::onStripPositionChange,
             onHapticStrengthChange = viewModel::onHapticStrengthChange,
             onReleaseClickChange = viewModel::onReleaseClickChange,
+            onSelectProfile = viewModel::onSelectProfile,
+            onConfirmPairingLink = viewModel::onConfirmPairingLink,
+            onDismissPairingLink = viewModel::onDismissPairingLink,
         ),
     )
 }
