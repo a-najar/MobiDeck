@@ -50,10 +50,10 @@ export interface SourceContext {
  * - `null`           → no image, not even the automatic one
  * - omitted          → the icon of the app a single `openApp` action opens (for this platform)
  */
-export function imageSourceFor(image: string | null | undefined, action: Action, context: SourceContext): ImageSource | undefined {
+export function imageSourceFor(image: string | null | undefined, action: Action | undefined, context: SourceContext): ImageSource | undefined {
   if (image === null) return undefined;
   if (image === undefined) {
-    const app = singleOpenApp(action, context.platform);
+    const app = action === undefined ? undefined : singleOpenApp(action, context.platform);
     return app === undefined ? undefined : { kind: 'app', app };
   }
   if (image.startsWith(APP_IMAGE_PREFIX)) return { kind: 'app', app: image.slice(APP_IMAGE_PREFIX.length).trim() };
@@ -67,7 +67,8 @@ export function resolveUserPath(raw: string, baseDir: string, homeDir: string): 
 }
 
 /** The app opened by the action when, on this platform, it is exactly one `openApp`. */
-export function singleOpenApp(action: Action, platform: Platform): string | undefined {
+export function singleOpenApp(action: Action | undefined, platform: Platform): string | undefined {
+  if (action === undefined) return undefined; // v1.4 keys without an action (folder, back, toggle, live)
   if (action.type === undefined) {
     if (platform === 'unsupported') return undefined;
     const chosen = platform === 'mac' ? action.mac : action.windows;

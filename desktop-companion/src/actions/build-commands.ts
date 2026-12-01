@@ -9,6 +9,8 @@ import { MAC_MODIFIERS, WINDOWS_MODIFIERS, hotkeyUnavailableReason, macKey, spli
 
 export const NOT_AVAILABLE = 'Not available on this computer';
 export const UNSUPPORTED_PLATFORM = 'Unsupported platform';
+/** Reply for v1.4 actions whose behaviour hasn't landed yet. */
+export const NOT_IMPLEMENTED = 'Not implemented yet in this version of MobiDeck';
 export const DEFAULT_MAC_MEDIA_APP = 'Music';
 
 const OSASCRIPT = '/usr/bin/osascript';
@@ -140,21 +142,36 @@ function build(action: Action, platform: 'mac' | 'windows'): BuildResult {
   }
   if (action.type === 'multi') {
     const commands: Command[] = [];
-    for (const [index, child] of action.actions.entries()) {
+    // v1.4: `delay` steps add to the pause before the next real step (a trailing one is dropped).
+    let pendingDelay = 0;
+    let stepIndex = 0;
+    for (const child of action.actions) {
+      if (child.type === 'delay') {
+        pendingDelay += child.ms;
+        continue;
+      }
       // Resolve everything up front: a multi that can't fully run shouldn't half-run.
       const built = build(child, platform);
       if (!built.ok) return built;
       const [first, ...rest] = built.commands;
-      if (first) commands.push(index > 0 && action.delayMs > 0 ? { ...first, delayBeforeMs: action.delayMs } : first);
+      const pause = stepIndex > 0 ? action.delayMs + pendingDelay : pendingDelay;
+      if (first) commands.push(pause > 0 ? { ...first, delayBeforeMs: (first.delayBeforeMs ?? 0) + pause } : first);
       commands.push(...rest);
+      pendingDelay = 0;
+      stepIndex++;
     }
     return { ok: true, commands };
   }
+  if (action.type === 'delay') return { ok: false, message: 'A delay is only valid inside a multi action' };
+  // v1.4 contracts whose behaviour lands with its feature track (see protocol/v1.4-plan.md).
+  // `snippet` / `pasteClip` are turned into plain actions by actions/prepare.ts before this.
+  if (action.type === 'meeting') return { ok: false, message: NOT_IMPLEMENTED };
+  if (action.type === 'snippet' || action.type === 'pasteClip') return { ok: false, message: NOT_IMPLEMENTED };
   const single = platform === 'mac' ? buildMac(action) : buildWindows(action);
   return typeof single === 'string' ? { ok: false, message: single } : { ok: true, commands: [single] };
 }
 
-type LeafAction = Exclude<Action, { type: 'multi' } | { type?: undefined }>;
+type LeafAction = Exclude<Action, { type: 'multi' | 'delay' | 'meeting' | 'snippet' | 'pasteClip' } | { type?: undefined }>;
 
 function osascript(lines: string[], env: Record<string, string> = {}): Command {
   return { file: OSASCRIPT, args: lines.flatMap((line) => ['-e', line]), env };

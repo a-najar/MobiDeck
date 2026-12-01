@@ -209,7 +209,9 @@ function keyFields(key: NewKey): Raw {
     label: fitText(key.label, LIMITS.maxLabel),
     ...(key.icon === undefined ? {} : { icon: key.icon }),
     ...(key.image === null ? { image: null } : {}),
-    action: structuredClone(key.action) as unknown as Raw,
+    ...(key.action === undefined ? {} : { action: structuredClone(key.action) as unknown as Raw }),
+    ...(key.toggle === undefined ? {} : { toggle: structuredClone(key.toggle) as unknown as Raw }),
+    ...(key.live === undefined ? {} : { live: structuredClone(key.live) as unknown as Raw }),
   };
 }
 
@@ -226,10 +228,13 @@ function changeKeyAction(profile: Raw, edit: Extract<ProfileEdit, { kind: 'repla
   const found = locateKey(profile, edit.keyId);
   if (!found) return fail('That key no longer exists.');
   const { key } = found;
-  // The old face belonged to the old action.
+  // The old face belonged to the old action; v1.4: so did a toggle / live definition.
   delete key['glyph'];
   delete key['icon'];
   delete key['image'];
+  delete key['action'];
+  delete key['toggle'];
+  delete key['live'];
   Object.assign(key, keyFields(edit.key));
   return { ok: true, profile, pageId: String(found.page['id']), keyId: edit.keyId };
 }

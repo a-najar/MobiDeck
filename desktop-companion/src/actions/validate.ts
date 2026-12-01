@@ -1,8 +1,8 @@
 // Config-time validation of actions. Rejecting bad input here (rather than at press time)
 // means a typo shows up as soon as the file is saved, not when someone taps the key.
 
-import { MEDIA_COMMANDS } from './types.ts';
-import type { Action, MediaCommand } from './types.ts';
+import { MEDIA_COMMANDS, MEETING_APPS, MEETING_COMMANDS } from './types.ts';
+import type { Action, MediaCommand, MeetingApp, MeetingCommand } from './types.ts';
 import { hotkeyUnavailableReason, splitHotkey } from './keys.ts';
 
 export const MAX_MULTI_DEPTH = 3;
@@ -13,6 +13,12 @@ export const MAX_TEXT_LENGTH = 2000;
 export const MAX_APP_LENGTH = 256;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_SHELL_LENGTH = 4096;
+/** v1.4 `delay` steps: each ≤ this, and all pauses of one multi together ≤ MAX_MULTI_TOTAL_DELAY_MS. */
+export const MAX_DELAY_STEP_MS = 10_000;
+export const MAX_MULTI_TOTAL_DELAY_MS = 60_000;
+/** v1.4 clipboard history size cap (see settings.ts). */
+export const MAX_CLIP_INDEX = 19;
+const SNIPPET_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Which platforms an action must be able to run on, given where it sits in the config. */
 type Scope = 'any' | 'mac' | 'windows';
@@ -102,6 +108,38 @@ function validate(value: unknown, path: string, errors: ValidationError[], scope
     }
     case 'multi':
       return validateMulti(value, path, errors, scope, multiDepth);
+    case 'delay': {
+      // Only meaningful between steps; at the top level it would be a key that does nothing.
+      if (multiDepth === 0) return fail('delay is only allowed as a step of a multi action');
+      const ms = value['ms'];
+      if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 0 || ms > MAX_DELAY_STEP_MS) {
+        return fail(`delay.ms must be an integer 0..${MAX_DELAY_STEP_MS}`);
+      }
+      return { type: 'delay', ms };
+    }
+    case 'meeting': {
+      const command = value['command'];
+      if (typeof command !== 'string' || !MEETING_COMMANDS.includes(command as MeetingCommand)) {
+        return fail(`meeting.command must be one of ${MEETING_COMMANDS.join(', ')}`);
+      }
+      const app = value['app'];
+      if (app === undefined) return { type: 'meeting', command: command as MeetingCommand };
+      if (typeof app !== 'string' || !MEETING_APPS.includes(app as MeetingApp)) return fail(`meeting.app must be one of ${MEETING_APPS.join(', ')}`);
+      return { type: 'meeting', command: command as MeetingCommand, app: app as MeetingApp };
+    }
+    case 'snippet': {
+      // That the id names a snippet of the profile is checked by config.ts (it sees the library).
+      const snippet = value['snippet'];
+      if (typeof snippet !== 'string' || !SNIPPET_ID_RE.test(snippet)) return fail('snippet.snippet must be a snippet id ([A-Za-z0-9_-]{1,64})');
+      return { type: 'snippet', snippet };
+    }
+    case 'pasteClip': {
+      const index = value['index'];
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > MAX_CLIP_INDEX) {
+        return fail(`pasteClip.index must be an integer 0..${MAX_CLIP_INDEX}`);
+      }
+      return { type: 'pasteClip', index };
+    }
     default:
       return fail(`unknown action type ${JSON.stringify(value['type'])}`);
   }
@@ -150,6 +188,15 @@ function validateMulti(value: Raw, path: string, errors: ValidationError[], scop
   const before = errors.length;
   const children = actions.map((a, i) => validate(a, `${path}.actions[${i}]`, errors, scope, depth));
   if (errors.length !== before) return undefined;
+  if (!children.some((c) => c?.type !== 'delay')) {
+    errors.push({ path, message: 'multi.actions must contain at least one step that is not a delay' });
+    return undefined;
+  }
+  const total = delay * (children.length - 1) + children.reduce((sum, c) => sum + (c?.type === 'delay' ? c.ms : 0), 0);
+  if (total > MAX_MULTI_TOTAL_DELAY_MS) {
+    errors.push({ path, message: `multi pauses add up to ${total} ms; at most ${MAX_MULTI_TOTAL_DELAY_MS} ms` });
+    return undefined;
+  }
   return { type: 'multi', actions: children as Action[], delayMs: delay };
 }
 

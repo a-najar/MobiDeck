@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.domain.remote.ClientFeatures
+import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.RemoteKey
 import dev.youdroid.mobideck.domain.remote.RemotePage
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
@@ -11,6 +13,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 
 /** Wire format of MobiDeck protocol v1 — see `MobiDeck/protocol/PROTOCOL.md`. */
 internal object RemoteProtocol {
@@ -20,6 +25,7 @@ internal object RemoteProtocol {
         ignoreUnknownKeys = true // forward-compatible: newer companions may add fields
         classDiscriminator = "type"
         encodeDefaults = true
+        explicitNulls = false // optional v1.4 fields (e.g. press.gesture) are left out, not sent as null
     }
 
     fun encode(message: ClientMessage): String = json.encodeToString(ClientMessage.serializer(), message)
@@ -46,17 +52,61 @@ internal object RemoteProtocol {
 
 @Serializable
 internal sealed interface ClientMessage {
+    /** [features] (v1.4): what this app can render; informational for the desktop. */
     @Serializable
     @SerialName("hello")
-    data class Hello(val v: Int, val deviceId: String, val deviceName: String, val token: String) : ClientMessage
+    data class Hello(
+        val v: Int,
+        val deviceId: String,
+        val deviceName: String,
+        val token: String,
+        val features: List<String> = ClientFeatures.ALL,
+    ) : ClientMessage
 
     @Serializable
     @SerialName("pair")
-    data class Pair(val v: Int, val deviceId: String, val deviceName: String, val code: String) : ClientMessage
+    data class Pair(
+        val v: Int,
+        val deviceId: String,
+        val deviceName: String,
+        val code: String,
+        val features: List<String> = ClientFeatures.ALL,
+    ) : ClientMessage
 
+    /** [gesture] (v1.4): `hold` / `double`; null (left out) means tap. */
     @Serializable
     @SerialName("press")
-    data class Press(val keyId: String, val requestId: String) : ClientMessage
+    data class Press(val keyId: String, val requestId: String, val gesture: String? = null) : ClientMessage
+
+    /** v1.4 (feature `profiles`). */
+    @Serializable
+    @SerialName("selectProfile")
+    data class SelectProfile(val id: String) : ClientMessage
+
+    /** v1.4 (feature `pointer`): relative move in logical px. */
+    @Serializable
+    @SerialName("pointer")
+    data class Pointer(val dx: Float, val dy: Float) : ClientMessage
+
+    /** v1.4 (feature `pointer`). */
+    @Serializable
+    @SerialName("scroll")
+    data class Scroll(val dx: Float, val dy: Float) : ClientMessage
+
+    /** v1.4 (feature `pointer`): button left|right|middle; state click|down|up. */
+    @Serializable
+    @SerialName("click")
+    data class Click(val button: String, val state: String) : ClientMessage
+
+    /** v1.4 (feature `keyboard`). */
+    @Serializable
+    @SerialName("typeText")
+    data class TypeText(val text: String) : ClientMessage
+
+    /** v1.4 (feature `keyboard`). */
+    @Serializable
+    @SerialName("typeKey")
+    data class TypeKey(val key: String, val modifiers: List<String> = emptyList()) : ClientMessage
 
     /** v1.2: a strip slider moved. Throttled by the caller (≤ 20/s, final value always sent). */
     @Serializable
@@ -71,9 +121,36 @@ internal sealed interface ClientMessage {
 
 @Serializable
 internal sealed interface ServerMessage {
+    /** [features] (v1.4) are decoded leniently — see [featureNames]. */
     @Serializable
     @SerialName("welcome")
-    data class Welcome(val v: Int, val serverId: String, val serverName: String, val token: String? = null) : ServerMessage
+    data class Welcome(
+        val v: Int,
+        val serverId: String,
+        val serverName: String,
+        val token: String? = null,
+        val features: List<JsonElement> = emptyList(),
+    ) : ServerMessage
+
+    /** v1.4: replaces the advertised feature set. */
+    @Serializable
+    @SerialName("features")
+    data class Features(val features: List<JsonElement> = emptyList()) : ServerMessage
+
+    /** v1.4: key overrides; entries are decoded one by one (see KeyStateProtocol) so one bad entry is skipped. */
+    @Serializable
+    @SerialName("keyState")
+    data class KeyState(val replace: Boolean = false, val keys: List<JsonElement> = emptyList()) : ServerMessage
+
+    /** v1.4: the frontmost app on the computer maps to [pageId]. */
+    @Serializable
+    @SerialName("showPage")
+    data class ShowPage(val pageId: String, val reason: String = "app", val app: String? = null) : ServerMessage
+
+    /** v1.4: the desktop's profiles; replaces the previous list. */
+    @Serializable
+    @SerialName("profiles")
+    data class Profiles(val active: String, val profiles: List<JsonElement> = emptyList()) : ServerMessage
 
     @Serializable
     @SerialName("layout")
@@ -115,10 +192,23 @@ internal sealed interface ServerMessage {
 }
 
 @Serializable
-internal data class ProfileDto(val name: String, val columns: Int, val rows: Int, val pages: List<PageDto>)
+internal data class ProfileDto(
+    val name: String,
+    val columns: Int,
+    val rows: Int,
+    val pages: List<PageDto>,
+    /** v1.4: active profile id. */
+    val id: JsonElement? = null,
+)
 
 @Serializable
-internal data class PageDto(val id: String, val name: String, val keys: List<KeyDto> = emptyList())
+internal data class PageDto(
+    val id: String,
+    val name: String,
+    val keys: List<KeyDto> = emptyList(),
+    /** v1.4: folder page. */
+    val hidden: JsonElement? = null,
+)
 
 @Serializable
 internal data class KeyDto(
@@ -132,6 +222,11 @@ internal data class KeyDto(
     val image: String? = null,
     /** v1.3: a named, client-drawn icon (kebab-case), e.g. `play-pause`. */
     val icon: String? = null,
+    // v1.4 — JsonElement so a malformed value drops the field, not the whole layout.
+    val toggle: JsonElement? = null,
+    val gestures: List<JsonElement> = emptyList(),
+    val folder: JsonElement? = null,
+    val back: JsonElement? = null,
 )
 
 private const val MAX_COLUMNS = 8
@@ -141,6 +236,7 @@ private const val MAX_GLYPH = 4
 private val HEX_COLOR = Regex("^#[0-9A-Fa-f]{6}$")
 private val IMAGE_HASH = Regex("^[0-9a-f]{64}$")
 private val ICON_NAME = Regex("^[a-z0-9-]{1,32}$")
+private val PAGE_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
 
 /** PROTOCOL.md v1.1: images are at most 512 KiB decoded. */
 internal const val MAX_IMAGE_BYTES = 512 * 1024
@@ -153,6 +249,7 @@ internal fun ProfileDto.toDomain(): RemoteProfile {
     val safeColumns = columns.coerceIn(1, MAX_COLUMNS)
     val safeRows = rows.coerceIn(1, MAX_ROWS)
     val slots = safeColumns * safeRows
+    val pageIds = pages.mapTo(HashSet()) { it.id }
     return RemoteProfile(
         name = name,
         columns = safeColumns,
@@ -164,13 +261,16 @@ internal fun ProfileDto.toDomain(): RemoteProfile {
                 keys = page.keys
                     .filter { it.slot in 0 until slots }
                     .distinctBy { it.slot }
-                    .map { it.toDomain() },
+                    .map { it.toDomain(pageIds) },
+                hidden = page.hidden.isTrue(),
             )
         },
+        id = id.stringOrNull()?.takeIf(PAGE_ID::matches),
     )
 }
 
-private fun KeyDto.toDomain() = RemoteKey(
+/** A folder key whose page isn't in this layout is ignored (PROTOCOL.md v1.4). */
+private fun KeyDto.toDomain(pageIds: Set<String>) = RemoteKey(
     id = id,
     slot = slot,
     label = label.take(MAX_LABEL),
@@ -179,7 +279,15 @@ private fun KeyDto.toDomain() = RemoteKey(
     foregroundRgb = foreground.toRgbOrNull(),
     imageHash = image.validImageHash(),
     iconName = icon.validIconName(),
+    isToggle = toggle.isTrue(),
+    gestures = gestures.mapNotNull { it.stringOrNull()?.let(KeyGesture::fromWire) }.filterTo(HashSet()) { it != KeyGesture.Tap },
+    folderPageId = folder.stringOrNull()?.takeIf { it in pageIds },
+    isBack = back.isTrue(),
 )
+
+internal fun JsonElement?.isTrue(): Boolean = (this as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+
+internal fun JsonElement?.stringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
 internal fun String?.validImageHash(): String? = this?.takeIf { IMAGE_HASH.matches(it) }
 

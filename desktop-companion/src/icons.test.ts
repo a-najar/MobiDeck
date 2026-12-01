@@ -7,10 +7,11 @@ import type { Action } from './actions/types.ts';
 describe('icon names (v1.3)', () => {
   it('is exactly the PROTOCOL.md v1.3 table, kebab-case and unique', () => {
     const spec = readFileSync(new URL('../../protocol/PROTOCOL.md', import.meta.url), 'utf8');
-    const section = spec.slice(spec.indexOf('# v1.3'));
+    // Only the v1.3 table (v1.4 appended rows to it); later sections have tables of their own.
+    const section = spec.slice(spec.indexOf('# v1.3'), spec.indexOf('# v1.4'));
     const table = section.split('\n').filter((line) => /^\| [a-z /]+ \| `/.test(line));
     const names = table.flatMap((line) => [...line.split('|')[2]!.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]));
-    assert.equal(names.length, 71);
+    assert.equal(names.length, 95);
     assert.deepEqual([...ICON_NAMES], names);
     assert.equal(new Set(ICON_NAMES).size, ICON_NAMES.length);
     for (const name of ICON_NAMES) assert.match(name, /^[a-z]+(-[a-z]+)*$/);

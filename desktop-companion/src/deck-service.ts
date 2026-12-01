@@ -6,11 +6,10 @@
 // and pushes the layout to phones, exactly as for a hand edit: one write, one reload, one
 // broadcast (and the server skips re-sending an identical layout).
 
-import { LIMITS } from './config.ts';
+import { LIMITS, keyIcon } from './config.ts';
 import type { ConfigKey } from './config.ts';
 import type { Platform } from './actions/types.ts';
 import { singleOpenApp } from './images/source.ts';
-import { deriveIcon } from './icons.ts';
 import type { InstalledApp } from './apps/installed-apps.ts';
 import { applyEdit, nodeWriterFs, parseEditRequest, snapshotFromText, writeProfile } from './profile-editor.ts';
 import type { ProfileEdit, ProfileSnapshot, WriterFs } from './profile-editor.ts';
@@ -131,7 +130,7 @@ function stripSettings(snapshot: ProfileSnapshot): StripSettingsView {
 function keyView(key: ConfigKey, platform: Platform, imageHashes: ReadonlyMap<string, string>): DeckKeyView {
   const app = singleOpenApp(key.action, platform);
   const view: DeckKeyView = { id: key.id, slot: key.slot, label: key.label, kind: app === undefined ? 'other' : 'app' };
-  const icon = key.icon ?? (key.image === undefined ? deriveIcon(key.action, platform) : undefined);
+  const icon = keyIcon(key, platform);
   if (icon !== undefined) view.icon = icon;
   if (key.icon !== undefined) view.iconIsCustom = true;
   if (key.glyph !== undefined) view.glyph = key.glyph;

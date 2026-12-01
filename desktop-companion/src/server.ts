@@ -5,19 +5,43 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import type { AddressInfo } from 'node:net';
 import {
+  AUTHENTICATED_TYPES,
   CloseCodes,
   ErrorCodes,
+  FEATURE_FOR_MESSAGE,
   HANDSHAKE_TIMEOUT_MS,
   MAX_FRAME_BYTES,
   MAX_IMAGE_REQUESTS_PER_SECOND,
+  MAX_INPUT_PER_SECOND,
+  MAX_MOTION_PER_SECOND,
   MAX_PRESSES_PER_SECOND,
   MAX_SLIDES_PER_SECOND,
   PROTOCOL_VERSION,
   clampResultMessage,
   parseClientMessage,
 } from './protocol.ts';
-import type { ErrorCode, GetImageMessage, HelloMessage, PairMessage, PressMessage, ServerMessage, SlideMessage, WireProfile } from './protocol.ts';
+import type {
+  AuthenticatedClientMessage,
+  ErrorCode,
+  GetImageMessage,
+  HelloMessage,
+  PairMessage,
+  PressMessage,
+  ServerFeature,
+  ServerMessage,
+  SlideMessage,
+  WireProfile,
+} from './protocol.ts';
 import { findKey, toWireProfile } from './config.ts';
+import type { ConfigKey } from './config.ts';
+import type { KeyStateHub } from './keystate/hub.ts';
+import type { LiveKeyService } from './live/service.ts';
+import type { FollowAppService } from './follow/service.ts';
+import type { ProfileSwitcher } from './profiles/switcher.ts';
+import type { RemoteInput, InputOutcome } from './remote-input/service.ts';
+import { prepareAction } from './actions/prepare.ts';
+import type { PrepareContext } from './actions/prepare.ts';
+import type { ClipboardHistory } from './clipboard/history.ts';
 import type { ProfileConfig } from './config.ts';
 import type { PairingService } from './pairing.ts';
 import type { ServerIdentity } from './server-identity.ts';
@@ -54,6 +78,27 @@ export interface ServerOptions {
   events?: ServerEvents;
   /** v1.2 Touch strip. Without it the server never sends `strip` (and so never gets `slide`). */
   strip?: StripService;
+  // ---- v1.4 (each optional: without it the feature is simply absent) ----
+  /** Key overrides (live keys, toggles, clipboard previews) pushed as `keyState`. */
+  keyStates?: KeyStateHub;
+  /** Toggle presses (track T1). */
+  live?: LiveKeyService;
+  /** `showPage` hints (track T3). */
+  follow?: FollowAppService;
+  /** Profiles + selectProfile (track T6); also advertises `profiles`. */
+  profiles?: ProfileSwitcher;
+  /** Pointer / keyboard (track T5); used only while `pointer` / `keyboard` are advertised. */
+  remoteInput?: RemoteInput;
+  /** Clipboard history for pasteClip / {clipboard} (track T4). */
+  clipboard?: ClipboardHistory;
+  /** Initial advertised features (default: what the injected services support, minus remote input). */
+  features?: ServerFeature[];
+  now?: () => Date;
+}
+
+/** Features a server with these services advertises by default (remote input needs the user's opt-in). */
+export function defaultFeatures(options: Pick<ServerOptions, 'profiles'>): ServerFeature[] {
+  return options.profiles ? ['gestures', 'profiles'] : ['gestures'];
 }
 
 export interface ConnectedDevice {
@@ -76,6 +121,9 @@ export interface CompanionServer {
   connectedDevices(): ConnectedDevice[];
   /** Closes the device's connections with PAIRING_REQUIRED (used right after revoking it). */
   disconnectDevice(deviceId: string): void;
+  /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
+  setFeatures(features: readonly ServerFeature[]): void;
+  features(): ServerFeature[];
   close(): Promise<void>;
 }
 
@@ -85,6 +133,13 @@ interface Session {
   limiter: RateLimiter;
   imageLimiter: RateLimiter;
   slideLimiter: RateLimiter;
+  /** v1.4: pointer + scroll; click + typeText + typeKey. */
+  motionLimiter: RateLimiter;
+  inputLimiter: RateLimiter;
+  lastRateLimitedErrorAt: number;
+  usedRemoteInput: boolean;
+  /** v1.4: what the client said it can render (hello/pair `features`). */
+  clientFeatures: ReadonlySet<string>;
   closing: boolean;
 }
 
@@ -94,9 +149,15 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
   let config = options.config;
   let images = options.images ?? NO_IMAGES;
   let wireProfile: WireProfile = toWireProfile(config, images.byKey, platform);
-  let wireJson = JSON.stringify(wireProfile);
+  let wireJson = JSON.stringify(options.profiles ? { id: options.profiles.activeId(), ...wireProfile } : wireProfile);
   const sessions = new Set<Session>();
   strip?.setProfile(config.touchStrip, images);
+  const { keyStates, live, follow, profiles, remoteInput, clipboard } = options;
+  const now = options.now ?? (() => new Date());
+  let features: ServerFeature[] = [...(options.features ?? defaultFeatures(options))];
+  live?.setProfile(config);
+  follow?.setProfile(config);
+  clipboard?.setProfile(config);
 
   const connectedDevices = (): ConnectedDevice[] =>
     [...sessions].filter((s) => s.device && !s.closing).map((s) => ({ deviceId: s.device!.deviceId, deviceName: s.device!.deviceName }));
@@ -104,6 +165,9 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     const devices = connectedDevices();
     // The strip's watchers (frontmost app, volume) only run while a phone is connected.
     strip?.hold('phones', devices.length > 0);
+    live?.hold('phones', devices.length > 0);
+    follow?.hold('phones', devices.length > 0);
+    clipboard?.hold('phones', devices.length > 0);
     events.connectionsChanged?.(devices);
   };
 
@@ -132,7 +196,27 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
   };
 
   const sendLayout = (session: Session): void => {
-    send(session, { type: 'layout', profile: wireProfile });
+    send(session, { type: 'layout', profile: withProfileId(wireProfile) });
+    sendKeyStateSnapshot(session);
+  };
+
+  // ---- v1.4 server → client ----
+
+  /** profile.id is the active profile's id when the desktop has profiles. */
+  const withProfileId = (profile: WireProfile): WireProfile => (profiles ? { id: profiles.activeId(), ...profile } : profile);
+
+  const layoutKeyIds = (): Set<string> => new Set(config.pages.flatMap((page) => page.keys.map((key) => key.id)));
+
+  /** keyState only to clients that render it (it may carry clipboard previews). */
+  const wantsKeyState = (session: Session): boolean => session.clientFeatures.has('keyState');
+
+  const sendKeyStateSnapshot = (session: Session): void => {
+    if (!keyStates || !wantsKeyState(session)) return;
+    for (const message of keyStates.snapshotMessages(layoutKeyIds())) send(session, message);
+  };
+
+  const sendProfiles = (session: Session): void => {
+    if (profiles) send(session, { type: 'profiles', active: profiles.activeId(), profiles: profiles.list() });
   };
 
   const authenticatedSessions = (): Session[] => [...sessions].filter((s) => s.device && !s.closing);
@@ -141,7 +225,21 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
   const sendInitialState = (session: Session): void => {
     sendLayout(session);
     if (strip) send(session, strip.current());
+    sendProfiles(session);
   };
+
+  const unsubscribeKeyStates = keyStates?.subscribe((message) => {
+    const ids = layoutKeyIds();
+    const keys = message.keys.filter((k) => ids.has(k.id));
+    if (keys.length === 0) return;
+    for (const session of authenticatedSessions()) if (wantsKeyState(session)) send(session, { ...message, keys });
+  });
+  const unsubscribeFollow = follow?.subscribe((message) => {
+    for (const session of authenticatedSessions()) send(session, message);
+  });
+  const unsubscribeProfiles = profiles?.subscribe(() => {
+    for (const session of authenticatedSessions()) sendProfiles(session);
+  });
 
   const unsubscribeStrip = strip?.subscribe({
     strip: (message) => {
@@ -158,8 +256,8 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       logger.warn(`Rejected hello from unpaired or revoked device ${msg.deviceId}`);
       return fail(session, ErrorCodes.PAIRING_REQUIRED, 'This phone is not paired with this computer. Pair again with the code.', CloseCodes.PAIRING_REQUIRED);
     }
-    authenticate(session, device.deviceId, device.deviceName, device.tokenHash);
-    send(session, { type: 'welcome', v: PROTOCOL_VERSION, serverId: identity.serverId, serverName: identity.serverName });
+    authenticate(session, device.deviceId, device.deviceName, device.tokenHash, msg.features);
+    send(session, { type: 'welcome', v: PROTOCOL_VERSION, serverId: identity.serverId, serverName: identity.serverName, features: [...features] });
     sendInitialState(session);
     logger.info(`"${device.deviceName}" connected`);
   };
@@ -174,21 +272,23 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       logger.warn('Too many wrong pairing codes; issued a new code');
       return fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, 'Too many wrong codes. A new code is shown on the computer.', CloseCodes.TOO_MANY_ATTEMPTS);
     }
-    authenticate(session, outcome.device.deviceId, outcome.device.deviceName, outcome.device.tokenHash);
+    authenticate(session, outcome.device.deviceId, outcome.device.deviceName, outcome.device.tokenHash, msg.features);
     send(session, {
       type: 'welcome',
       v: PROTOCOL_VERSION,
       serverId: identity.serverId,
       serverName: identity.serverName,
       token: outcome.token,
+      features: [...features],
     });
     sendInitialState(session);
     logger.info(`Paired "${outcome.device.deviceName}" (${outcome.device.deviceId})`);
     events.devicePaired?.({ deviceId: outcome.device.deviceId, deviceName: outcome.device.deviceName });
   };
 
-  const authenticate = (session: Session, deviceId: string, deviceName: string, tokenHash: string): void => {
+  const authenticate = (session: Session, deviceId: string, deviceName: string, tokenHash: string, clientFeatures: readonly string[]): void => {
     session.device = { deviceId, deviceName, tokenHash };
+    session.clientFeatures = new Set(clientFeatures);
     notifyConnections();
   };
 
@@ -215,15 +315,25 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     if (isStripId) {
       const target = strip?.resolve(msg.keyId);
       if (target?.kind === 'action') action = target.action;
+      if (action && msg.gesture !== 'tap') return reply(false, 'Strip items only react to a tap');
     } else {
-      action = findKey(config, msg.keyId)?.action;
+      const key = findKey(config, msg.keyId);
+      if (key) {
+        const routed = await routeKeyPress(key, msg);
+        if (routed.kind === 'done') return reply(routed.ok, routed.message);
+        action = routed.action;
+      }
     }
     if (!action) {
       sendError(session, ErrorCodes.UNKNOWN_KEY, `No key "${msg.keyId.slice(0, 64)}" in the current ${isStripId ? 'strip' : 'profile'}`);
       return reply(false, 'This key no longer exists');
     }
     const keyId = msg.keyId;
-    const built = buildCommands(action, platform);
+    // v1.4: snippet / pasteClip become plain actions here (track T4; identity until then).
+    const prepareContext: PrepareContext = { config, now, ...(clipboard ? { clipboard } : {}) };
+    const prepared = await prepareAction(action, prepareContext);
+    if (!prepared.ok) return reply(false, prepared.message);
+    const built = buildCommands(prepared.action, platform);
     if (!built.ok) return reply(false, built.message);
     try {
       const result = await executor.run(built.commands);
@@ -236,6 +346,88 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       logger.error(`Key "${keyId}" threw: ${(error as Error).message}`);
       events.keyFailed?.({ keyId, message: 'Action failed', accessibilityBlocked: false });
       reply(false, 'Action failed');
+    }
+  };
+
+  /**
+   * v1.4: what a press on a profile key does — run an action, or answer directly (folder/back keys
+   * from old clients, toggles, gestures the key doesn't have, display-only live keys).
+   */
+  const routeKeyPress = async (
+    key: ConfigKey,
+    msg: PressMessage,
+  ): Promise<{ kind: 'done'; ok: boolean; message?: string } | { kind: 'action'; action: Action }> => {
+    if (key.folder !== undefined || key.back) {
+      // v1.4 clients open folders themselves; only an older app sends this.
+      return { kind: 'done', ok: false, message: 'Update MobiDeck on your phone to open folders' };
+    }
+    if (msg.gesture === 'hold' || msg.gesture === 'double') {
+      const gestureAction = msg.gesture === 'hold' ? key.holdAction : key.doubleAction;
+      return gestureAction
+        ? { kind: 'action', action: gestureAction }
+        : { kind: 'done', ok: false, message: msg.gesture === 'hold' ? 'This key has no hold action' : 'This key has no double-tap action' };
+    }
+    if (key.toggle) {
+      if (!live) return { kind: 'done', ok: false, message: 'Toggle keys are not available' };
+      const outcome = await live.pressToggle(key);
+      return outcome.message === undefined ? { kind: 'done', ok: outcome.ok } : { kind: 'done', ok: outcome.ok, message: outcome.message };
+    }
+    if (!key.action) return { kind: 'done', ok: true }; // a display-only live key
+    return { kind: 'action', action: key.action };
+  };
+
+  // ---- v1.4 client → server ----
+
+  const stillPaired = (session: Session): boolean => {
+    const device = session.device;
+    if (!device) return false;
+    if (pairing.isStillPaired(device.deviceId, device.tokenHash)) return true;
+    fail(session, ErrorCodes.PAIRING_REQUIRED, 'This phone was unpaired on the computer.', CloseCodes.PAIRING_REQUIRED);
+    return false;
+  };
+
+  /** Excess remote input is dropped; RATE_LIMITED is sent at most once per second. */
+  const rateLimitedQuietly = (session: Session, what: string): void => {
+    const t = Date.now();
+    if (t - session.lastRateLimitedErrorAt < 1000) return;
+    session.lastRateLimitedErrorAt = t;
+    sendError(session, ErrorCodes.RATE_LIMITED, `Too many ${what} messages per second`);
+  };
+
+  const inputFailed = (session: Session, outcome: InputOutcome): void => {
+    if (!outcome.ok) sendError(session, ErrorCodes.FEATURE_DISABLED, outcome.message ?? 'Remote input failed');
+  };
+
+  const handleSelectProfile = async (session: Session, id: string): Promise<void> => {
+    if (!stillPaired(session)) return;
+    if (!session.limiter.tryAcquire()) return sendError(session, ErrorCodes.RATE_LIMITED, `More than ${MAX_PRESSES_PER_SECOND} presses per second`);
+    if (!profiles) return sendError(session, ErrorCodes.FEATURE_DISABLED, 'Profiles are not available');
+    const outcome = await profiles.select(id);
+    if (outcome.ok) return;
+    sendError(session, outcome.code === 'UNKNOWN_PROFILE' ? ErrorCodes.UNKNOWN_PROFILE : ErrorCodes.FEATURE_DISABLED, outcome.message);
+  };
+
+  const handleRemoteInput = async (session: Session, msg: AuthenticatedClientMessage): Promise<void> => {
+    if (!stillPaired(session)) return;
+    if (!remoteInput) return sendError(session, ErrorCodes.FEATURE_DISABLED, 'Remote input is not available');
+    const motion = msg.type === 'pointer' || msg.type === 'scroll';
+    if (!(motion ? session.motionLimiter : session.inputLimiter).tryAcquire()) {
+      return rateLimitedQuietly(session, motion ? 'pointer/scroll' : 'click/typing');
+    }
+    session.usedRemoteInput = true;
+    switch (msg.type) {
+      case 'pointer':
+        return inputFailed(session, await remoteInput.pointer(msg.dx, msg.dy));
+      case 'scroll':
+        return inputFailed(session, await remoteInput.scroll(msg.dx, msg.dy));
+      case 'click':
+        return inputFailed(session, await remoteInput.click(msg.button, msg.state));
+      case 'typeText':
+        return inputFailed(session, await remoteInput.typeText(msg.text));
+      case 'typeKey':
+        return inputFailed(session, await remoteInput.typeKey(msg.key, msg.modifiers));
+      default:
+        return undefined;
     }
   };
 
@@ -263,7 +455,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       return sendError(session, ErrorCodes.RATE_LIMITED, `More than ${MAX_IMAGE_REQUESTS_PER_SECOND} image requests per second`);
     }
     // Only images of the *current* profile are served (the store is replaced on every reload).
-    const bytes = images.byHash.get(msg.hash) ?? strip?.imageBytes(msg.hash);
+    const bytes = images.byHash.get(msg.hash) ?? strip?.imageBytes(msg.hash) ?? keyStates?.imageBytes(msg.hash);
     if (!bytes) return sendError(session, ErrorCodes.UNKNOWN_IMAGE, `No image ${msg.hash} in the current profile`);
     send(session, { type: 'image', hash: msg.hash, mime: IMAGE_MIME, data: bytes.toString('base64') });
   };
@@ -279,7 +471,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
 
     if (!session.device) {
       const type = parsed.ok ? parsed.message.type : parsed.type;
-      if (type === 'press' || type === 'getImage' || type === 'slide') {
+      if (type !== undefined && AUTHENTICATED_TYPES.has(type)) {
         return fail(session, ErrorCodes.NOT_AUTHENTICATED, 'Send hello or pair first', CloseCodes.NOT_AUTHENTICATED);
       }
       if (!parsed.ok) {
@@ -293,10 +485,23 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     }
 
     if (!parsed.ok) return sendError(session, parsed.code, parsed.reason);
-    if (parsed.message.type === 'press') return void handlePress(session, parsed.message);
-    if (parsed.message.type === 'getImage') return handleGetImage(session, parsed.message);
-    if (parsed.message.type === 'slide') return handleSlide(session, parsed.message);
-    sendError(session, ErrorCodes.BAD_MESSAGE, 'Already authenticated');
+    const message = parsed.message;
+    if (message.type === 'hello' || message.type === 'pair') return sendError(session, ErrorCodes.BAD_MESSAGE, 'Already authenticated');
+    // v1.4: a message whose feature isn't advertised right now.
+    const needed = FEATURE_FOR_MESSAGE[message.type];
+    if (needed !== undefined && !features.includes(needed)) {
+      return sendError(session, ErrorCodes.FEATURE_DISABLED, `"${message.type}" needs the "${needed}" feature, which this computer has not enabled`);
+    }
+    if (message.type === 'press') {
+      if (message.gesture !== 'tap' && !features.includes('gestures')) {
+        return sendError(session, ErrorCodes.FEATURE_DISABLED, 'Hold and double-tap are not enabled on this computer');
+      }
+      return void handlePress(session, message);
+    }
+    if (message.type === 'getImage') return handleGetImage(session, message);
+    if (message.type === 'slide') return handleSlide(session, message);
+    if (message.type === 'selectProfile') return void handleSelectProfile(session, message.id);
+    return void handleRemoteInput(session, message);
   };
 
   wss.on('connection', (ws) => {
@@ -305,6 +510,11 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       limiter: createSlidingWindowLimiter(MAX_PRESSES_PER_SECOND),
       imageLimiter: createSlidingWindowLimiter(MAX_IMAGE_REQUESTS_PER_SECOND),
       slideLimiter: createSlidingWindowLimiter(MAX_SLIDES_PER_SECOND),
+      motionLimiter: createSlidingWindowLimiter(MAX_MOTION_PER_SECOND),
+      inputLimiter: createSlidingWindowLimiter(MAX_INPUT_PER_SECOND),
+      lastRateLimitedErrorAt: Number.NEGATIVE_INFINITY,
+      usedRemoteInput: false,
+      clientFeatures: new Set(),
       closing: false,
     };
     sessions.add(session);
@@ -319,6 +529,8 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       clearTimeout(handshakeTimer);
       const wasCounted = session.device !== undefined && !session.closing;
       sessions.delete(session);
+      // v1.4: never leave a mouse button held down by a phone that went away.
+      if (session.usedRemoteInput) remoteInput?.releaseAll();
       if (wasCounted) notifyConnections();
     });
     // Oversized frames and protocol errors surface here; ws then closes the socket itself.
@@ -336,7 +548,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
           config = next;
           images = nextImages;
           wireProfile = toWireProfile(config, images.byKey, platform);
-          const json = JSON.stringify(wireProfile);
+          const json = JSON.stringify(withProfileId(wireProfile));
           // Re-publishing the same thing (e.g. images resolved to what was already shown) is a no-op.
           if (json !== wireJson) {
             wireJson = json;
@@ -344,7 +556,17 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
           }
           // After the layout: the strip re-sends itself only if what phones see changed.
           strip?.setProfile(config.touchStrip, images);
+          live?.setProfile(config);
+          follow?.setProfile(config);
+          clipboard?.setProfile(config);
         },
+        setFeatures(next) {
+          const unique = [...new Set(next)];
+          if (unique.length === features.length && unique.every((f) => features.includes(f))) return;
+          features = unique;
+          for (const session of authenticatedSessions()) send(session, { type: 'features', features: [...features] });
+        },
+        features: () => [...features],
         connectedDevices,
         disconnectDevice(deviceId) {
           for (const session of sessions) {
@@ -356,7 +578,13 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
         close: () =>
           new Promise<void>((done) => {
             unsubscribeStrip?.();
+            unsubscribeKeyStates?.();
+            unsubscribeFollow?.();
+            unsubscribeProfiles?.();
             strip?.hold('phones', false);
+            live?.hold('phones', false);
+            follow?.hold('phones', false);
+            clipboard?.hold('phones', false);
             for (const session of sessions) session.ws.close(1001, 'Server shutting down');
             wss.close(() => done());
             // Don't let a client that never acknowledges the close keep the process alive.

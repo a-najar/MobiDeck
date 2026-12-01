@@ -471,6 +471,60 @@ The helpers that watch the frontmost app and the levels are one long-running `os
 or PowerShell (Windows) process each, with constant scripts; they stop when no phone is
 connected and exit on their own if MobiDeck quits or crashes.
 
+## v1.4 contract: live keys, toggles, gestures, folders, follow-app, snippets, remote input, profiles
+
+The wire format is in [`../protocol/PROTOCOL.md`](../protocol/PROTOCOL.md) ("v1.4"). The work is split
+into tracks ([`../protocol/v1.4-plan.md`](../protocol/v1.4-plan.md)). Everything below **validates**
+today. Some of it doesn't **do** anything yet: those presses answer
+"Not implemented yet in this version of MobiDeck".
+
+### New key fields (`profile.json`)
+
+| field | meaning |
+|---|---|
+| `holdAction`, `doubleAction` | a second / third action for press-and-hold / double-tap. The phone only waits for a double-tap on keys that have `doubleAction` |
+| `toggle` | an on/off key: `{ "builtin": "mute" \| "micMute" \| "keepAwake" \| "doNotDisturb" \| "meetingMute" \| "meetingCamera" \| "meetingHand" }` or `{ "on": action, "off": action }`. Optional `onLabel`, `onIcon`. Can't be combined with `action` |
+| `live` | a key that updates itself: `{ "source": "cpu" \| "memory" \| "battery" \| "clock" \| "nowPlaying" \| "unreadMail" }`, optional `intervalMs` (1000–300000). `clock` also takes `format` (`"24h"`/`"12h"`) and `seconds`. `nowPlaying` takes `artwork`. `unreadMail` takes `app`. `action` is optional |
+| `folder` | `"<page id>"` of a **hidden** page: tapping opens it on the phone. No action |
+| `back` | `true`: returns from a folder. Only allowed on hidden pages |
+
+A key needs exactly one of `action`, `toggle`, `folder` or `back`, unless it is a `live` key
+(where `action` is optional). Pages take `"hidden": true` for folder pages, and at least one page
+must stay visible.
+
+### New action types
+
+```jsonc
+{ "type": "multi", "delayMs": 0, "actions": [ { "type": "hotkey", "keys": ["cmd", "c"] }, { "type": "delay", "ms": 300 }, { "type": "hotkey", "keys": ["cmd", "v"] } ] }
+{ "type": "meeting", "command": "toggleMute" }          // toggleMute | toggleVideo | raiseHand | leave; optional "app": zoom | teams | meet
+{ "type": "snippet", "snippet": "signature" }          // a snippet from "snippets" (below)
+{ "type": "pasteClip", "index": 0 }                    // 0 = newest clipboard item; needs clipboard history ON
+```
+
+A `delay` step (0–10000 ms) is only valid inside a `multi`. The pause before a step is the multi's
+`delayMs` plus every `delay` step right before it. All pauses of one multi together are at most 60 s.
+
+### New top-level blocks
+
+```jsonc
+"followApps": { "enabled": true, "apps": [ { "match": "Safari", "page": "browser" } ], "defaultPage": "main" },
+"snippets": [ { "id": "signature", "name": "Signature", "text": "Best regards,\nAhmad — {date}" } ]
+```
+
+`match` follows the same rules as `touchStrip.apps`: app name, macOS bundle id, or Windows exe name,
+case-insensitive. Snippet placeholders are `{date}`, `{time}`, `{datetime}` and `{clipboard}`; write
+`{{` / `}}` for a literal brace. Any other `{…}` is an error.
+
+### Machine settings (`~/.mobideck/settings.json`)
+
+Privacy switches for **this computer**. They are never part of a deck file. If the file is missing or
+invalid, everything below is off.
+
+```jsonc
+{ "clipboardHistory": { "enabled": false, "maxItems": 8 },   // OFF by default; keeps recent text in memory only
+  "remoteInput": { "enabled": false, "pointerSpeed": 1 } }     // OFF by default; trackpad & keyboard mode from the phone
+```
+
 ## Platform notes
 
 ### macOS — Accessibility permission

@@ -250,3 +250,254 @@ The icon names (lowercase, kebab-case). Clients must support all of them:
 | dev | `terminal` `code` `run` `debug` `split` `clear` |
 | comms | `message` `mail` `camera` `record` `phone` |
 | generic | `star` `heart` `bolt` `bell` `text` `command` |
+| live | `cpu` `memory` `battery` `battery-charging` `clock` `calendar` `timer` `music` |
+| meeting | `camera-off` `hand` `phone-off` `bell-off` `coffee` |
+| input | `clipboard` `snippet` `trackpad` `mouse` |
+| deck | `folder-open` `profile` `qr-code` `layers` `share` `import` `export` |
+
+---
+
+# v1.4 — live keys, toggles, gestures, folders, follow-app, remote input, profiles (additive)
+
+Backward compatible like v1.1–v1.3: the handshake still says `"v": 1`. Old clients ignore
+unknown fields and unknown server message types; old servers never send anything below. The
+one new rule that makes this safe in the *other* direction: **a client sends a v1.4
+client→server message (or a non-`tap` `gesture`) only when the server advertised the matching
+feature** (an older server would answer `BAD_MESSAGE`).
+
+The trust model is unchanged: the desktop defines what every key does. v1.4 adds **remote
+input** (pointer and typing), which a phone can only use when the user switched it on *on the
+desktop* — see §Remote input.
+
+## Features (capability negotiation)
+
+```jsonc
+// client → server: optional on hello and pair. Informational: what the client can render.
+{ "type": "hello", "v": 1, …, "features": ["keyState", "gestures", "folders", "followApp", "profiles", "pointer", "keyboard"] }
+
+// server → client: optional on welcome, and a `features` message whenever the set changes
+// (e.g. the user enabled remote input). Each message REPLACES the previous set.
+{ "type": "welcome", "v": 1, …, "features": ["gestures", "profiles"] }
+{ "type": "features", "features": ["gestures", "profiles", "pointer", "keyboard"] }
+```
+
+| server feature | allows the client to send |
+|---|---|
+| `gestures` | `press` with `gesture` `"hold"` / `"double"` |
+| `profiles` | `selectProfile` |
+| `pointer` | `pointer`, `scroll`, `click` |
+| `keyboard` | `typeText`, `typeKey` |
+
+- Feature names match `^[a-zA-Z]{1,32}$`; at most 32 per list; unknown names are ignored by both
+  sides. A missing `features` means the empty set.
+- Server→client messages (`keyState`, `showPage`, `profiles`) need no feature: old clients ignore
+  them. Servers *may* skip sending them to a client that did not list `keyState` / `followApp` /
+  `profiles`, and **must not** send clipboard contents (§Clipboard) to a client that did not
+  list `keyState`.
+- A client message whose feature is not currently advertised → `error` `FEATURE_DISABLED`
+  (connection stays open). Before authentication every v1.4 type → `NOT_AUTHENTICATED`, close 4001.
+
+## Layout additions
+
+```jsonc
+{
+  "id": "streaming",                       // profile: optional profile id (§Profiles)
+  "pages": [
+    { "id": "main", "name": "Main", "keys": [
+      { "id": "mute", "slot": 0, "label": "Mute", "icon": "mic", "toggle": true },
+      { "id": "cpu",  "slot": 1, "label": "CPU",  "icon": "cpu" },
+      { "id": "obs",  "slot": 2, "label": "Scene", "gestures": ["hold", "double"] },
+      { "id": "apps", "slot": 3, "label": "Apps", "icon": "folder", "folder": "apps-folder" }
+    ]},
+    { "id": "apps-folder", "name": "Apps", "hidden": true, "keys": [
+      { "id": "apps-back", "slot": 0, "label": "Back", "icon": "back", "back": true }
+    ]}
+  ]
+}
+```
+
+| where | field | meaning |
+|---|---|---|
+| profile | `id` | optional, `[A-Za-z0-9_-]{1,64}`: the active profile's id |
+| page | `hidden` | `true` → a **folder page**: not part of the normal page swipe / indicator; reachable only through a `folder` key or `showPage` |
+| key | `toggle` | `true` → the key has an on/off state; render it **off** until a `keyState` says `on: true` |
+| key | `gestures` | subset of `["hold", "double"]` the key reacts to (tap is always implied). Unknown entries ignored |
+| key | `folder` | page id: tapping opens that page **on the phone**; no `press` is sent |
+| key | `back` | `true` → tapping returns from the current folder **on the phone**; no `press` is sent |
+
+- `folder` must name a page of the same profile; a client ignores a `folder` key whose page it
+  doesn't have. Folders may nest; the client keeps a stack (max depth 8) and `back` pops it.
+  The Android system Back also pops it. A client must always offer a way out of a hidden page,
+  even when it has no `back` key. The stack is cleared on every `layout`.
+- Old clients show hidden pages as normal pages and send `press` for folder/back keys; servers
+  answer that `press` with `pressResult ok:false` ("update the app") and do nothing else.
+
+## Gestures (hold and double-tap)
+
+```jsonc
+{ "type": "press", "keyId": "obs", "requestId": "r-43", "gesture": "hold" }   // "tap" | "hold" | "double"; absent = "tap"
+```
+
+- Timing (client): **hold** fires once the finger has been down for **500 ms** (the release then
+  sends nothing); **double** is a second tap starting within **300 ms** of the first release.
+- A client waits for a possible double-tap **only** on keys whose `gestures` contains
+  `"double"`; every other key fires `tap` on release with no added latency. Keys without
+  `"hold"` fire `tap` however long they are held.
+- Server: a gesture the key doesn't advertise → `pressResult ok:false` (no `error` frame). An
+  unknown `gesture` string → `BAD_MESSAGE`. Strip ids only accept `tap`.
+
+## Key state (live keys and toggles)
+
+Server → client. Partial **overrides** of what the layout says about a key, keyed by key id.
+
+```jsonc
+{ "type": "keyState", "replace": true, "keys": [
+  { "id": "cpu",   "label": "CPU", "caption": "42%", "value": 0.42 },
+  { "id": "mute",  "on": true, "icon": "mic-off" },
+  { "id": "music", "label": "Song title", "caption": "Artist", "image": "<sha256>" },
+  { "id": "mail",  "badge": 3 }
+]}
+```
+
+| field | type | meaning |
+|---|---|---|
+| `id` | string | key id of the current layout (others are ignored) |
+| `on` | boolean | toggle state; clients render "on" as lit |
+| `label` | string ≤ 24 | replaces the key's label |
+| `caption` | string ≤ 24 | small secondary line (value, artist, time…) |
+| `icon` | icon name | replaces the key's icon (unknown name → keep the layout's) |
+| `image` | sha256 hex | replaces the key's image; fetched with `getImage` like any key image |
+| `value` | number 0..1 | a level to draw as a gauge (CPU, battery…); clamped |
+| `badge` | integer 0..99999 | a count to badge the key with (unread mail); clients may show "99+"; 0 hides it |
+
+- **Replacement rule:** each entry *replaces* the previous override of that key as a whole.
+  An entry with only `id` clears the override. Absent fields mean "use the layout's value".
+- `replace: true` → the message is the complete override set: clear every override not listed.
+  Servers send one `replace: true` `keyState` right after every `layout` (and on connect) when any
+  override exists. All overrides are dropped on every `layout` and on disconnect.
+- Limits: ≤ 128 entries per message; servers send at most **10 `keyState` messages per second**
+  per connection (coalescing per key: latest wins). Clients clamp/truncate rather than fail;
+  malformed entries are skipped individually.
+- Pressing a toggle key is an ordinary `press`; the desktop flips the state and pushes `keyState`.
+  Clients must **not** flip `on` locally (they may show pending feedback).
+- `image` hashes in `keyState` are served by `getImage` for as long as the override is current
+  (now-playing artwork, ≤ 256×256 PNG like every image).
+
+## Follow the frontmost app
+
+```jsonc
+// server → client: the computer's frontmost app changed and the profile maps it to a page.
+{ "type": "showPage", "pageId": "browser", "reason": "app", "app": "Safari" }
+```
+
+- `reason` is `"app"` (unknown reasons: treat as `"app"`); `app` (optional, ≤ 64 chars) is for
+  display only. Sent only on a change of frontmost app that maps to a page different from the
+  last hint, never repeatedly.
+- The client switches to the page **unless** the user turned "Follow computer's app" off on the
+  phone (default on), or a key is currently held. Unknown page ids are ignored. Jumping clears
+  the folder stack. Hidden pages may be targets.
+
+## Profiles
+
+```jsonc
+// server → client: after `layout` on connect (when the server has the `profiles` feature) and on change.
+{ "type": "profiles", "active": "streaming", "profiles": [ { "id": "streaming", "name": "Streaming" }, { "id": "code", "name": "Coding" } ] }
+
+// client → server (feature `profiles`)
+{ "type": "selectProfile", "id": "code" }
+```
+
+- ≤ 50 profiles; `id` `[A-Za-z0-9_-]{1,64}`, `name` ≤ 64 chars. The active profile is **global
+  to the desktop**: every connected phone gets the new `layout` (with `profile.id`), its
+  `keyState`, and a new `profiles` message.
+- Unknown `id` → `error` `UNKNOWN_PROFILE` (stays open). `selectProfile` counts toward the
+  `press` rate limit.
+
+## Remote input (trackpad and keyboard mode)
+
+Client → server. Accepted **only** while the user has enabled remote input in the desktop app
+(it is off by default; the server then advertises `pointer` / `keyboard`).
+
+```jsonc
+{ "type": "pointer",  "dx": 12.5, "dy": -3 }                       // relative move, logical px
+{ "type": "scroll",   "dx": 0, "dy": 40 }                          // dy > 0 scrolls towards the end of the document
+{ "type": "click",    "button": "left", "state": "click" }         // button: left|right|middle; state: click|down|up (default click)
+{ "type": "typeText", "text": "hello\n" }                          // 1..256 UTF-16 units
+{ "type": "typeKey",  "key": "enter", "modifiers": ["cmd"] }       // a hotkey key name + unique modifiers
+```
+
+- `dx`, `dy` must be finite numbers; servers clamp each to ±1000 per message and scale by the
+  desktop's pointer speed setting. Clients coalesce moves to **≤ 60 messages/s** (sum deltas).
+- `typeText` rejects control characters other than `\n` and `\t` (`BAD_MESSAGE`).
+- `typeKey.key` is one key name from the hotkey vocabulary (`a`–`z`, `0`–`9`, `f1`–`f24` (F21–F24 do not exist on macOS),
+  `enter`, `tab`, `space`, `escape`, `backspace`, `delete`, `up`, `down`, `left`, `right`, `home`,
+  `end`, `pageup`, `pagedown`, `[`, `]`, `/`); `modifiers` ⊆ `cmd` `ctrl` `alt` `shift` `win`,
+  unique, ≤ 4.
+- Rate limits (connection stays open): `pointer` + `scroll` together **120/s**; `click` +
+  `typeText` + `typeKey` together **30/s**. Excess messages are dropped; the server sends
+  `RATE_LIMITED` at most once per second.
+- Safety: a button left `down` is released by the server when the connection closes or after
+  10 s without the matching `up`.
+
+## Clipboard history and snippets
+
+Both are **desktop-side key actions**; they add no client→server message.
+
+- **Clipboard history** is **off by default** and can only be enabled on the desktop. When on,
+  keys bound to "paste recent clipboard item *n*" receive their preview (≤ 24-char `label` /
+  `caption`, never the full text) via `keyState`; pressing one is an ordinary `press`. When off,
+  servers send no clipboard-derived data at all and such presses answer `ok:false`. v1 traffic
+  is plaintext on the LAN — the desktop must say so where the user enables it.
+- **Snippets** are texts in the desktop profile with placeholders `{date}`, `{time}`,
+  `{datetime}`, `{clipboard}` (`{{` / `}}` are literal braces). Expanded on the desktop at press
+  time; nothing about them goes on the wire except the key's label.
+
+## Pairing link (QR code)
+
+The desktop window may show a QR code of a **pairing link**. The phone's camera app opens it in
+MobiDeck:
+
+```
+mobideck://pair?v=1&host=192.168.1.20&host=10.0.0.5&port=7710&id=<serverId>&name=<url-encoded name>&code=123456
+```
+
+| param | rule |
+|---|---|
+| `v` | must be `1` |
+| `host` | 1..4 occurrences; IPv4 dotted quad or a DNS name `[A-Za-z0-9.-]{1,253}` |
+| `port` | integer 1..65535 |
+| `id` | server UUID (as in `welcome.serverId`) |
+| `name` | display name, ≤ 64 chars after decoding, no control characters |
+| `code` | 6 ASCII digits — the code currently shown on the desktop |
+
+- Anything malformed → the link is rejected as a whole; unknown params are ignored.
+- **Never auto-trust:** the app shows the desktop name and address and pairs only after the user
+  confirms. It tries the hosts in order and must abort (no token stored) if `welcome.serverId`
+  differs from `id`. The QR is regenerated whenever the code rotates.
+
+## Deck file (export / import)
+
+A desktop-only format (never sent to the phone): one UTF-8 JSON file, `*.mobideck.json`, ≤ 8 MiB.
+
+```jsonc
+{ "format": "mobideck-deck", "version": 1, "exportedAt": "2026-12-01T10:00:00Z",
+  "profile": { /* profile.json, with every image path replaced by "bundle:<sha256>" */ },
+  "images": { "<sha256>": "<base64 PNG>" } }   // ≤ 200 images, each ≤ 512 KiB; hash verified
+```
+
+- Import validates the profile like `profile.json`, verifies every image hash, rejects
+  `bundle:` references with no image, and **lists every `shell` and `openApp` action for the user
+  to confirm** before saving. Machine settings (clipboard history, remote input) are never part
+  of a deck.
+
+## Error codes (v1.4)
+
+| code | when | connection |
+|---|---|---|
+| `FEATURE_DISABLED` | a v1.4 client message whose feature isn't currently advertised | stays open |
+| `UNKNOWN_PROFILE` | `selectProfile` with an id the desktop doesn't have | stays open |
+
+## Icons
+
+v1.4 appends the rows `live`, `meeting`, `input` and `deck` to the v1.3 icon table above. A
+client that predates them falls back to `glyph` / label exactly as for any unknown name.

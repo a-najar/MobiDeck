@@ -7,6 +7,7 @@
 // from constants and from parameters that were checked first. A file/folder path is accepted only
 // when the main process itself got it from the native dialog (see `findPickedPath`).
 
+import type { LiveKeyConfig, ToggleConfig } from './live/config.ts';
 import type { Action, MediaCommand } from './actions/types.ts';
 import { MAX_SHELL_LENGTH, MAX_TEXT_LENGTH, MAX_URL_LENGTH, MAX_APP_LENGTH, normaliseHttpUrl } from './actions/validate.ts';
 import { hotkeyUnavailableReason, splitHotkey } from './actions/keys.ts';
@@ -63,7 +64,12 @@ export interface NewKey {
   idBase: string;
   label: string;
   icon?: IconName;
-  action: Action;
+  /** What a tap runs. v1.4: absent for toggle keys (the toggle defines what runs). */
+  action?: Action;
+  /** v1.4 (track T1): an on/off key instead of an action. */
+  toggle?: ToggleConfig;
+  /** v1.4 (track T1): a self-updating key (its `action`, if any, still runs on tap). */
+  live?: LiveKeyConfig;
   /** `null` turns off the automatic app picture of an openApp action that is not really an app. */
   image?: null;
 }

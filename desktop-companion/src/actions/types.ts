@@ -12,6 +12,25 @@ export interface MediaAction { type: 'media'; command: MediaCommand; app?: strin
 export interface TextAction { type: 'text'; text: string }
 export interface ShellAction { type: 'shell'; command: string }
 export interface MultiAction { type: 'multi'; actions: Action[]; delayMs: number }
+/**
+ * v1.4: a pause, valid ONLY as a step of a `multi`. The pause before a step is the multi's
+ * `delayMs` plus every `delay` step between it and the previous non-delay step.
+ */
+export interface DelayAction { type: 'delay'; ms: number }
+
+/** v1.4 meeting controls (Zoom / Teams / Meet). */
+export type MeetingCommand = 'toggleMute' | 'toggleVideo' | 'raiseHand' | 'leave';
+export const MEETING_COMMANDS: readonly MeetingCommand[] = ['toggleMute', 'toggleVideo', 'raiseHand', 'leave'];
+export type MeetingApp = 'zoom' | 'teams' | 'meet';
+export const MEETING_APPS: readonly MeetingApp[] = ['zoom', 'teams', 'meet'];
+/** `app` absent → whichever supported meeting app is running / frontmost. */
+export interface MeetingAction { type: 'meeting'; command: MeetingCommand; app?: MeetingApp }
+
+/** v1.4: types the profile snippet `snippet` (by id) with its placeholders expanded at press time. */
+export interface SnippetAction { type: 'snippet'; snippet: string }
+
+/** v1.4: pastes the `index`-th most recent clipboard item (0 = newest). Needs clipboard history on. */
+export interface PasteClipAction { type: 'pasteClip'; index: number }
 /** Per-platform variant: a missing side means "not available on this computer". */
 export interface PlatformVariantAction { type?: undefined; mac?: Action; windows?: Action }
 
@@ -23,6 +42,10 @@ export type Action =
   | TextAction
   | ShellAction
   | MultiAction
+  | DelayAction
+  | MeetingAction
+  | SnippetAction
+  | PasteClipAction
   | PlatformVariantAction;
 
 /**

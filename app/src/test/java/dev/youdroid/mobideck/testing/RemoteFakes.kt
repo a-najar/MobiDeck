@@ -1,6 +1,13 @@
 package dev.youdroid.mobideck.testing
 
+import dev.youdroid.mobideck.domain.remote.ClickState
 import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.DeckProfiles
+import dev.youdroid.mobideck.domain.remote.KeyGesture
+import dev.youdroid.mobideck.domain.remote.KeyModifier
+import dev.youdroid.mobideck.domain.remote.KeyStateOverride
+import dev.youdroid.mobideck.domain.remote.PointerButton
+import dev.youdroid.mobideck.domain.remote.ShowPageHint
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
@@ -75,6 +82,46 @@ class FakeDeckRemote : DeckRemote {
         slides += id to value
     }
 
+    // ---- v1.4: tests drive these flows and read the recorded intents below ----
+    val mutableServerFeatures = MutableStateFlow<Set<String>>(emptySet())
+    override val serverFeatures: StateFlow<Set<String>> = mutableServerFeatures
+    val mutableKeyStates = MutableStateFlow<Map<String, KeyStateOverride>>(emptyMap())
+    override val keyStates: StateFlow<Map<String, KeyStateOverride>> = mutableKeyStates
+    val hints = MutableSharedFlow<ShowPageHint>(extraBufferCapacity = 8)
+    override val showPageHints: Flow<ShowPageHint> = hints
+    val mutableProfiles = MutableStateFlow<DeckProfiles?>(null)
+    override val profiles: StateFlow<DeckProfiles?> = mutableProfiles
+
+    /** Every press with its gesture, in order ([pressed] keeps just the ids). */
+    val gesturePresses = mutableListOf<Pair<String, KeyGesture>>()
+    val selectedProfiles = mutableListOf<String>()
+    /** Remote input as readable lines: "pointer 1.0,2.0", "click Left Click", "text hi", "key Cmd+a". */
+    val inputs = mutableListOf<String>()
+
+    override fun selectProfile(profileId: String) {
+        selectedProfiles += profileId
+    }
+
+    override fun movePointer(dx: Float, dy: Float) {
+        inputs += "pointer $dx,$dy"
+    }
+
+    override fun scroll(dx: Float, dy: Float) {
+        inputs += "scroll $dx,$dy"
+    }
+
+    override fun click(button: PointerButton, state: ClickState) {
+        inputs += "click $button $state"
+    }
+
+    override fun typeText(text: String) {
+        inputs += "text $text"
+    }
+
+    override fun typeKey(key: String, modifiers: Set<KeyModifier>) {
+        inputs += "key " + (modifiers.map { it.name } + key).joinToString("+")
+    }
+
     val connected = mutableListOf<DesktopEndpoint>()
     val pairedCodes = mutableListOf<String>()
     val pressed = mutableListOf<String>()
@@ -88,8 +135,9 @@ class FakeDeckRemote : DeckRemote {
         pairedCodes += code
     }
 
-    override fun press(keyId: String) {
+    override fun press(keyId: String, gesture: KeyGesture) {
         pressed += keyId
+        gesturePresses += keyId to gesture
     }
 
     override fun disconnect() {
@@ -115,4 +163,6 @@ class InMemoryDeckPreferences : dev.youdroid.mobideck.domain.remote.DeckPreferen
     override fun setHapticStrength(strength: dev.youdroid.mobideck.domain.remote.HapticStrength) { hapticStrength.value = strength }
     override val releaseClick = kotlinx.coroutines.flow.MutableStateFlow(true)
     override fun setReleaseClick(enabled: Boolean) { releaseClick.value = enabled }
+    override val followFrontmostApp = kotlinx.coroutines.flow.MutableStateFlow(true)
+    override fun setFollowFrontmostApp(enabled: Boolean) { followFrontmostApp.value = enabled }
 }

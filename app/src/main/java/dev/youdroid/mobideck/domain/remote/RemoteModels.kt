@@ -18,11 +18,24 @@ data class RemoteProfile(
     val columns: Int,
     val rows: Int,
     val pages: List<RemotePage>,
+    /** v1.4: the desktop's active profile id, when it has profiles. */
+    val id: String? = null,
 ) {
     val slotCount: Int get() = columns * rows
+
+    /** v1.4: the pages of the normal swipe (folder pages are reached through folder keys). */
+    val visiblePages: List<RemotePage> get() = pages.filterNot { it.hidden }
+
+    fun pageById(id: String): RemotePage? = pages.firstOrNull { it.id == id }
 }
 
-data class RemotePage(val id: String, val name: String, val keys: List<RemoteKey>) {
+data class RemotePage(
+    val id: String,
+    val name: String,
+    val keys: List<RemoteKey>,
+    /** v1.4: a folder page — not in the page swipe / indicator. */
+    val hidden: Boolean = false,
+) {
     /** Keys indexed by slot; empty slots are null. */
     fun keyAt(slot: Int): RemoteKey? = keys.firstOrNull { it.slot == slot }
 }
@@ -42,7 +55,18 @@ data class RemoteKey(
      * style. May be a name this build doesn't know; the UI then falls back to [glyph] / [label].
      */
     val iconName: String? = null,
-)
+    /** v1.4: an on/off key; render it off until a [KeyStateOverride] says on. */
+    val isToggle: Boolean = false,
+    /** v1.4: extra gestures the key reacts to (tap is implied). Only these may be sent for it. */
+    val gestures: Set<KeyGesture> = emptySet(),
+    /** v1.4: tapping opens this (hidden) page on the phone — no press is sent. */
+    val folderPageId: String? = null,
+    /** v1.4: tapping returns from the current folder on the phone — no press is sent. */
+    val isBack: Boolean = false,
+) {
+    /** v1.4: folder and back keys navigate on the phone and never reach the desktop. */
+    val isNavigation: Boolean get() = folderPageId != null || isBack
+}
 
 data class PressResult(val keyId: String, val ok: Boolean, val message: String?)
 

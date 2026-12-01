@@ -339,10 +339,7 @@ private val SYMBOLS: Map<String, Lazy<ImageVector>> = linkedMapOf(
     },
     "camera" to lazy {
         symbol("camera") {
-            line(
-                "M3.5 8.5 A2 2 0 0 1 5.5 6.5 H8 L9.5 4.5 H14.5 L16 6.5 H18.5 A2 2 0 0 1 20.5 8.5 V17.5 " +
-                    "A2 2 0 0 1 18.5 19.5 H5.5 A2 2 0 0 1 3.5 17.5 Z",
-            )
+            line(CAMERA_BODY)
             line(circle(12f, 13f, 3.5f))
         }
     },
@@ -352,14 +349,7 @@ private val SYMBOLS: Map<String, Lazy<ImageVector>> = linkedMapOf(
             solid(circle(12f, 12f, 3.5f))
         }
     },
-    "phone" to lazy {
-        symbol("phone") {
-            line(
-                "M5.5 4 H9 L10.5 8 L8.5 9.5 A10.77 10.77 0 0 0 14.5 15.5 L16 13.5 L20 15 V18.5 " +
-                    "A1.5 1.5 0 0 1 18.5 20 A14.5 14.5 0 0 1 4 5.5 A1.5 1.5 0 0 1 5.5 4 Z",
-            )
-        }
-    },
+    "phone" to lazy { symbol("phone") { line(PHONE) } },
     // generic
     "star" to lazy { symbol("star") { line(star()) } },
     "heart" to lazy {
@@ -370,8 +360,8 @@ private val SYMBOLS: Map<String, Lazy<ImageVector>> = linkedMapOf(
     "bolt" to lazy { symbol("bolt") { line("M13 3.5 L5.5 13.5 H11.5 L10.5 20.5 L18.5 10.5 H12.5 Z") } },
     "bell" to lazy {
         symbol("bell") {
-            line("M6 16.5 V11 A6 6 0 0 1 18 11 V16.5 L19.5 18 H4.5 Z M12 3.5 V5")
-            line("M10.25 20.5 A2 2 0 0 0 13.75 20.5")
+            line(BELL)
+            line(BELL_CLAPPER)
         }
     },
     "text" to lazy { symbol("text") { line("M5.5 6.5 V4.5 H18.5 V6.5 M12 4.5 V19.5 M9.5 19.5 H14.5") } },
@@ -383,9 +373,192 @@ private val SYMBOLS: Map<String, Lazy<ImageVector>> = linkedMapOf(
             )
         }
     },
+    // v1.4 live
+    "cpu" to lazy {
+        symbol("cpu") {
+            line(roundRect(6f, 6f, 12f, 12f, 2f))
+            line("M10 10 H14 V14 H10 Z")
+            line(
+                "M9.5 2.5 V6 M14.5 2.5 V6 M9.5 18 V21.5 M14.5 18 V21.5 " +
+                    "M2.5 9.5 H6 M2.5 14.5 H6 M18 9.5 H21.5 M18 14.5 H21.5",
+            )
+        }
+    },
+    "memory" to lazy {
+        symbol("memory") {
+            line(roundRect(3f, 6.5f, 18f, 9.5f, 1.5f))
+            line("M7.5 9.5 V13 M12 9.5 V13 M16.5 9.5 V13")
+            line("M6.5 16 V19 M10 16 V19 M14 16 V19 M17.5 16 V19")
+        }
+    },
+    "battery" to lazy {
+        symbol("battery") {
+            line(roundRect(2.5f, 7f, 16.5f, 10f, 2f))
+            line("M21.5 10.5 V13.5")
+            line("M6 10.5 V13.5 M9.5 10.5 V13.5")
+        }
+    },
+    "battery-charging" to lazy {
+        symbol("battery-charging") {
+            line(roundRect(2.5f, 7f, 16.5f, 10f, 2f))
+            line("M21.5 10.5 V13.5")
+            line("M11.5 9 L9 12 H12 L9.5 15")
+        }
+    },
+    "clock" to lazy {
+        symbol("clock") {
+            line(circle(12f, 12f, 8.5f))
+            line("M12 7.5 V12 L15 14")
+        }
+    },
+    "calendar" to lazy {
+        symbol("calendar") {
+            line(roundRect(3.5f, 5f, 17f, 15.5f, 2f))
+            line("M3.5 10 H20.5 M8 3 V7 M16 3 V7")
+        }
+    },
+    "timer" to lazy {
+        symbol("timer") {
+            line(circle(12f, 13.5f, 7.5f))
+            line("M12 13.5 V10 M10 2.5 H14 M12 2.5 V6")
+        }
+    },
+    "music" to lazy {
+        symbol("music") {
+            line("M9 17.5 V5.5 L19.5 3.5 V15.5")
+            line(circle(6.5f, 17.5f, 2.5f))
+            line(circle(17f, 15.5f, 2.5f))
+        }
+    },
+    // v1.4 meeting
+    "camera-off" to lazy {
+        symbol("camera-off") {
+            line(CAMERA_BODY)
+            line(circle(12f, 13f, 3.5f))
+            line(SLASH)
+        }
+    },
+    "hand" to lazy {
+        symbol("hand") {
+            line("M7.5 13 V6.5 A1.5 1.5 0 0 1 10.5 6.5 V11 M10.5 11 V4.5 A1.5 1.5 0 0 1 13.5 4.5 V11")
+            line("M13.5 11 V5.5 A1.5 1.5 0 0 1 16.5 5.5 V12 M16.5 12 V8.5 A1.5 1.5 0 0 1 19.5 8.5 V14.5")
+            line(
+                "M19.5 14.5 A6 6 0 0 1 13.5 20.5 H12.5 A6 6 0 0 1 7.9 18.3 L4.6 14.4 " +
+                    "A1.5 1.5 0 0 1 6.9 12.5 L7.5 13.3",
+            )
+        }
+    },
+    "phone-off" to lazy {
+        symbol("phone-off") {
+            line(PHONE)
+            line(SLASH)
+        }
+    },
+    "bell-off" to lazy {
+        symbol("bell-off") {
+            line(BELL)
+            line(BELL_CLAPPER)
+            line(SLASH)
+        }
+    },
+    "coffee" to lazy {
+        symbol("coffee") {
+            line("M5 8.5 H16.5 V14 A4.5 4.5 0 0 1 12 18.5 H9.5 A4.5 4.5 0 0 1 5 14 Z")
+            line("M16.5 9.5 H18 A2.5 2.5 0 0 1 18 14.5 H16.5")
+            line("M9 3 V5.5 M12.5 3 V5.5 M4.5 21 H17")
+        }
+    },
+    // v1.4 input
+    "clipboard" to lazy {
+        symbol("clipboard") {
+            line(CLIPBOARD_BOARD)
+            line(roundRect(9f, 3f, 6f, 3.5f, 1f))
+            line("M9 11.5 H15 M9 15.5 H13")
+        }
+    },
+    "snippet" to lazy {
+        symbol("snippet") {
+            line("M8.5 4.5 H7.5 A2 2 0 0 0 5.5 6.5 V9.5 A2 2 0 0 1 3.5 11.5 V12.5 A2 2 0 0 1 5.5 14.5 V17.5 A2 2 0 0 0 7.5 19.5 H8.5")
+            line("M15.5 4.5 H16.5 A2 2 0 0 1 18.5 6.5 V9.5 A2 2 0 0 0 20.5 11.5 V12.5 A2 2 0 0 0 18.5 14.5 V17.5 A2 2 0 0 1 16.5 19.5 H15.5")
+            line("M9.5 12 H14.5")
+        }
+    },
+    "trackpad" to lazy {
+        symbol("trackpad") {
+            line(roundRect(3.5f, 4.5f, 17f, 15f, 2f))
+            line("M3.5 15 H20.5 M12 15 V19.5")
+        }
+    },
+    "mouse" to lazy {
+        symbol("mouse") {
+            line(roundRect(6.5f, 3f, 11f, 18f, 5.5f))
+            line("M12 7 V10.5")
+        }
+    },
+    // v1.4 deck
+    "folder-open" to lazy {
+        symbol("folder-open") {
+            line("M3.5 18 V6.5 A1.5 1.5 0 0 1 5 5 H9.5 L11.5 7.5 H17 A1.5 1.5 0 0 1 18.5 9 V10.5")
+            line("M3.5 18 L6 11.6 A1.5 1.5 0 0 1 7.4 10.5 H19.6 A1 1 0 0 1 20.5 11.8 L18.4 18.5 A1.5 1.5 0 0 1 17 19.5 H5 A1.5 1.5 0 0 1 3.5 18 Z")
+        }
+    },
+    "profile" to lazy {
+        symbol("profile") {
+            line(circle(12f, 8f, 4f))
+            line("M4.5 20.5 A7.5 7.5 0 0 1 19.5 20.5")
+        }
+    },
+    "qr-code" to lazy {
+        symbol("qr-code") {
+            line(roundRect(3.5f, 3.5f, 6.5f, 6.5f, 1f))
+            line(roundRect(14f, 3.5f, 6.5f, 6.5f, 1f))
+            line(roundRect(3.5f, 14f, 6.5f, 6.5f, 1f))
+            line("M14 14 H17 V17 H14 Z M20.5 14 V17 M17 20.5 H20.5")
+            line(dots(listOf(14f to 20.5f)))
+        }
+    },
+    "layers" to lazy {
+        symbol("layers") {
+            line("M12 3.5 L3.5 7.75 L12 12 L20.5 7.75 Z")
+            line("M3.5 12 L12 16.25 L20.5 12 M3.5 16.25 L12 20.5 L20.5 16.25")
+        }
+    },
+    "share" to lazy {
+        symbol("share") {
+            line(circle(17.5f, 5.5f, 2.5f))
+            line(circle(6.5f, 12f, 2.5f))
+            line(circle(17.5f, 18.5f, 2.5f))
+            line("M8.7 13.3 L15.3 17.2 M15.3 6.8 L8.7 10.7")
+        }
+    },
+    "import" to lazy {
+        symbol("import") {
+            line("M12 3.5 V14.5 M7.5 10 L12 14.5 L16.5 10")
+            line(TRAY)
+        }
+    },
+    "export" to lazy {
+        symbol("export") {
+            line("M12 14.5 V3.5 M7.5 8 L12 3.5 L16.5 8")
+            line(TRAY)
+        }
+    },
 )
 
 // Shared parts, so related icons (volume family, copy / duplicate…) stay pixel-identical.
+private const val CAMERA_BODY =
+    "M3.5 8.5 A2 2 0 0 1 5.5 6.5 H8 L9.5 4.5 H14.5 L16 6.5 H18.5 A2 2 0 0 1 20.5 8.5 V17.5 " +
+        "A2 2 0 0 1 18.5 19.5 H5.5 A2 2 0 0 1 3.5 17.5 Z"
+private const val PHONE =
+    "M5.5 4 H9 L10.5 8 L8.5 9.5 A10.77 10.77 0 0 0 14.5 15.5 L16 13.5 L20 15 V18.5 " +
+        "A1.5 1.5 0 0 1 18.5 20 A14.5 14.5 0 0 1 4 5.5 A1.5 1.5 0 0 1 5.5 4 Z"
+private const val BELL = "M6 16.5 V11 A6 6 0 0 1 18 11 V16.5 L19.5 18 H4.5 Z M12 3.5 V5"
+private const val BELL_CLAPPER = "M10.25 20.5 A2 2 0 0 0 13.75 20.5"
+/** The "off" stroke shared by mic-off style icons (camera-off, phone-off, bell-off). */
+private const val SLASH = "M4 4 L20 20"
+private const val CLIPBOARD_BOARD =
+    "M9 4.5 H7 A2 2 0 0 0 5 6.5 V19.5 A2 2 0 0 0 7 21.5 H17 A2 2 0 0 0 19 19.5 V6.5 A2 2 0 0 0 17 4.5 H15"
+private const val TRAY = "M4 14.5 V18.5 A2 2 0 0 0 6 20.5 H18 A2 2 0 0 0 20 18.5 V14.5"
 private const val SPEAKER = "M3 9.5 H6 L10.5 5.5 V18.5 L6 14.5 H3 Z"
 private const val MIC =
     "M9 6.5 A3 3 0 0 1 15 6.5 V11 A3 3 0 0 1 9 11 Z M5.5 11 A6.5 6.5 0 0 0 18.5 11 M12 17.5 V20.5 M9 20.5 H15"

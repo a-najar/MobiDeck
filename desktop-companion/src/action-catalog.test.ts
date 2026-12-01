@@ -62,6 +62,7 @@ describe('action catalogue', () => {
         if (key.icon !== undefined) assert.ok(isIconName(key.icon), `${id}: ${key.icon}`);
         assert.equal('glyph' in key, false);
         validates({ label: key.label, action: key.action, ...(key.icon ? { icon: key.icon } : {}), ...(key.image === null ? { image: null } : {}) });
+        assert.ok(key.action, `${id}: catalogue actions always have an action`);
         const commands = buildCommands(key.action, platform);
         assert.equal(commands.ok, true, `${id} on ${platform}: ${JSON.stringify(commands)}`);
       }
@@ -85,8 +86,8 @@ describe('action catalogue', () => {
     assert.equal(built.key.image, null, 'no app picture for a Windows shell URI');
     assert.equal(built.key.idBase, 'system-screenshot');
     const lock = buildCatalogKey('lock-screen', {}, ctx('windows'));
-    assert.ok(lock.ok && lock.key.action.type === undefined && lock.key.action.windows?.type === 'shell');
-    const commands = buildCommands(lock.ok ? lock.key.action : { type: 'text', text: 'x' }, 'windows');
+    assert.ok(lock.ok && lock.key.action?.type === undefined && lock.key.action?.windows?.type === 'shell');
+    const commands = buildCommands(lock.ok && lock.key.action ? lock.key.action : { type: 'text', text: 'x' }, 'windows');
     assert.ok(commands.ok && commands.commands[0]?.args.at(-1) === "rundll32.exe 'user32.dll,LockWorkStation'");
   });
 

@@ -43,7 +43,16 @@ class SharedPrefsDeckPreferences(context: Context) : DeckPreferences {
         prefs.edit { putBoolean(KEY_RELEASE_CLICK, enabled) }
     }
 
+    private val follow = MutableStateFlow(prefs.getBoolean(KEY_FOLLOW_APP, true))
+    override val followFrontmostApp: StateFlow<Boolean> = follow.asStateFlow()
+
+    override fun setFollowFrontmostApp(enabled: Boolean) {
+        follow.value = enabled
+        prefs.edit { putBoolean(KEY_FOLLOW_APP, enabled) }
+    }
+
     private companion object {
+        const val KEY_FOLLOW_APP = "follow_frontmost_app"
         const val KEY_HAPTICS = "haptic_strength"
         const val KEY_RELEASE_CLICK = "haptic_release_click"
         const val FILE_NAME = "deck_preferences"

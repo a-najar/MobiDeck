@@ -34,7 +34,7 @@ describe('parseClientMessage', () => {
 
     it('accepts a valid hello and ignores unknown fields', () => {
       const r = parseClientMessage(json({ ...valid, future: true }));
-      assert.deepEqual(r, { ok: true, message: valid });
+      assert.deepEqual(r, { ok: true, message: { ...valid, features: [] } });
     });
 
     it('returns UNSUPPORTED_VERSION for v != 1, before checking other fields', () => {
@@ -68,7 +68,7 @@ describe('parseClientMessage', () => {
     const valid = { type: 'pair', v: 1, deviceId: DEVICE_ID, deviceName: 'Pixel 9', code: '123456' };
 
     it('accepts a valid pair', () => {
-      assert.deepEqual(parseClientMessage(json(valid)), { ok: true, message: valid });
+      assert.deepEqual(parseClientMessage(json(valid)), { ok: true, message: { ...valid, features: [] } });
     });
 
     it('accepts a wrong-format code (it must count as a failed attempt, not BAD_MESSAGE)', () => {
@@ -85,7 +85,7 @@ describe('parseClientMessage', () => {
   describe('press', () => {
     it('accepts a valid press', () => {
       const msg = { type: 'press', keyId: 'obs-record', requestId: 'r-42' };
-      assert.deepEqual(parseClientMessage(json(msg)), { ok: true, message: msg });
+      assert.deepEqual(parseClientMessage(json(msg)), { ok: true, message: { ...msg, gesture: 'tap' } });
     });
 
     it('rejects missing keyId/requestId and reports type press', () => {

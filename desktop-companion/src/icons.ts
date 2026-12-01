@@ -23,6 +23,14 @@ export const ICON_NAMES = [
   'message', 'mail', 'camera', 'record', 'phone',
   // generic
   'star', 'heart', 'bolt', 'bell', 'text', 'command',
+  // v1.4 live
+  'cpu', 'memory', 'battery', 'battery-charging', 'clock', 'calendar', 'timer', 'music',
+  // v1.4 meeting
+  'camera-off', 'hand', 'phone-off', 'bell-off', 'coffee',
+  // v1.4 input
+  'clipboard', 'snippet', 'trackpad', 'mouse',
+  // v1.4 deck
+  'folder-open', 'profile', 'qr-code', 'layers', 'share', 'import', 'export',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -32,6 +40,13 @@ const ICON_SET: ReadonlySet<string> = new Set(ICON_NAMES);
 export function isIconName(value: unknown): value is IconName {
   return typeof value === 'string' && ICON_SET.has(value);
 }
+
+const MEETING_ICONS: Readonly<Record<string, IconName>> = {
+  toggleMute: 'mic-off',
+  toggleVideo: 'camera-off',
+  raiseHand: 'hand',
+  leave: 'phone-off',
+};
 
 const MEDIA_ICONS: Readonly<Record<string, IconName>> = {
   playPause: 'play-pause',
@@ -76,7 +91,8 @@ function hotkeyIcon(keys: readonly string[]): IconName {
  * The icon a key gets when its author set neither `image` nor `icon`. `undefined` for openApp
  * (it gets the app's real icon as its image) and for actions not available on `platform`.
  */
-export function deriveIcon(action: Action, platform: Platform = 'unsupported'): IconName | undefined {
+export function deriveIcon(action: Action | undefined, platform: Platform = 'unsupported'): IconName | undefined {
+  if (action === undefined) return undefined;
   switch (action.type) {
     case undefined: {
       const chosen = platform === 'mac' ? action.mac : platform === 'windows' ? action.windows : (action.mac ?? action.windows);
@@ -96,8 +112,16 @@ export function deriveIcon(action: Action, platform: Platform = 'unsupported'): 
       return undefined;
     case 'multi': {
       // One icon when every step agrees (e.g. a multi of copy steps); otherwise a generic one.
-      const icons = new Set(action.actions.map((a) => deriveIcon(a, platform)));
+      const icons = new Set(action.actions.filter((a) => a.type !== 'delay').map((a) => deriveIcon(a, platform)));
       return icons.size === 1 ? ([...icons][0] ?? 'command') : 'command';
     }
+    case 'delay':
+      return 'timer';
+    case 'meeting':
+      return MEETING_ICONS[action.command];
+    case 'snippet':
+      return 'snippet';
+    case 'pasteClip':
+      return 'clipboard';
   }
 }

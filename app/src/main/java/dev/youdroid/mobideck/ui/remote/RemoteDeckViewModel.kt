@@ -7,7 +7,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.youdroid.mobideck.MobiDeckApplication
+import dev.youdroid.mobideck.domain.remote.ClickState
 import dev.youdroid.mobideck.domain.remote.ConnectionState
+import dev.youdroid.mobideck.domain.remote.DeckProfiles
+import dev.youdroid.mobideck.domain.remote.KeyGesture
+import dev.youdroid.mobideck.domain.remote.KeyModifier
+import dev.youdroid.mobideck.domain.remote.KeyStateOverride
+import dev.youdroid.mobideck.domain.remote.PointerButton
+import dev.youdroid.mobideck.domain.remote.ShowPageHint
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
@@ -50,6 +57,17 @@ data class RemoteDeckUiState(
     val stripPosition: StripPosition = StripPosition.Bottom,
     val hapticStrength: HapticStrength = HapticStrength.Medium,
     val releaseClick: Boolean = true,
+    // ---- v1.4 (data is wired; rendering lands with each track — see protocol/v1.4-plan.md) ----
+    /** What the desktop advertised (ServerFeatures): gate gestures / profiles / trackpad UI on it. */
+    val serverFeatures: Set<String> = emptySet(),
+    /** Live / toggle overrides by key id (T1 renders them). */
+    val keyStates: Map<String, KeyStateOverride> = emptyMap(),
+    /** The desktop's profiles, or null (T6 renders the switcher). */
+    val profiles: DeckProfiles? = null,
+    /** Phone-side "Follow computer's app" preference (T3). */
+    val followFrontmostApp: Boolean = true,
+    /** Open folders, outermost first (T3). Empty = on a normal page. */
+    val folderStack: List<String> = emptyList(),
 )
 
 class RemoteDeckViewModel(
@@ -64,7 +82,21 @@ class RemoteDeckViewModel(
     private var discoveryJob: Job? = null
     private var localNetworkReady = false
 
-    val state: StateFlow<RemoteDeckUiState> = combine(remote.state, remote.keyImages, remote.strip, displayPrefs(), local) { connection, images, strip, prefs, ui ->
+    val state: StateFlow<RemoteDeckUiState> = combine(baseState(), v14State()) { ui, extra ->
+        ui.copy(
+            serverFeatures = extra.serverFeatures,
+            keyStates = extra.keyStates,
+            profiles = extra.profiles,
+            followFrontmostApp = extra.followFrontmostApp,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value.copy(
+        stripPosition = preferences.stripPosition.value,
+        hapticStrength = preferences.hapticStrength.value,
+        releaseClick = preferences.releaseClick.value,
+        followFrontmostApp = preferences.followFrontmostApp.value,
+    ))
+
+    private fun baseState() = combine(remote.state, remote.keyImages, remote.strip, displayPrefs(), local) { connection, images, strip, prefs, ui ->
         val pageCount = connection.profileOrNull()?.pages?.size ?: 0
         ui.copy(
             connection = connection,
@@ -75,14 +107,20 @@ class RemoteDeckViewModel(
             releaseClick = prefs.releaseClick,
             pageIndex = ui.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value.copy(
-        stripPosition = preferences.stripPosition.value,
-        hapticStrength = preferences.hapticStrength.value,
-        releaseClick = preferences.releaseClick.value,
-    ))
+    }
+
+    private data class V14Snapshot(
+        val serverFeatures: Set<String>,
+        val keyStates: Map<String, KeyStateOverride>,
+        val profiles: DeckProfiles?,
+        val followFrontmostApp: Boolean,
+    )
+
+    private fun v14State() = combine(remote.serverFeatures, remote.keyStates, remote.profiles, preferences.followFrontmostApp, ::V14Snapshot)
 
     init {
         viewModelScope.launch { remote.pressResults.collect(::onPressResult) }
+        viewModelScope.launch { remote.showPageHints.collect(::onShowPageHint) }
         viewModelScope.launch {
             remote.state.map { it.wantsDiscovery() }.distinctUntilChanged().collect { wanted ->
                 if (wanted && localNetworkReady) startDiscovery() else stopDiscovery()
@@ -139,6 +177,43 @@ class RemoteDeckViewModel(
         local.update { it.copy(keyFeedback = it.keyFeedback + (keyId to KeyFeedback.Pending), pressError = null) }
         remote.press(keyId)
     }
+
+    /** v1.4: a hold / double-tap the UI detected (T2 owns the gesture timing in the key grid). */
+    fun onKeyGesture(keyId: String, gesture: KeyGesture) {
+        if (gesture == KeyGesture.Tap) return onKeyPressed(keyId)
+        if (remote.state.value !is ConnectionState.Connected) return
+        local.update { it.copy(keyFeedback = it.keyFeedback + (keyId to KeyFeedback.Pending), pressError = null) }
+        remote.press(keyId, gesture)
+    }
+
+    /** v1.4 folders (T3): open [pageId] on the phone; no press goes to the desktop. TODO(T3). */
+    @Suppress("UNUSED_PARAMETER")
+    fun onOpenFolder(pageId: String) = Unit
+
+    /** v1.4 folders (T3): back out of the current folder (also the system Back). TODO(T3). */
+    fun onFolderBack() = Unit
+
+    /** v1.4 follow-app (T3): the desktop suggests a page. TODO(T3): jump unless the pref is off or a key is held. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun onShowPageHint(hint: ShowPageHint) = Unit
+
+    fun onFollowFrontmostAppChange(enabled: Boolean) = preferences.setFollowFrontmostApp(enabled)
+
+    /** v1.4 profiles (T6). */
+    fun onSelectProfile(profileId: String) {
+        if (remote.state.value is ConnectionState.Connected) remote.selectProfile(profileId)
+    }
+
+    // v1.4 trackpad & keyboard mode (T5). Thin pass-throughs; the remote gates them on the features.
+    fun onPointerMove(dx: Float, dy: Float) = remote.movePointer(dx, dy)
+
+    fun onScroll(dx: Float, dy: Float) = remote.scroll(dx, dy)
+
+    fun onClick(button: PointerButton, state: ClickState = ClickState.Click) = remote.click(button, state)
+
+    fun onTypeText(text: String) = remote.typeText(text)
+
+    fun onTypeKey(key: String, modifiers: Set<KeyModifier> = emptySet()) = remote.typeKey(key, modifiers)
 
     fun onSlide(id: String, value: Float) {
         if (remote.state.value is ConnectionState.Connected) remote.slide(id, value)

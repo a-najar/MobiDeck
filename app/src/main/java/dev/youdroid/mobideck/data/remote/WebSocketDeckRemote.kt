@@ -1,10 +1,20 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.domain.remote.ClickState
 import dev.youdroid.mobideck.domain.remote.ConnectionFailure
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckRemote
+import dev.youdroid.mobideck.domain.remote.DeckProfiles
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.KeyImageCache
+import dev.youdroid.mobideck.domain.remote.KeyModifier
+import dev.youdroid.mobideck.domain.remote.KeyStateOverride
+import dev.youdroid.mobideck.domain.remote.PointerButton
+import dev.youdroid.mobideck.domain.remote.RemoteInputRules
+import dev.youdroid.mobideck.domain.remote.ServerFeatures
+import dev.youdroid.mobideck.domain.remote.ShowPageHint
+import dev.youdroid.mobideck.domain.remote.applying
 import dev.youdroid.mobideck.domain.remote.PairingProblem
 import dev.youdroid.mobideck.domain.remote.PairingStore
 import dev.youdroid.mobideck.domain.remote.PressResult
@@ -62,6 +72,19 @@ class WebSocketDeckRemote(
     private val mutableKeyImages = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
     override val keyImages: StateFlow<Map<String, ByteArray>> = mutableKeyImages.asStateFlow()
 
+    // ---- v1.4 ----
+    private val mutableServerFeatures = MutableStateFlow<Set<String>>(emptySet())
+    override val serverFeatures: StateFlow<Set<String>> = mutableServerFeatures.asStateFlow()
+
+    private val mutableKeyStates = MutableStateFlow<Map<String, KeyStateOverride>>(emptyMap())
+    override val keyStates: StateFlow<Map<String, KeyStateOverride>> = mutableKeyStates.asStateFlow()
+
+    private val mutableShowPageHints = MutableSharedFlow<ShowPageHint>(extraBufferCapacity = HINT_BUFFER)
+    override val showPageHints: Flow<ShowPageHint> = mutableShowPageHints.asSharedFlow()
+
+    private val mutableProfiles = MutableStateFlow<DeckProfiles?>(null)
+    override val profiles: StateFlow<DeckProfiles?> = mutableProfiles.asStateFlow()
+
     private var session: Job? = null
     @Volatile private var activeSocket: WebSocket? = null
     private val requestCounter = AtomicLong()
@@ -73,12 +96,57 @@ class WebSocketDeckRemote(
         startSession(endpoint, code)
     }
 
-    override fun press(keyId: String) {
+    override fun press(keyId: String, gesture: KeyGesture) {
         if (mutableState.value !is ConnectionState.Connected) return
-        val message = ClientMessage.Press(keyId = keyId, requestId = "r-${requestCounter.incrementAndGet()}")
+        // PROTOCOL.md v1.4: a non-tap gesture only when the desktop advertises it.
+        if (gesture != KeyGesture.Tap && ServerFeatures.GESTURES !in mutableServerFeatures.value) {
+            mutablePressResults.tryEmit(PressResult(keyId, ok = false, message = null))
+            return
+        }
+        val message = ClientMessage.Press(
+            keyId = keyId,
+            requestId = "r-${requestCounter.incrementAndGet()}",
+            gesture = gesture.takeIf { it != KeyGesture.Tap }?.wire,
+        )
         val sent = activeSocket?.send(RemoteProtocol.encode(message)) ?: false
         if (!sent) mutablePressResults.tryEmit(PressResult(keyId, ok = false, message = null))
     }
+
+    override fun selectProfile(profileId: String) {
+        sendIfAdvertised(ServerFeatures.PROFILES, ClientMessage.SelectProfile(profileId))
+    }
+
+    override fun movePointer(dx: Float, dy: Float) {
+        if (!dx.isFinite() || !dy.isFinite()) return
+        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Pointer(dx.clampDelta(), dy.clampDelta()))
+    }
+
+    override fun scroll(dx: Float, dy: Float) {
+        if (!dx.isFinite() || !dy.isFinite()) return
+        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Scroll(dx.clampDelta(), dy.clampDelta()))
+    }
+
+    override fun click(button: PointerButton, state: ClickState) {
+        sendIfAdvertised(ServerFeatures.POINTER, ClientMessage.Click(button.wire, state.wire))
+    }
+
+    override fun typeText(text: String) {
+        if (!RemoteInputRules.isTypeable(text)) return
+        sendIfAdvertised(ServerFeatures.KEYBOARD, ClientMessage.TypeText(text))
+    }
+
+    override fun typeKey(key: String, modifiers: Set<KeyModifier>) {
+        if (key !in RemoteInputRules.TYPE_KEY_NAMES) return
+        sendIfAdvertised(ServerFeatures.KEYBOARD, ClientMessage.TypeKey(key, modifiers.sortedBy { it.ordinal }.map { it.wire }))
+    }
+
+    /** v1.4 client → server messages go out only while connected and while their feature is advertised. */
+    private fun sendIfAdvertised(feature: String, message: ClientMessage) {
+        if (mutableState.value !is ConnectionState.Connected || feature !in mutableServerFeatures.value) return
+        activeSocket?.send(RemoteProtocol.encode(message))
+    }
+
+    private fun Float.clampDelta(): Float = coerceIn(-RemoteInputRules.MAX_DELTA, RemoteInputRules.MAX_DELTA)
 
     override fun slide(id: String, value: Float) {
         scope.launch { sendSlideThrottled(id, value.coerceIn(0f, 1f)) }
@@ -118,7 +186,14 @@ class WebSocketDeckRemote(
         session = null
         mutableStrip.value = null
         mutableKeyImages.value = emptyMap()
+        clearV14State()
         mutableState.value = ConnectionState.Idle
+    }
+
+    private fun clearV14State() {
+        mutableServerFeatures.value = emptySet()
+        mutableKeyStates.value = emptyMap()
+        mutableProfiles.value = null
     }
 
     private fun startSession(endpoint: DesktopEndpoint, pairingCode: String?) {
@@ -184,11 +259,13 @@ class WebSocketDeckRemote(
                 when (event) {
                     SocketEvent.Open -> {
                         activeSocket = socket
+                        clearV14State() // a reconnect may reach an older or reconfigured desktop
                         socket.send(RemoteProtocol.encode(auth))
                     }
                     is SocketEvent.Text -> when (val message = RemoteProtocol.decode(event.text)) {
                         is ServerMessage.Welcome -> {
                             authenticated = true
+                            mutableServerFeatures.value = message.features.featureNames()
                             serverName = message.serverName
                             resolved = endpoint.copy(serverId = message.serverId)
                             val token = message.token
@@ -197,9 +274,11 @@ class WebSocketDeckRemote(
                         }
                         is ServerMessage.Layout -> {
                             val connected = ConnectionState.Connected(resolved, serverName, message.profile.toDomain())
+                            mutableKeyStates.value = emptyMap() // overrides belong to the previous layout
                             mutableState.value = connected
                             onConnected(connected)
                             images.onProfile(connected.profile)
+                            images.onKeyStates(emptyMap())
                         }
                         is ServerMessage.PressResultDto ->
                             mutablePressResults.tryEmit(PressResult(message.keyId, message.ok, message.message))
@@ -215,6 +294,14 @@ class WebSocketDeckRemote(
                         }
                         is ServerMessage.SliderValue ->
                             mutableStrip.update { it?.withSliderValue(message.id, message.clampedValue()) }
+                        is ServerMessage.Features -> mutableServerFeatures.value = message.features.featureNames()
+                        is ServerMessage.KeyState -> {
+                            val next = mutableKeyStates.value.applying(message.toDomain())
+                            mutableKeyStates.value = next
+                            images.onKeyStates(next)
+                        }
+                        is ServerMessage.ShowPage -> message.toDomain()?.let(mutableShowPageHints::tryEmit)
+                        is ServerMessage.Profiles -> mutableProfiles.value = message.toDomain()
                         null -> Unit // unknown message from a newer companion: ignore
                     }
                     is SocketEvent.Closed ->
@@ -237,6 +324,7 @@ class WebSocketDeckRemote(
     private inner class ImageSync(private val socket: WebSocket, private val sessionScope: CoroutineScope) {
         private var profileHashes: Set<String> = emptySet()
         private var stripHashes: Set<String> = emptySet()
+        private var keyStateHashes: Set<String> = emptySet()
         private var wanted: Set<String> = emptySet()
         private val requested = HashSet<String>()
 
@@ -250,8 +338,14 @@ class WebSocketDeckRemote(
             sync()
         }
 
+        /** v1.4: now-playing artwork and other override pictures are fetched like key images. */
+        fun onKeyStates(states: Map<String, KeyStateOverride>) {
+            keyStateHashes = states.values.mapNotNullTo(HashSet()) { it.imageHash }
+            sync()
+        }
+
         private fun sync() {
-            wanted = profileHashes + stripHashes
+            wanted = profileHashes + stripHashes + keyStateHashes
             mutableKeyImages.update { current -> current.filterKeys(wanted::contains) }
             for (hash in wanted - mutableKeyImages.value.keys - requested) {
                 requested += hash
@@ -331,6 +425,7 @@ class WebSocketDeckRemote(
     companion object {
         val DEFAULT_RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
         private const val PRESS_BUFFER = 32
+        private const val HINT_BUFFER = 4
         private const val NORMAL_CLOSURE = 1000
         /** 20 slides per second per slider (PROTOCOL.md v1.2). */
         private const val SLIDE_INTERVAL_MS = 50L

@@ -26,6 +26,18 @@ import { createStripService } from './strip/service.ts';
 import type { StripDeps, StripPreview } from './strip/service.ts';
 import { createFrontmostSource } from './strip/frontmost.ts';
 import { createLevelsSource, systemSliderBackends } from './strip/levels.ts';
+import { createKeyStateHub } from './keystate/hub.ts';
+import { createLiveKeyService } from './live/service.ts';
+import type { LiveDeps } from './live/service.ts';
+import { createFollowAppService } from './follow/service.ts';
+import { createClipboardHistory } from './clipboard/history.ts';
+import type { ClipboardReader } from './clipboard/history.ts';
+import { createRemoteInput } from './remote-input/service.ts';
+import type { RemoteInput } from './remote-input/service.ts';
+import { loadSettings, saveSettings } from './settings.ts';
+import type { MachineSettings } from './settings.ts';
+import { defaultFeatures } from './server.ts';
+import type { ServerFeature } from './protocol.ts';
 
 export type { ConnectedDevice, Logger } from './server.ts';
 export type { StripPreview } from './strip/service.ts';
@@ -61,6 +73,8 @@ export interface CompanionEvents {
   layoutApplied?(): void;
   /** The Touch strip phones get changed (frontmost app, profile, sliders, slider levels). */
   stripChanged?(): void;
+  /** v1.4: settings.json was invalid; defaults (privacy features off) are in effect. */
+  settingsError?(message: string): void;
 }
 
 export interface CompanionOptions {
@@ -86,6 +100,12 @@ export interface CompanionOptions {
    * defaults to the real one for this platform; tests inject fakes.
    */
   strip?: StripDeps;
+  // ---- v1.4 OS access, injected by tests (fakes) — real ones are created by each track ----
+  live?: LiveDeps;
+  /** Clipboard reader for clipboard history / {clipboard}. Tests MUST inject a fake. */
+  clipboardReader?: ClipboardReader;
+  /** Remote input (pointer/keyboard). Tests inject a fake that records calls. */
+  remoteInput?: RemoteInput;
 }
 
 export interface CompanionHandle {
@@ -110,6 +130,10 @@ export interface CompanionHandle {
   imageBytes(hash: string): Buffer | undefined;
   /** Unpairs a phone and disconnects it right away. */
   revoke(deviceId: string): boolean;
+  /** v1.4 machine settings (privacy switches); never part of a deck. */
+  settings(): MachineSettings;
+  /** Saves settings.json and applies it (clipboard history, remote input → advertised features). */
+  setSettings(next: MachineSettings): void;
   stop(): Promise<void>;
 }
 
@@ -191,6 +215,28 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     if (started) events.stripChanged?.();
   };
   strip.subscribe({ strip: stripChanged, sliderValue: stripChanged });
+
+  // v1.4: machine settings + per-feature services (stubs until each track lands; see protocol/v1.4-plan.md).
+  const loadedSettings = loadSettings(dataDir);
+  let settings = loadedSettings.settings;
+  if (loadedSettings.errors.length > 0) {
+    const message = `${join(dataDir, 'settings.json')} is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loadedSettings.errors)}`;
+    logger.error(message);
+    events.settingsError?.(message);
+  }
+  const keyStates = createKeyStateHub();
+  const live = createLiveKeyService({ hub: keyStates, platform, deps: { executor, ...options.live } });
+  const follow = createFollowAppService({});
+  const clipboard = createClipboardHistory({
+    hub: keyStates,
+    settings: settings.clipboardHistory,
+    ...(options.clipboardReader ? { reader: options.clipboardReader } : {}),
+  });
+  const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput });
+  const featuresFor = (s: MachineSettings): ServerFeature[] => [
+    ...defaultFeatures({}),
+    ...(s.remoteInput.enabled ? (['pointer', 'keyboard'] as const) : []),
+  ];
   let server: CompanionServer | undefined;
   let current: { config: ProfileConfig; images: ProfileImages } = { config: loaded.config, images: NO_IMAGES };
   const publisher = createLayoutPublisher({
@@ -217,6 +263,12 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       executor,
       logger,
       strip,
+      keyStates,
+      live,
+      follow,
+      clipboard,
+      remoteInput,
+      features: featuresFor(settings),
       events: {
         devicePaired: (device) => events.devicePaired?.(device),
         connectionsChanged: (devices) => events.connectionsChanged?.(devices),
@@ -283,6 +335,14 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     stripPreview: () => strip.preview(),
     holdStripPreview: (active) => strip.hold('window', active),
     imageBytes: (hash) => current.images.byHash.get(hash) ?? strip.imageBytes(hash),
+    settings: () => structuredClone(settings),
+    setSettings(next) {
+      saveSettings(dataDir, next);
+      settings = structuredClone(next);
+      clipboard.setSettings(settings.clipboardHistory);
+      remoteInput.setSettings(settings.remoteInput);
+      liveServer.setFeatures(featuresFor(settings));
+    },
     revoke(deviceId) {
       const removed = pairing.revoke(deviceId);
       liveServer.disconnectDevice(deviceId);
@@ -297,6 +357,12 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
         watcher.close();
         await Promise.all([mdns?.stop(), liveServer.close(), publisher.idle()]);
         strip.close();
+        live.close();
+        follow.close();
+        clipboard.close();
+        remoteInput.releaseAll();
+        remoteInput.close();
+        keyStates.close();
       })();
       return stopping;
     },
