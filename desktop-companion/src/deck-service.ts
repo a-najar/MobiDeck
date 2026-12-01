@@ -7,7 +7,8 @@
 // broadcast (and the server skips re-sending an identical layout).
 
 import { LIMITS, keyIcon } from './config.ts';
-import type { ConfigKey } from './config.ts';
+import type { ConfigKey, ConfigPage } from './config.ts';
+import type { FollowAppsConfig } from './follow/config.ts';
 import type { Platform } from './actions/types.ts';
 import { singleOpenApp } from './images/source.ts';
 import type { InstalledApp } from './apps/installed-apps.ts';
@@ -36,12 +37,20 @@ export interface DeckKeyView {
   app?: string;
   /** "app" keys open an app on this computer; anything else is "other". */
   kind: 'app' | 'other';
+  /** v1.4 (T3): this key opens the folder page with this id on the phone. */
+  folder?: string;
+  /** v1.4 (T3): this key leaves the folder on the phone. */
+  back?: true;
 }
 
 export interface DeckPageView {
   id: string;
   name: string;
   keys: DeckKeyView[];
+  /** v1.4 (T3): a folder page (not in the phone's swipe). */
+  hidden?: true;
+  /** v1.4 (T3): apps (followApps `match`) that bring this page up on the phone. */
+  followApps?: string[];
 }
 
 export interface DeckView {
@@ -56,6 +65,8 @@ export interface DeckView {
   limits: { maxLabel: number; maxPageName: number; maxPages: number };
   /** v1.2 Touch strip settings as in profile.json (defaults when the block is absent). */
   strip: StripSettingsView;
+  /** v1.4 (T3): follow-the-frontmost-app switches (`followApps`, defaults when absent). */
+  follow: { enabled: boolean; defaultPage?: string };
 }
 
 export interface StripSettingsView {
@@ -107,11 +118,23 @@ export function deckView(snapshot: ProfileSnapshot, platform: Platform, imageHas
     name: config.name,
     columns: config.columns,
     rows: config.rows,
-    pages: config.pages.map((page) => ({ id: page.id, name: page.name, keys: page.keys.map((key) => keyView(key, platform, imageHashes)) })),
+    pages: config.pages.map((page) => ({ id: page.id, name: page.name, keys: page.keys.map((key) => keyView(key, platform, imageHashes)), ...t3PageFields(page, config.followApps) })),
     canAddApps: platform !== 'unsupported',
     limits: { maxLabel: LIMITS.maxLabel, maxPageName: LIMITS.maxPageName, maxPages: LIMITS.maxPages },
     strip: stripSettings(snapshot),
+    ...t3View(snapshot),
   };
+}
+
+/** v1.4 (T3): folder flags and follow-app mappings, layered onto the plain view. */
+function t3View(snapshot: ProfileSnapshot): Pick<DeckView, 'follow'> {
+  const follow = snapshot.config.followApps;
+  return { follow: { enabled: follow?.enabled ?? true, ...(follow?.defaultPage === undefined ? {} : { defaultPage: follow.defaultPage }) } };
+}
+
+function t3PageFields(page: ConfigPage, follow: FollowAppsConfig | undefined): Pick<DeckPageView, 'hidden' | 'followApps'> {
+  const apps = follow?.apps.filter((entry) => entry.page === page.id).map((entry) => entry.match) ?? [];
+  return { ...(page.hidden ? { hidden: true as const } : {}), ...(apps.length > 0 ? { followApps: apps } : {}) };
 }
 
 function stripSettings(snapshot: ProfileSnapshot): StripSettingsView {
@@ -139,6 +162,8 @@ function keyView(key: ConfigKey, platform: Platform, imageHashes: ReadonlyMap<st
   const hash = imageHashes.get(key.id);
   if (hash !== undefined) view.imageHash = hash;
   if (app !== undefined) view.app = app;
+  if (key.folder !== undefined) view.folder = key.folder;
+  if (key.back) view.back = true;
   return view;
 }
 

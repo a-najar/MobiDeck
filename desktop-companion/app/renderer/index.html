@@ -76,13 +76,27 @@
           <div id="tabs" class="tabs" role="tablist" aria-label="Pages"></div>
           <button id="add-page" class="btn icon" type="button" title="Add page" aria-label="Add page">＋</button>
           <div class="spacer"></div>
+          <button id="add-folder" class="btn" type="button" title="A key that opens a folder of more keys on the phone">New folder</button>
           <button id="add-app" class="btn primary" type="button">Add key</button>
         </div>
         <div class="page-actions">
           <span id="page-info" class="muted small"></span>
           <button id="rename-page" class="link" type="button">Rename page</button>
           <button id="delete-page" class="link danger" type="button">Delete page</button>
+          <button id="delete-folder" class="link danger" type="button" hidden>Delete folder</button>
         </div>
+        <p id="folder-path" class="folder-path muted small" hidden></p>
+        <section id="follow-row" class="follow-row" aria-label="Follow the app in front" hidden>
+          <label class="check"><input id="follow-enabled" type="checkbox" /> <span>Switch pages with the app in front</span></label>
+          <div class="follow-line">
+            <span class="muted small">Show “<span id="follow-page-name"></span>” when</span>
+            <span id="follow-chips" class="follow-chips"></span>
+            <input id="follow-app-input" class="follow-input" type="text" list="follow-app-list" placeholder="App…" maxlength="256" autocomplete="off" spellcheck="false" aria-label="App that brings up this page" />
+            <datalist id="follow-app-list"></datalist>
+            <button id="follow-app-add" class="btn" type="button">is in front</button>
+          </div>
+          <label class="follow-line muted small">Other apps: <select id="follow-default" class="follow-select" aria-label="Page for other apps"></select></label>
+        </section>
 
         <section id="deck-error" class="banner danger" hidden>
           <p id="deck-error-text"></p>

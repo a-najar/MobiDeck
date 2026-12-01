@@ -525,6 +525,38 @@ invalid, everything below is off.
   "remoteInput": { "enabled": false, "pointerSpeed": 1 } }     // OFF by default; trackpad & keyboard mode from the phone
 ```
 
+### Folders and follow the frontmost app (track T3)
+
+**Folders.** In the deck editor, **New folder** puts a folder key on the current page and creates a
+hidden folder page with a **Back** key in its first slot, then opens that folder for editing. Folder
+pages show in the page tabs with a dashed border and a folder icon, and the line under the tabs shows
+where the folder lives (`Main › Tools`). Drag any key onto a folder key to move it into that folder
+(or onto the folder's tab). Folders can nest. A folder key's menu has **Open folder**; **Remove** (or
+**Delete folder** on the folder page) deletes the key and its page once the folder holds nothing
+but its Back key. On the phone, folder pages are not part of the swipe: a folder key opens the
+folder, and the Back key, the phone's Back gesture or the folder bar's back button leave it. No
+press is sent to the computer for folder and back keys.
+
+**Follow the frontmost app.** Below the page actions, *Show "<page>" when … is in front* maps apps to
+the current page (pick an installed app, or type a bundle id / Windows exe name). *Other apps* picks a
+page for every unmapped app, or keeps the phone where it is. *Switch pages with the app in front*
+turns it all off (`followApps.enabled`). While a phone is connected, the companion watches the
+frontmost app with the **same** watcher the Touch strip uses (one helper process, shared) and sends
+`showPage` when the app changes to one that maps to a page different from the last one it sent; a
+phone that connects gets the page of the app that is in front right then. MobiDeck's own window is
+ignored. The phone jumps unless its user turned *Follow the computer's app* off in Deck settings
+or is holding a key.
+
+```jsonc
+"followApps": {
+  "enabled": true,
+  "apps": [ { "match": "Safari", "page": "browser" }, { "match": "com.microsoft.VSCode", "page": "code" } ],
+  "defaultPage": "main"
+}
+```
+
+Deleting a page also removes the follow-app entries that point at it.
+
 ## Platform notes
 
 ### macOS — Accessibility permission

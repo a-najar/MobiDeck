@@ -16,6 +16,8 @@ import { isIconName } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { parseActionParams } from './action-catalog.ts';
 import type { ActionParams, NewKey } from './action-catalog.ts';
+import { applyT3Edit, dropFollowAppsFor, parseT3EditRequest } from './follow/editor.ts';
+import type { T3Edit } from './follow/editor.ts';
 
 export type PlatformKey = 'mac' | 'windows';
 type Raw = Record<string, unknown>;
@@ -42,7 +44,9 @@ export type ProfileEdit =
   | { kind: 'renamePage'; pageId: string; name: string }
   | { kind: 'removePage'; pageId: string }
   /** v1.2 Touch strip switches and control-strip order; leaves `items` / `apps` untouched. */
-  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] };
+  | { kind: 'setStrip'; enabled?: boolean; escape?: boolean; functionKeys?: boolean; controls?: ControlId[] }
+  /** v1.4 folders and follow-the-frontmost-app (track T3; see follow/editor.ts). */
+  | T3Edit;
 
 /**
  * What the window may send: like ProfileEdit, but apps are named by path only (main looks them
@@ -350,6 +354,7 @@ function removePage(profile: Raw, pageId: string): Draft {
   if (keysOf(pages[index] as Raw).length > 0) return fail('Only empty pages can be deleted. Move or remove its keys first.');
   if (pages.length <= LIMITS.minPages) return fail('A profile needs at least one page.');
   pages.splice(index, 1);
+  dropFollowAppsFor(profile, pageId); // v1.4: a deleted page can't stay a follow-app target
   const neighbour = pages[Math.min(index, pages.length - 1)] as Raw;
   return { ok: true, profile, pageId: String(neighbour['id']) };
 }
@@ -410,6 +415,13 @@ export function applyEdit(profile: unknown, edit: ProfileEdit, platform: Platfor
       break;
     case 'setStrip':
       draft = setStrip(copy, edit);
+      break;
+    case 'addFolder':
+    case 'removeFolder':
+    case 'setFollowApp':
+    case 'removeFollowApp':
+    case 'setFollowApps':
+      draft = applyT3Edit(copy, edit);
       break;
   }
   if (!draft.ok) return draft;
@@ -483,7 +495,7 @@ export function parseEditRequest(input: unknown): EditRequest | undefined {
     case 'setStrip':
       return parseSetStrip(r);
     default:
-      return undefined;
+      return parseT3EditRequest(r);
   }
 }
 

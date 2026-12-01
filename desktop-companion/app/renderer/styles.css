@@ -1220,3 +1220,83 @@ select.search {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---- v1.4 (T3): folders and follow-the-frontmost-app ---------------------------------------- */
+
+.tab.folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-style: dashed;
+}
+
+.tab.folder .icon-svg {
+  width: 14px;
+  height: 14px;
+}
+
+.folder-path {
+  margin: 0;
+}
+
+.follow-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.follow-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.follow-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.follow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.follow-chip-remove {
+  font: inherit;
+  font-size: 10px;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.follow-chip-remove:hover {
+  color: var(--danger);
+}
+
+.follow-input,
+.follow-select {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+}
+
+.follow-input {
+  width: 160px;
+}
