@@ -19,8 +19,10 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   until an atomic `take()`; `receiveEach` replays the waiting link to the first receiver and
   `PendingDeepLinkEffect` collects it directly in a `LaunchedEffect` instead of via
   `collectAsState` + recomposition (no frames while iOS is inactive). `DeepLinkInboxTest` covers
-  cold launch, warm, restart, two receivers, repeated link. Simulator re-check of `simctl openurl`
-  from a cold/background app still to do (not run here).
+  cold launch, warm, restart, two receivers, repeated link. Simulator check (2026-12-02, after the
+  review fixes): `simctl openurl` with the app terminated and with Settings in front both open the
+  "Pair with this computer?" screen (`build/ios-f1-deeplink.png`). The simulator didn't show the
+  "Open in “MobiDeck”?" prompt this time, so the link-behind-the-prompt case is part of F4.
 - [x] **F2. Full-screen deck on iOS.** `IosDisplayControl.ImmersiveMode` is a no-op; the SwiftUI
   host must drive `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden`
   (+ `setNeedsUpdateOfHomeIndicatorAutoHidden`). Parity with Android immersive mode.
@@ -29,16 +31,30 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   `.statusBarHidden` + `.persistentSystemOverlays(.hidden)`, which set the root hosting
   controller's `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden` and request the updates
   (the Compose controller is a child, so its own preferences are never read). Tests:
-  `SystemBarsRequestsTest`, `SystemBarsTest` (iOS). Visual check on the simulator still to do.
+  `SystemBarsRequestsTest`, `SystemBarsTest` (iOS). Visual check still to do: it needs a paired
+  deck (pairing code from the Mac), so it moves to F4 / the next manual pass.
 - [x] **F3. Refused Local Network permission (iOS)** — `nw_browser` waiting/failed with DNS error
   `-65570 PolicyDenied` / `-65555 NoAuth` → `DiscoveryState.LocalNetworkDenied` on the common
   `DesktopDiscovery` port (pure `browserReaction`, `BonjourBrowserStatesTest`) →
   `RemoteDeckUiState.localNetworkBlocked` → `localNetworkProblem()` shows the same
   `LocalNetworkPermissionScreen` as Android (`BlockedBySystem`: Open settings + Try again; re-browses
   on resume). Reported error codes still to confirm on a real iPhone (F4).
+  Review fixes: iOS reports waiting + PolicyDenied while its own "Allow local network?" alert is
+  still up, so a refusal from a *waiting* browser is now held by `LocalNetworkDenialGate` until
+  1.5 s have passed **and** the app is active (the alert makes it inactive; re-checked on
+  `UIApplicationDidBecomeActive`); Allow turns the browser ready and drops it unseen, and a ready
+  after a shown refusal publishes results at once (`LocalNetworkDenialGateTest`). The flag is
+  cleared when discovery stops, a retry only browses while discovery is wanted, and the explainer
+  never covers a deck or a pairing link; it also offers "Enter an address instead" (VPN addresses
+  still work). VM tests in `RemoteDeckViewModelTest`.
 - [ ] **F4. Real-device pass on iPhone.** Not testable on the simulator: Local Network prompt,
   Bonjour browse, Keychain persistence across launches, QR scan via AVFoundation (incl. landscape
-  rotation + the dropped-scan fix), haptics, iOS back swipe.
+  rotation + the dropped-scan fix), haptics, iOS back swipe. Also: (a) the order of browser states
+  around the first Local Network alert and whether the app really goes inactive while it is up
+  (`LocalNetworkDenialGate` relies on it); Allow → nearby list, Don't Allow → explainer once the
+  alert closes, no flash of the explainer behind the alert; (b) PolicyDenied vs NoAuth codes;
+  (c) a deep link that arrives behind the "Open in MobiDeck?" prompt; (d) status bar / home
+  indicator hidden on the deck (F2); (e) VoiceOver on the rail and strip (F22).
 
 ## P1 — should fix before wider release
 
@@ -49,10 +65,28 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   Security > Local Network. Also fixed: the SRV/A records claimed the Mac's own host name, which
   made macOS rename the computer (`…-N.local`) — now `mobideck-<id>.local`. Phone side (type,
   TXT `id`/`name`, SRV port) already matched; no change.
+  Review fixes: only Wi-Fi / Ethernet IPv4 addresses are published (`advertisedIPv4Addresses`
+  drops WSL/Hyper-V `vEthernet`, VirtualBox, VMware, Docker, `bridge*`, tunnels, AWDL and
+  169.254.x; IPv6 off), because Android connects to the first IPv4 it gets; Android now also
+  prefers an address on its own subnet (`preferredHost`, `PreferredHostTest`). A one-off query at
+  start-up reports a refused multicast send right away (bonjour-service ignores probe/announce send
+  errors), so the "macOS is blocking MobiDeck" line no longer waits for a phone to browse.
+  Verified 2026-12-02 with the fixed code in a standalone advertiser: `dns-sd -B/-L/-G` list
+  `F5 Check` → `mobideck-f5check0001.local:7799` → `192.168.1.29` only, and the iOS simulator lists
+  it under Nearby computers (`build/ios-nearby.png`). The installed MobiDeck.app is still the old
+  build (it doesn't advertise); rebuild/reinstall it and allow Local Network (needs the user).
+  Not fixed: replies leave through one multicast interface (F30).
 - [x] **F6. Bonjour on iOS on Network.framework** — `BonjourDesktopDiscovery` browses with
   `nw_browser` (TXT included) and resolves each service with an IPv4-only `nw_connection`, reading
   the path's remote endpoint (5 s timeout, then cancelled); same `DiscoveredDesktops` endpoints and
   port contract. No deprecated `NSNetService*` left. Real-device check is F4.
+  Found in the simulator check: the resolve connection used TLS — Kotlin/Native re-wraps the
+  `NW_PARAMETERS_DISABLE_PROTOCOL` sentinel block, so Network.framework configured TLS and sent a
+  ClientHello (first byte 22) to the plain WebSocket port; the connection never became ready and
+  nothing was ever listed. Now plain `nw_parameters_create()` + `nw_tcp_create_options()` + IPv4;
+  the simulator lists the advertiser. Also: one computer seen under two instance names ("Name" and
+  a stale "Name (2)" after a kill without goodbyes) is listed once, by TXT `id`
+  (`DiscoveredDesktopsTest`).
 - [x] **F7. Keychain edits are atomic** — `KeychainKeyValueStore` is now `SingleItemKeyValueStore`
   (commonMain) over the `SecureItems` port (`KeychainItems`): the whole store is one Keychain item
   (`mobideck.snapshot.v1`, JSON of the same logical keys), so an edit is one write. Per-key items of
@@ -61,6 +95,11 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   with a Kotlin `String` as `%@` segfaulted on any failed Keychain call. `SingleItemKeyValueStoreTest`
   (fake, all targets) + `KeychainKeyValueStoreTest` (iosTest; the test binary has no Keychain, so it
   checks the failure path).
+  Review fixes: an item whose bytes aren't UTF-8 is `SecureRead.Corrupt`, not `Failed` ("can't read
+  now"): a damaged snapshot reads as empty and the next edit repairs it, like bad JSON, instead of
+  dropping every edit forever; a damaged legacy key is skipped during migration. Known limit,
+  accepted: after the migration the per-key items are gone, so installing an **older** build on top
+  (e.g. an older TestFlight build) starts unpaired with a new device id. Downgrades aren't supported.
 - [x] **F8. Webcam mode on iOS** — `IosWebcamCamera` / `WebcamCaptureSession` (AVFoundation) behind
   the common `WebcamCamera` port; `webcam = true`, `camera` announced; `NSCameraUsageDescription`
   covers Webcam mode. Real-device check is F17.
@@ -77,7 +116,9 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 - [x] **F11. Ktor ships in the Android APK** — `:shared:core` has a `ktorMain` / `ktorTest` group
   (iOS + desktop only) holding `KtorDeckSocket` + Ktor deps and `KtorDeckSocketBackpressureTest`;
   Android host tests compile `ktorMain` in so the Ktor MockWebServer suites still run; `io.ktor.**`
-  dropped from R8 `packageScope`; release runtime classpath lists no Ktor.
+  dropped from R8 `packageScope`; release runtime classpath lists no Ktor. `ktorTest` is compiled
+  into `androidHostTest` too, so `:shared:core:testAndroidHostTest` alone still runs
+  `KtorDeckSocketBackpressureTest`; the commonMain KDoc no longer links the ktorMain-only class.
 - [x] **F12. Stale docs** — clean-architecture / clean-code / deck-design-system skills and the three
   agents now name the KMP modules (`:shared:core`, `:shared:designsystem`, `:shared:app`,
   `:androidApp`, `iosApp/`), source sets and current test tasks; rules unchanged.
@@ -123,8 +164,11 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   whose face is an icon or image (`StripSurface(contentDescription)`, `iconFaceName`). Audit test
   `DeckAccessibilityLabelsTest` (app iosTest, landscape + portrait deck with strip) fails on any
   clickable node with no own description and no text; `DeckIconButtonSemanticsTest` (designsystem).
-  Still to confirm with VoiceOver / `idb ui describe-all` on the simulator. Not changed: a deck key
-  with a blank label and only an icon is named by its click label only.
+  Still to confirm with VoiceOver / `idb ui describe-all` on the simulator (needs a paired deck; not
+  reached on 2026-12-02, so F4). Not changed: a deck key with a blank label and only an icon is
+  named by its click label only. Review fix: an icon-only strip key with a blank label was named by
+  its wire id (could be a token like `k_3f9a`); now label → icon name as words ("Play pause") →
+  "Touch Bar key" (`StripFaceNameTest`, audit test extended).
 
 ## Fixed after the step-4 review (2026-12-02)
 
@@ -159,6 +203,20 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 - [x] **F29. Privacy manifest before TestFlight.** `iosApp/iosApp/PrivacyInfo.xcprivacy` added
   (UserDefaults CA92.1, system boot time 35F9.1, file timestamps C617.1, no tracking); moved into
   release step 3.
+
+## Found in the review of the fix batch (2026-12-02)
+
+- [ ] **F30. mDNS replies leave through one interface.** multicast-dns sends every answer through
+  one multicast interface (the OS default, usually en0). A computer whose primary network is
+  Ethernet on another subnet than the phone's Wi-Fi never answers on the Wi-Fi. Fix: one responder
+  per LAN interface, each publishing only that interface's address; needs a multi-homed test
+  machine. Manual entry works meanwhile (README says so).
+- [ ] **F31. Android emulator check of this batch.** No emulator was running, so the new
+  `preferredHost` path and the Android app were only checked by unit tests, lint and assembleDebug.
+  Run on the Pixel 10 Pro AVD: launch, Nearby computers with the rebuilt companion, no crash.
+- [ ] **F32. Pairing-confirmation and blocked-explainer UI on iOS.** The "Enter an address instead"
+  button on the Local Network explainer is new UI; check the layout on a small iPhone and that the
+  connect screen it opens has no nearby list noise (real device, F4).
 
 ## Dev environment notes
 

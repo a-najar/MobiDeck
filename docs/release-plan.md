@@ -9,15 +9,27 @@ Architecture: [`kmp-architecture.md`](kmp-architecture.md).
 |---|---|---|---|---|---|---|
 | Android (Pixel 10 Pro emulator) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ confirmed on Mac |
 | iOS (iPhone 17e simulator) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ confirmed on Mac |
-| Desktop companion (Electron) | unchanged | 815/815 | ✅ | — | — | — |
+| Desktop companion (Electron) | ✅ (source; installed app is the old build) | 830/830 | ✅ | — | — | — |
+
+After the step-2 fix batch and its review (2026-12-02): Gradle gate, `xcodebuild` and
+`npm test` pass. iOS simulator: a deep link from a terminated or backgrounded app opens the
+pairing screen (F1); Nearby computers lists a companion running the fixed discovery code (F5/F6,
+after fixing TLS on the resolve connection). Android emulator not re-run for this batch (F31).
 
 ## Steps
 
 ### 1. Land the migration — done when PR is merged
 - Commit + PR `feat/mobideck-kmp` → `feat/mobideck`. Team review.
 
-### 2. iOS fixes — ~½ day
+### 2. iOS fixes — done in code 2026-12-02 (device checks in F4)
 - P0 items F1–F3 from `kmp-fixes.md`; F5 investigation on the desktop side.
+- Done: F1, F2, F3, F5, F6, F7, F11, F12, F14, F16, F22, plus the review follow-ups (first-run
+  Local Network alert not shown as a refusal, stale explainer, corrupt Keychain item, mDNS address
+  filtering + start-up warning, Android subnet preference, readable strip-key names, iOS resolve
+  without TLS, one entry per computer).
+- Open: F4 (real iPhone: Local Network alert order, error codes, immersive mode, VoiceOver),
+  F30 (multi-homed mDNS), F31 (Android emulator pass), F32; user: rebuild/reinstall MobiDeck.app
+  and allow Local Network.
 
 ### 3. Get it on the team's iPhones — a few hours once the account exists
 - Needs: Apple Developer account + team ID.
