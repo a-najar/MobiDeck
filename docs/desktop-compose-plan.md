@@ -183,7 +183,19 @@ Owns:
 ### Phase 1 checklist
 
 - [x] FOUNDATION: `:shared:protocol`, golden fixtures (Kotlin + Node), module skeletons, ports + fakes, plan
-- [ ] SERVER-CORE: sessions, pairing, stores, deck service, `DesktopCompanion`, end-to-end test
+- [x] SERVER-CORE: sessions, pairing, stores, deck service, `DesktopCompanion`, end-to-end test
+  (108 tests in `:desktop:server`). Notes for the next agents:
+  - Several sessions per device are allowed, as in `server.ts` (TypeScript wins over "one session per
+    device" above).
+  - Content validation is a raw-JSON port of `parseClientMessage` (`session/ClientMessageValidator.kt`),
+    because `decodeClient` cannot pick the right error code (version first).
+  - `ActionValidator` is a port with a structural stand-in (`StructuralActionValidator`); the full
+    `validate.ts` port belongs to DISCOVERY-ACTIONS.
+  - `Main.kt` wires `UnavailableCommandBuilder` / `DescribingCommandBuilder` (`--dry-run`),
+    `LoggingActionRunner` and `NoDiscovery` (`companion/StandInEdges.kt`) until the real edges land.
+  - Not yet: toggles, touch strip/sliders, profiles, camera, relay (answered `FEATURE_DISABLED`
+    without content checks), key images from `profile.json` (`ProfileImages` is plumbed; resolution
+    is phase 2).
 - [ ] DISCOVERY-ACTIONS: JmDNS advertiser, command builder + runners, input injector
 - [ ] DESKTOP-UI: tray, main window, view models + tests
 - [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key

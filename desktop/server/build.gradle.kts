@@ -65,4 +65,14 @@ tasks.test {
     useJUnit()
     val testHome = layout.buildDirectory.dir("test-home").get().asFile
     environment("MOBIDECK_HOME", testHome.absolutePath)
+    // SERVER-CORE: the validator is checked against the golden client→server fixtures.
+    systemProperty("mobideck.fixtures", rootProject.file("protocol/fixtures").absolutePath)
+}
+
+// SERVER-CORE: first-run profile.json is the Electron companion's example, bundled at build time
+// (never hand-copied, so the two builds create the same deck).
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("desktop-companion/examples/profile.example.json")) {
+        into("dev/youdroid/mobideck/desktop/server/deck")
+    }
 }
