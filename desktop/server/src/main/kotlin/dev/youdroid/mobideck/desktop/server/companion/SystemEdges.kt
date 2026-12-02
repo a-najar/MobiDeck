@@ -14,6 +14,8 @@ import dev.youdroid.mobideck.desktop.server.storage.ValidationError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import dev.youdroid.mobideck.desktop.server.actions.ActionValidator as ReferenceValidation
@@ -45,15 +47,23 @@ fun systemEdges(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ): CompanionEdges {
     val responsibleApp = if (dryRun) null else ResponsibleApp.detect(platform)
+    val accessibilityBlocked = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val runner: ActionRunner = if (dryRun) DryRunActionRunner { logger.info(it) } else ProcessActionRunner(responsibleApp)
     return CompanionEdges(
         commandBuilder = ReferenceCommandBuilder(),
         actionRunner = runner,
         discovery = JmDnsDiscovery(platform = platform, onWarning = logger::warn),
         // No helper on unsupported platforms, so pointer / keyboard are never advertised there.
-        inputInjector = if (platform == Platform.Unsupported) null else HelperInputInjector.create(platform, scope, dryRun = dryRun, responsibleApp = responsibleApp),
+        inputInjector = if (platform == Platform.Unsupported) null else HelperInputInjector.create(
+            platform,
+            scope,
+            dryRun = dryRun,
+            responsibleApp = responsibleApp,
+            onAccessibilityBlocked = { accessibilityBlocked.tryEmit(Unit) },
+        ),
         actionValidator = ReferenceActionValidator,
         platform = platform,
         logger = logger,
+        accessibilityBlocked = accessibilityBlocked,
     )
 }

@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.app.companion
 
+import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
@@ -150,5 +151,26 @@ class CompanionViewModelTest {
         api.pairedDevices.value = listOf(phoneA, phoneB)
         assertEquals("Running · 1 phone connected", vm.state.value.tray.statusLine)
         assertEquals(StatusPill("1 connected", StatusTone.Ok), vm.state.value.pill)
+    }
+
+    @Test
+    fun `config warnings, accessibility and key failures reach the window`() = runTest {
+        val api = FakeCompanionApi()
+        val vm = viewModel(api)
+        assertNull(vm.state.value.configWarning)
+        assertNull(vm.state.value.accessibilityWarning)
+        assertEquals(emptyList(), vm.state.value.failures)
+
+        api.configWarning.value = "Ignoring invalid edit to profile.json"
+        api.accessibilityBlocked.value = true
+        api.recentFailures.value = listOf(KeyFailureNotice("obs", "blocked", 42L, accessibilityBlocked = true))
+
+        val state = vm.state.value
+        assertEquals("Ignoring invalid edit to profile.json", state.configWarning)
+        assertEquals(accessibilityWarning(true), state.accessibilityWarning)
+        assertEquals(listOf(FailureRowState("obs", "blocked", 42L)), state.failures)
+
+        api.configWarning.value = null
+        assertNull(vm.state.value.configWarning)
     }
 }

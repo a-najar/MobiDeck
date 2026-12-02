@@ -1,7 +1,10 @@
 package dev.youdroid.mobideck.desktop.server.companion
 
 import dev.youdroid.mobideck.desktop.server.ServerConfig
+import dev.youdroid.mobideck.desktop.server.actions.ExecutionResult
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.api.CompanionApi
+import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.fakes.FakeCommandBuilder
@@ -180,6 +183,61 @@ class DesktopCompanionTest {
         val error = withTimeout(5_000) { companion.configErrors.first() }
         assertTrue(error.contains("invalid edit"), error)
         assertEquals("Two", companion.currentProfile?.pages?.single()?.keys?.single()?.label, "the last good profile stays")
+        waitUntil { companion.configWarning.value != null }
+        assertTrue(companion.configWarning.value!!.contains("invalid edit"))
+
+        writeProfile("Three")
+        assertEquals("layout", client.next().type)
+        waitUntil { companion.configWarning.value == null }
+    }
+
+    @Test
+    fun `key failures are kept newest first, at most eight, and flag Accessibility`(): Unit = runBlocking {
+        writeProfile("One")
+        runner.result = ExecutionResult(ok = false, message = "not allowed", accessibilityBlocked = true)
+        val companion = companion()
+        companion.start()
+        val port = assertIs<ServerStatus.Running>(companion.status.value).port
+        val client = TestWsClient.connect(port)
+        client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
+        client.next()
+        client.next()
+        assertFalse(companion.accessibilityBlocked.value)
+        repeat(CompanionApi.MAX_RECENT_FAILURES + 2) { i ->
+            client.send("""{"type":"press","keyId":"k","requestId":"r-$i"}""")
+            assertEquals("pressResult", client.next().type)
+        }
+        assertEquals(CompanionApi.MAX_RECENT_FAILURES, companion.recentFailures.value.size)
+        assertEquals(KeyFailureNotice("k", "not allowed", companion.recentFailures.value.first().atMillis, accessibilityBlocked = true), companion.recentFailures.value.first())
+        assertTrue(companion.accessibilityBlocked.value)
+    }
+
+    @Test
+    fun `stop closes the remote-input helper, an edge signal flags Accessibility`(): Unit = runBlocking {
+        val input = RecordingInputInjector()
+        val blocked = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val companion = DesktopCompanion(
+            config = ServerConfig(port = freePort(), home = home, host = "127.0.0.1"),
+            edges = CompanionEdges(FakeCommandBuilder(), runner, discovery, inputInjector = input, platform = Platform.Mac, accessibilityBlocked = blocked),
+            scope = scope,
+            reloadIntervalMs = 50,
+        ).also { companions += it }
+        companion.start()
+        blocked.emit(Unit)
+        waitUntil { companion.accessibilityBlocked.value }
+        companion.stop()
+        assertTrue(input.closed, "the helper process does not outlive the server")
+    }
+
+    @Test
+    fun `a corrupt devices json at start does not stop profile hot reload`(): Unit = runBlocking {
+        writeProfile("One")
+        Files.writeString(home.resolve("devices.json"), "{}")
+        val companion = companion()
+        companion.start()
+        assertIs<ServerStatus.Running>(companion.status.value)
+        writeProfile("Two")
+        waitUntil { companion.currentProfile?.pages?.single()?.keys?.single()?.label == "Two" }
     }
 
     @Test

@@ -36,6 +36,8 @@ import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The session layer: every WebSocket connection from accept to close. Port of `startServer` in
@@ -91,6 +94,9 @@ class DeckSessions(
     private val actionDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     private val mutableConnected = MutableStateFlow<List<ConnectedDevice>>(emptyList())
+
+    /** Snapshot and publish of [connectedDevices] happen together, so an older list never wins. */
+    private val connectionsLock = Any()
 
     /** Authenticated connections (one entry per connection), for the window's "connected" dots. */
     val connectedDevices: StateFlow<List<ConnectedDevice>> = mutableConnected.asStateFlow()
@@ -156,8 +162,11 @@ class DeckSessions(
         val motionLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_MOTION_PER_SECOND, clock)
         val inputLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_INPUT_PER_SECOND, clock)
 
-        /** Accepted remote-input messages, injected one at a time in arrival order. */
-        val input = Channel<ClientMessage>(Channel.UNLIMITED)
+        /**
+         * Accepted remote-input messages, injected one at a time in arrival order. Bounded like the
+         * reference helper's pending queue: past it the phone hears "busy" instead of input piling up.
+         */
+        val input = Channel<ClientMessage>(MAX_PENDING_INPUT)
 
         /** Queues the close frame; nothing can be sent after it. */
         fun enqueueClose(code: Short, reason: String) {
@@ -185,16 +194,21 @@ class DeckSessions(
                 }
             }
         } finally {
-            handshakeTimer.cancel()
-            val wasCounted = synchronized(session) { session.device != null && !session.closing }
-            sessions -= session
-            session.input.close()
-            injector.join()
-            session.outgoing.close()
-            // v1.4: never leave a mouse button held down by a phone that went away.
-            if (session.usedRemoteInput) remoteInput?.releaseAll()
-            if (wasCounted) notifyConnections()
-            writer.join()
+            // Runs even when Ktor cancels this handler (server stop): skipping it would leak a held
+            // mouse button and leave a stale "connected" entry.
+            withContext(NonCancellable) {
+                handshakeTimer.cancel()
+                val wasCounted = synchronized(session) { session.device != null && !session.closing }
+                sessions -= session
+                // Input still queued for a phone that went away is dropped, not injected.
+                session.input.close()
+                injector.cancelAndJoin()
+                session.outgoing.close()
+                // v1.4: never leave a mouse button held down by a phone that went away.
+                if (session.usedRemoteInput) remoteInput?.releaseAll()
+                if (wasCounted) notifyConnections()
+                writer.join()
+            }
         }
     }
 
@@ -404,7 +418,8 @@ class DeckSessions(
             return rateLimitedQuietly(session, if (motion) "pointer/scroll" else "click/typing")
         }
         session.usedRemoteInput = true
-        session.input.trySend(message)
+        // Same answer as the reference helper when its pending queue is full.
+        if (session.input.trySend(message).isFailure) sendError(session, ErrorCodes.FEATURE_DISABLED, INPUT_BUSY)
     }
 
     private suspend fun inject(session: Session, message: ClientMessage) {
@@ -442,7 +457,7 @@ class DeckSessions(
 
     private fun authenticatedSessions(): List<Session> = sessions.filter { it.device != null && !it.closing }
 
-    private fun notifyConnections() {
+    private fun notifyConnections() = synchronized(connectionsLock) {
         mutableConnected.value = authenticatedSessions().mapNotNull { s -> s.device?.let { ConnectedDevice(it.deviceId, it.deviceName) } }
     }
 
@@ -477,6 +492,10 @@ class DeckSessions(
         const val IMAGE_MIME = "image/png"
         const val STRIP_PREFIX = "strip:"
         const val FN_PREFIX = "fn:"
+
+        /** The reference helper's `MAX_PENDING` (remote-input/helper-process.ts). */
+        const val MAX_PENDING_INPUT = 512
+        const val INPUT_BUSY = "Remote input is busy"
         private const val UNPAIRED = "This phone was unpaired on the computer."
         private const val RATE_LIMITED_ERROR_INTERVAL_MS = 1_000L
 

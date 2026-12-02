@@ -61,9 +61,12 @@ fun CompanionScreen(state: CompanionUiState, actions: CompanionActions, modifier
                     DeckButton("Retry", onClick = actions.retry, variant = DeckButtonVariant.Ghost, enabled = !state.busy)
                 })
             }
+            state.configWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
+            state.accessibilityWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
             state.discoveryWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
             state.pairingCode?.let { PairingPanel(it, state.addresses, actions.rotatePairingCode) }
             PhonesSection(state.devices, actions.requestRevoke)
+            if (state.failures.isNotEmpty()) FailuresSection(state.failures)
         }
     }
 }
@@ -178,6 +181,14 @@ private fun PhonesSection(devices: List<DeviceRowState>, onRevoke: (String) -> U
             DeckText("No phones paired yet.", style = DeckTheme.typography.body, color = DeckTheme.colors.textSecondary)
         }
         devices.forEach { device -> PhoneRow(device, now, onRevoke) }
+    }
+}
+
+@Composable
+private fun FailuresSection(failures: List<FailureRowState>) {
+    Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
+        DeckSectionHeader("Recent key failures")
+        failures.forEach { failure -> DeckListRow(title = failure.keyId, subtitle = failure.message) }
     }
 }
 

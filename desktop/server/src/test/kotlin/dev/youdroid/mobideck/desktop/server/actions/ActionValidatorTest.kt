@@ -168,4 +168,28 @@ class ActionValidatorTest {
         assertNull(HttpUrls.normalise("https://example.com:99999/"))
         assertNull(HttpUrls.normalise("ftp://example.com/"))
     }
+
+    @Test
+    fun `normalises IPv6 and percent-encoded hosts like WHATWG URL`() {
+        // Expected values are Node's `new URL(input).href`; null where Node throws.
+        val expected = listOf(
+            "http://[::1]:8080/" to "http://[::1]:8080/",
+            "http://[::1]/x" to "http://[::1]/x",
+            "https://[2001:DB8:0:0:0:0:0:1]:443/a" to "https://[2001:db8::1]/a",
+            "http://[::ffff:192.168.0.1]/" to "http://[::ffff:c0a8:1]/",
+            "http://[1:0:0:2:0:0:0:3]/" to "http://[1:0:0:2::3]/",
+            "http://[0:0:0:0:0:0:0:0]/" to "http://[::]/",
+            "http://ex%61mple.com/" to "http://example.com/",
+            "http://%45XAMPLE.com:80/p" to "http://example.com/p",
+            "http://b%C3%BCcher.de/" to "http://xn--bcher-kva.de/",
+            "http://[::1/" to null,
+            "http://[::1]x/" to null,
+            "http://[fe80::1%25eth0]/" to null,
+            "http://ex%2Fample.com/" to null,
+            "http://%zz.com/" to null,
+            "http://[::1]:99999/" to null,
+            "http://[1:2:3:4:5:6:7:8:9]/" to null,
+        )
+        for ((input, href) in expected) assertEquals(href, HttpUrls.normalise(input), input)
+    }
 }

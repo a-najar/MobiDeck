@@ -8,6 +8,7 @@ import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
 import dev.youdroid.mobideck.desktop.server.actions.CommandBuilder
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.api.CompanionApi
+import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.deck.ActionExecution
@@ -44,21 +45,26 @@ import dev.youdroid.mobideck.desktop.server.storage.writePrivateFile
 import dev.youdroid.mobideck.protocol.ServerFeatureNames
 import java.net.BindException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -73,6 +79,8 @@ class CompanionEdges(
     val platform: Platform = Platform.current(),
     val clock: Clock = SystemClock,
     val logger: ServerLogger = ServerLogger.SILENT,
+    /** Emits when the input helper finds macOS Accessibility not granted (see [systemEdges]). */
+    val accessibilityBlocked: Flow<Unit> = emptyFlow(),
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -111,6 +119,8 @@ class DesktopCompanion(
     private val handshakeTimeoutMs: Long? = null,
     /** First-run profile.json text; default: the example profile bundled from desktop-companion/examples. */
     private val exampleProfile: () -> String = ::bundledExampleProfile,
+    /** Where start / stop / revoke do their file, process and socket work: never the UI thread. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : CompanionApi {
     private val logger = edges.logger
     private val lifecycle = Mutex()
@@ -136,6 +146,15 @@ class DesktopCompanion(
     /** An edit to profile.json was invalid (the last good profile stays), or settings.json was. */
     val configErrors: SharedFlow<String> = mutableConfigErrors.asSharedFlow()
 
+    private val mutableConfigWarning = MutableStateFlow<String?>(null)
+    override val configWarning: StateFlow<String?> = mutableConfigWarning.asStateFlow()
+
+    private val mutableRecentFailures = MutableStateFlow<List<KeyFailureNotice>>(emptyList())
+    override val recentFailures: StateFlow<List<KeyFailureNotice>> = mutableRecentFailures.asStateFlow()
+
+    private val mutableAccessibilityBlocked = MutableStateFlow(false)
+    override val accessibilityBlocked: StateFlow<Boolean> = mutableAccessibilityBlocked.asStateFlow()
+
     private class Running(val server: DeckServer, val sessions: DeckSessions, val pairing: PairingService, val jobs: List<Job>)
 
     @Volatile private var running: Running? = null
@@ -143,8 +162,10 @@ class DesktopCompanion(
     /** The profile phones currently get, or null while stopped. */
     val currentProfile: ProfileConfig? get() = running?.sessions?.config
 
-    override suspend fun start() = lifecycle.withLock {
-        if (running != null) return@withLock
+    override suspend fun start() = withContext(io) { lifecycle.withLock { startUnderLock() } }
+
+    private suspend fun startUnderLock() {
+        if (running != null) return
         mutableStatus.value = ServerStatus.Starting
         try {
             mutableStatus.value = startLocked()
@@ -158,15 +179,15 @@ class DesktopCompanion(
 
     private suspend fun startLocked(): ServerStatus {
         ensureDataDir(config.home)
-        val profile = when (val loaded = loadProfile(createIfMissing = true)) {
+        mutableConfigWarning.value = null
+        val profileDocument = readProfile(createIfMissing = true)
+        val profile = when (val loaded = validateProfile(profileDocument)) {
             is ConfigResult.Ok -> loaded.config
             is ConfigResult.Invalid -> return ServerStatus.ConfigError("profile.json is invalid:\n${formatErrors(loaded.errors)}")
         }
         val settings = loadSettings(stores.settings).let { loaded ->
             if (loaded.errors.isNotEmpty()) {
-                val message = "settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}"
-                logger.error(message)
-                mutableConfigErrors.tryEmit(message)
+                reportConfigProblem("settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}")
             }
             loaded.settings
         }
@@ -185,6 +206,9 @@ class DesktopCompanion(
 
                 override fun keyFailed(failure: KeyFailure) {
                     mutableKeyFailures.tryEmit(failure)
+                    val notice = KeyFailureNotice(failure.keyId, failure.message, edges.clock.nowMillis(), failure.accessibilityBlocked)
+                    mutableRecentFailures.update { (listOf(notice) + it).take(CompanionApi.MAX_RECENT_FAILURES) }
+                    if (failure.accessibilityBlocked) mutableAccessibilityBlocked.value = true
                 }
             },
             remoteInput = edges.inputInjector,
@@ -202,7 +226,8 @@ class DesktopCompanion(
         val jobs = listOf(
             scope.launch { pairing.codes.collect { mutablePairingCode.value = it } },
             scope.launch { sessions.connectedDevices.collect { refreshDevices(it) } },
-            scope.launch { watchFiles(sessions, profile) },
+            scope.launch { watchFiles(sessions, profileDocument, profile) },
+            scope.launch { edges.accessibilityBlocked.collect { mutableAccessibilityBlocked.value = true } },
         )
         running = Running(server, sessions, pairing, jobs)
         refreshDevices()
@@ -218,8 +243,10 @@ class DesktopCompanion(
         return ServerStatus.Running(port, identity.serverId, identity.serverName)
     }
 
-    override suspend fun stop() = lifecycle.withLock {
-        val current = running ?: return@withLock
+    override suspend fun stop() = withContext(io) { lifecycle.withLock { stopUnderLock() } }
+
+    private suspend fun stopUnderLock() {
+        val current = running ?: return
         running = null
         current.jobs.forEach { it.cancel() }
         current.sessions.closeAll()
@@ -231,7 +258,9 @@ class DesktopCompanion(
             logger.warn("Stopping mDNS failed: ${e.message}")
         }
         current.server.stop()
-        edges.inputInjector?.releaseAll()
+        // Like the reference's stop (companion.ts): the helper process ends with the server; the
+        // next start launches a fresh one on the first input.
+        edges.inputInjector?.close()
         mutablePairingCode.value = null
         mutableStatus.value = ServerStatus.Stopped
         refreshDevices(emptyList())
@@ -241,7 +270,9 @@ class DesktopCompanion(
         running?.pairing?.rotate()
     }
 
-    override fun revoke(deviceId: String): Boolean {
+    override suspend fun revoke(deviceId: String): Boolean = withContext(io) { revokeNow(deviceId) }
+
+    private fun revokeNow(deviceId: String): Boolean {
         val current = running
         val removed = current?.pairing?.revoke(deviceId) ?: stores.devices.remove(deviceId)
         current?.sessions?.disconnectDevice(deviceId)
@@ -260,18 +291,25 @@ class DesktopCompanion(
         }
     }
 
-    private fun loadProfile(createIfMissing: Boolean): ConfigResult {
-        var document = stores.profile.read()
-        if (document == JsonDocument.Missing && createIfMissing) {
-            writeExampleProfile()
-            document = stores.profile.read()
-        }
-        return when (document) {
+    private fun reportConfigProblem(message: String) {
+        logger.error(message)
+        mutableConfigWarning.value = message
+        mutableConfigErrors.tryEmit(message)
+    }
+
+    private fun readProfile(createIfMissing: Boolean): JsonDocument {
+        val document = stores.profile.read()
+        if (document != JsonDocument.Missing || !createIfMissing) return document
+        writeExampleProfile()
+        return stores.profile.read()
+    }
+
+    private fun validateProfile(document: JsonDocument): ConfigResult =
+        when (document) {
             JsonDocument.Missing -> ConfigResult.Invalid(listOf(ValidationError("$", "profile.json does not exist")))
             is JsonDocument.Invalid -> ConfigResult.Invalid(listOf(ValidationError("$", document.reason)))
             is JsonDocument.Present -> validateProfileConfig(document.json, edges.actionValidator)
         }
-    }
 
     /** First run: the example deck, byte for byte (the file the user then edits). */
     private fun writeExampleProfile() {
@@ -284,27 +322,32 @@ class DesktopCompanion(
         logger.info("Created $path from the example profile. Edit it to change your keys; changes reload live.")
     }
 
-    /** Polls profile.json (hot reload, keeping the last good one) and devices.json (revokes elsewhere). */
-    private suspend fun watchFiles(sessions: DeckSessions, initial: ProfileConfig) {
-        var lastProfile: JsonDocument = stores.profile.read()
-        var lastDevices = stores.devices.list()
+    /**
+     * Polls profile.json (hot reload, keeping the last good one) and devices.json (revokes elsewhere).
+     * Starts from the document [start] loaded, so an edit saved while starting is still picked up.
+     */
+    private suspend fun watchFiles(sessions: DeckSessions, initialDocument: JsonDocument, initial: ProfileConfig) {
+        var lastProfile: JsonDocument = initialDocument
+        // A corrupt devices.json must not end the watcher: it retries every tick.
+        var lastDevices = runCatching { stores.devices.list() }.getOrNull()
         var lastGood = initial
         while (scope.isActive) {
             delay(reloadIntervalMs)
             val document = stores.profile.read()
             if (document != lastProfile && document !is JsonDocument.Missing) {
                 lastProfile = document
-                when (val result = if (document is JsonDocument.Present) validateProfileConfig(document.json, edges.actionValidator) else loadProfile(createIfMissing = false)) {
-                    is ConfigResult.Ok -> if (result.config != lastGood) {
-                        lastGood = result.config
-                        logger.info("Reloaded profile.json")
-                        sessions.updateDeck(result.config)
+                when (val result = validateProfile(document)) {
+                    is ConfigResult.Ok -> {
+                        // As the reference's configReloaded: a usable profile clears the warning.
+                        mutableConfigWarning.value = null
+                        if (result.config != lastGood) {
+                            lastGood = result.config
+                            logger.info("Reloaded profile.json")
+                            sessions.updateDeck(result.config)
+                        }
                     }
-                    is ConfigResult.Invalid -> {
-                        val message = "Ignoring invalid edit to profile.json (keeping the last good profile):\n${formatErrors(result.errors)}"
-                        logger.error(message)
-                        mutableConfigErrors.tryEmit(message)
-                    }
+                    is ConfigResult.Invalid ->
+                        reportConfigProblem("Ignoring invalid edit to profile.json (keeping the last good profile):\n${formatErrors(result.errors)}")
                 }
             }
             val devices = runCatching { stores.devices.list() }.getOrNull() ?: continue

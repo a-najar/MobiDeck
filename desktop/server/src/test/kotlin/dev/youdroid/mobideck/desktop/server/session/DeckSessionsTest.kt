@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.session
 
+import dev.youdroid.mobideck.desktop.server.Clock
 import dev.youdroid.mobideck.desktop.server.DeckServer
 import dev.youdroid.mobideck.desktop.server.ServerConfig
 import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
@@ -29,6 +30,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -80,6 +82,7 @@ class DeckSessionsTest {
         runner: ActionRunner = this.runner,
         features: List<String> = DeckSessions.DEFAULT_FEATURES,
         images: ProfileImages = ProfileImages.NONE,
+        clock: Clock = this.clock,
     ) = runBlocking {
         sessions = DeckSessions(
             identity = identity,
@@ -102,11 +105,24 @@ class DeckSessionsTest {
             features = features,
             handshakeTimeoutMs = 300,
         )
-        server = DeckServer(ServerConfig(port = 1, home = Files.createTempDirectory("mobideck-sessions"), host = "127.0.0.1").copy(port = freePort()), sessions)
-        server.start()
+        // A free port can be taken by a parallel test between the probe and the bind: try again.
+        var attempt = 0
+        while (true) {
+            server = DeckServer(ServerConfig(port = freePort(), home = Files.createTempDirectory("mobideck-sessions"), host = "127.0.0.1"), sessions)
+            try {
+                server.start()
+                break
+            } catch (e: java.net.BindException) {
+                if (++attempt == BIND_ATTEMPTS) throw e
+            }
+        }
     }
 
     private fun freePort() = java.net.ServerSocket(0).use { it.localPort }
+
+    private companion object {
+        const val BIND_ATTEMPTS = 5
+    }
 
     @AfterTest
     fun tearDown() = runBlocking {
@@ -462,5 +478,65 @@ class DeckSessionsTest {
         sessions.closeAll()
         assertNotNull(client.closedCode()).also { assertEquals(1001, it) }
         assertEquals(emptyList(), sessions.connectedDevices.value)
+    }
+
+    @Test
+    fun `remote input past the pending limit is answered busy, not queued without bound`() = runBlocking {
+        // Every reading of the clock is 10 ms later: the 120/s motion limit never trips.
+        val ticking = object : Clock {
+            private val now = java.util.concurrent.atomic.AtomicLong(0)
+            override fun nowMillis() = now.addAndGet(10)
+        }
+        start(features = listOf(ServerFeatureNames.GESTURES, ServerFeatureNames.POINTER), clock = ticking)
+        val (client) = pairNewClient()
+        input.gate = CompletableDeferred()
+        repeat(DeckSessions.MAX_PENDING_INPUT + 8) {
+            client.send("""{"type":"pointer","dx":1,"dy":1}""")
+        }
+        val error = client.next()
+        assertEquals("FEATURE_DISABLED" to DeckSessions.INPUT_BUSY, error.code to error.str("message"))
+        input.gate!!.complete(Unit)
+        Unit
+    }
+
+    @Test
+    fun `input still queued when the phone disconnects is dropped, then buttons are released`() = runBlocking {
+        start(features = listOf(ServerFeatureNames.GESTURES, ServerFeatureNames.POINTER, ServerFeatureNames.KEYBOARD))
+        val (client) = pairNewClient()
+        input.gate = CompletableDeferred()
+        client.send("""{"type":"click","button":"left","state":"down"}""")
+        client.send("""{"type":"typeText","text":"one"}""")
+        client.send("""{"type":"typeText","text":"two"}""")
+        withTimeout(TestWsClient.TIMEOUT_MS) { while (input.started == 0) delay(10) }
+        client.close()
+        withTimeout(TestWsClient.TIMEOUT_MS) { while (input.released == 0) delay(10) }
+        input.gate!!.complete(Unit)
+        delay(200)
+        assertEquals(emptyList(), input.events.toList(), "nothing is injected for a phone that went away")
+    }
+
+    @Test
+    fun `a peer that ignores our close frame is still disconnected`() = runBlocking {
+        // Unlike `ws`, Ktor CIO drops the TCP connection as soon as our close frame is sent, so a
+        // client that never answers it cannot hold the socket open. This guards that behaviour.
+        start()
+        java.net.Socket("127.0.0.1", server.boundPort!!).use { socket ->
+            socket.soTimeout = TestWsClient.TIMEOUT_MS.toInt()
+            val out = socket.getOutputStream()
+            out.write(
+                ("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray(),
+            )
+            // A wrong code: the server answers BAD_CODE and closes 4004. This client never answers the close.
+            val payload = pairJson(code = "abc").toByteArray()
+            out.write(byteArrayOf(0x81.toByte(), (0x80 or payload.size).toByte(), 0, 0, 0, 0) + payload)
+            out.flush()
+            val started = System.nanoTime()
+            val inbound = socket.getInputStream()
+            while (inbound.read() != -1) Unit // until the server drops the TCP connection
+            val waitedMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue(waitedMs < TestWsClient.TIMEOUT_MS, "server dropped the socket after $waitedMs ms")
+        }
+        withTimeout(TestWsClient.TIMEOUT_MS) { while (sessions.connectedDevices.value.isNotEmpty()) delay(10) }
     }
 }

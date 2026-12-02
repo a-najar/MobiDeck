@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.companion
 
 import dev.youdroid.mobideck.desktop.server.api.CompanionApi
+import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
@@ -25,6 +26,9 @@ data class DeviceRowState(
     val armed: Boolean,
 )
 
+/** One entry of "Recent key failures"; the time text is derived at draw time from [atMillis]. */
+data class FailureRowState(val keyId: String, val message: String, val atMillis: Long)
+
 data class CompanionUiState(
     val status: ServerStatus,
     val pill: StatusPill,
@@ -37,6 +41,11 @@ data class CompanionUiState(
     val addresses: List<String>,
     val discoveryWarning: String?,
     val devices: List<DeviceRowState>,
+    /** An unusable edit to profile.json / settings.json while the server keeps running. */
+    val configWarning: String?,
+    val accessibilityWarning: String?,
+    /** Newest first. */
+    val failures: List<FailureRowState>,
     val tray: TrayMenuState,
     /** A start/stop is in flight; the toggle buttons are disabled meanwhile. */
     val busy: Boolean,
@@ -62,15 +71,20 @@ class CompanionViewModel(
         val discovery: DiscoveryStatus,
     )
 
+    private data class Notices(val configWarning: String?, val failures: List<KeyFailureNotice>, val accessibilityBlocked: Boolean)
+
     private val server = combine(api.status, api.pairingCode, api.pairedDevices, api.discovery, ::ServerSnapshot)
 
+    private val notices = combine(api.configWarning, api.recentFailures, api.accessibilityBlocked, ::Notices)
+
     val state: StateFlow<CompanionUiState> =
-        combine(server, armed, busy) { snapshot, armedIds, isBusy -> uiState(snapshot, armedIds, isBusy) }
+        combine(server, notices, armed, busy) { snapshot, notes, armedIds, isBusy -> uiState(snapshot, notes, armedIds, isBusy) }
             .stateIn(
                 scope,
                 SharingStarted.Eagerly,
                 uiState(
                     ServerSnapshot(api.status.value, api.pairingCode.value, api.pairedDevices.value, api.discovery.value),
+                    Notices(api.configWarning.value, api.recentFailures.value, api.accessibilityBlocked.value),
                     emptySet(),
                     false,
                 ),
@@ -94,7 +108,7 @@ class CompanionViewModel(
     fun requestRevoke(deviceId: String) {
         if (deviceId in armed.value) {
             disarm(deviceId)
-            api.revoke(deviceId)
+            scope.launch { api.revoke(deviceId) }
             return
         }
         armed.update { it + deviceId }
@@ -121,7 +135,7 @@ class CompanionViewModel(
         }
     }
 
-    private fun uiState(snapshot: ServerSnapshot, armedIds: Set<String>, isBusy: Boolean): CompanionUiState {
+    private fun uiState(snapshot: ServerSnapshot, notices: Notices, armedIds: Set<String>, isBusy: Boolean): CompanionUiState {
         val (status, code, devices, discovery) = snapshot
         val running = status as? ServerStatus.Running
         return CompanionUiState(
@@ -141,6 +155,9 @@ class CompanionViewModel(
                     armed = device.deviceId in armedIds,
                 )
             },
+            configWarning = notices.configWarning,
+            accessibilityWarning = accessibilityWarning(notices.accessibilityBlocked),
+            failures = notices.failures.map { FailureRowState(it.keyId, it.message, it.atMillis) },
             tray = trayMenu(status, code, devices),
             busy = isBusy,
         )

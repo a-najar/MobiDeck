@@ -1,10 +1,14 @@
 package dev.youdroid.mobideck.desktop.server.pairing
 
 import dev.youdroid.mobideck.desktop.server.fakes.FakeClock
+import dev.youdroid.mobideck.desktop.server.fakes.InMemoryDeviceStore
+import dev.youdroid.mobideck.desktop.server.storage.DeviceRecord
+import dev.youdroid.mobideck.desktop.server.storage.DeviceStore
 import dev.youdroid.mobideck.desktop.server.storage.FileDeviceStore
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.Base64
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,5 +122,51 @@ class PairingServiceTest {
         assertNull(service.authenticate(device, "Pixel 9", first.token))
         assertNotNull(service.authenticate(device, "Pixel 9", second.token))
         assertEquals(1, FileDeviceStore(dir).list().size)
+    }
+
+    @Test
+    fun `a revoke that lands while a hello is authenticating is not undone`() {
+        val store = InterleavingDeviceStore(InMemoryDeviceStore())
+        val racing = PairingService(store, clock, generateCode = { "123456" })
+        val outcome = assertIs<PairOutcome.Ok>(racing.pair(device, "Pixel 9", "123456"))
+        var revoker: Thread? = null
+        store.afterGet = {
+            store.afterGet = null
+            // The user clicks Remove between authenticate's read and its write.
+            revoker = thread { racing.revoke(device) }.also { it.join(300) }
+        }
+
+        racing.authenticate(device, "Pixel 9", outcome.token)
+        revoker!!.join()
+
+        assertNull(store.get(device), "the revoked device was written back")
+        assertFalse(racing.isStillPaired(device, hashToken(outcome.token)))
+    }
+
+    @Test
+    fun `a re-pair that lands while a hello is authenticating keeps the new token`() {
+        val store = InterleavingDeviceStore(InMemoryDeviceStore())
+        var codes = 0
+        val racing = PairingService(store, clock, generateCode = { "00000${codes++}" })
+        val first = assertIs<PairOutcome.Ok>(racing.pair(device, "Pixel 9", "000000"))
+        var second: PairOutcome? = null
+        var pairer: Thread? = null
+        store.afterGet = {
+            store.afterGet = null
+            pairer = thread { second = racing.pair(device, "Pixel 9", "000001") }.also { it.join(300) }
+        }
+
+        racing.authenticate(device, "Pixel 9", first.token)
+        pairer!!.join()
+
+        val fresh = assertIs<PairOutcome.Ok>(second)
+        assertTrue(racing.isStillPaired(device, hashToken(fresh.token)))
+    }
+
+    /** Runs [afterGet] right after a read, to force a second caller into a read-modify-write. */
+    private class InterleavingDeviceStore(private val inner: DeviceStore) : DeviceStore by inner {
+        @Volatile var afterGet: (() -> Unit)? = null
+
+        override fun get(deviceId: String): DeviceRecord? = inner.get(deviceId).also { afterGet?.invoke() }
     }
 }

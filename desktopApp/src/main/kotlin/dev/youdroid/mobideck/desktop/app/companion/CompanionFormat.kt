@@ -54,6 +54,14 @@ private fun phonesConnected(n: Int): String = when (n) {
     else -> "$n phones"
 }
 
+/** The Electron window's Accessibility help (app/renderer/renderer.ts), shown once macOS blocked a key or input. */
+fun accessibilityWarning(blocked: Boolean, app: String = "MobiDeck"): String? =
+    if (blocked) {
+        "macOS blocked a key or remote input. Turn on “$app” in System Settings › Privacy & Security › Accessibility, then quit and reopen $app."
+    } else {
+        null
+    }
+
 fun portInUseMessage(port: Int): String =
     "Port $port is already in use — another MobiDeck companion is probably running " +
         "(for example the command-line one started with \"npm start\"). Quit it, then press Retry."

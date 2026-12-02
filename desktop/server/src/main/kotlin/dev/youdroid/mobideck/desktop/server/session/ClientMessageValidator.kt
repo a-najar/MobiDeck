@@ -10,6 +10,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -141,12 +142,18 @@ fun parseFeatureList(value: JsonElement?): List<String>? {
     return value.mapNotNull { it.string()?.takeIf(FEATURE_NAME::matches) }.distinct()
 }
 
+/**
+ * An optional field read the way the reference reads it (`data[key] ?? default`): JSON `null` counts
+ * as absent. Only for fields the reference defaults with `??` (gesture, click state, modifiers).
+ */
+private fun JsonObject.optional(key: String): JsonElement? = this[key]?.takeUnless { it is JsonNull }
+
 private fun parsePress(data: JsonObject): ParseResult {
     val keyId = data["keyId"].string()?.takeIf { it.isNotEmpty() && it.length <= MAX_ID_LENGTH }
         ?: return bad("\"keyId\" must be a non-empty string", "press")
     val requestId = data["requestId"].string()?.takeIf { it.isNotEmpty() && it.length <= ProtocolLimits.MAX_REQUEST_ID_LENGTH }
         ?: return bad("\"requestId\" must be a string of 1..${ProtocolLimits.MAX_REQUEST_ID_LENGTH} chars", "press")
-    val gestureRaw = data["gesture"]
+    val gestureRaw = data.optional("gesture")
     val gesture = if (gestureRaw == null) Gestures.TAP else gestureRaw.string()?.takeIf { it in Gestures.ALL }
     gesture ?: return bad("\"gesture\" must be one of ${Gestures.ALL.joinToString(", ")}", "press")
     return ParseResult.Ok(ClientMessage.Press(keyId, requestId, gesture))
@@ -180,7 +187,7 @@ private fun parseMotion(type: String, data: JsonObject): ParseResult {
 private fun parseClick(data: JsonObject): ParseResult {
     val button = data["button"].string()?.takeIf { it in POINTER_BUTTONS }
         ?: return bad("\"button\" must be one of ${POINTER_BUTTONS.joinToString(", ")}", "click")
-    val stateRaw = data["state"]
+    val stateRaw = data.optional("state")
     val state = (if (stateRaw == null) "click" else stateRaw.string()?.takeIf { it in CLICK_STATES })
         ?: return bad("\"state\" must be one of ${CLICK_STATES.joinToString(", ")}", "click")
     return ParseResult.Ok(ClientMessage.Click(button, state))
@@ -196,7 +203,7 @@ private fun parseTypeText(data: JsonObject): ParseResult {
 private fun parseTypeKey(data: JsonObject): ParseResult {
     val key = data["key"].string()?.takeIf { it in KEY_NAMES && it !in MODIFIER_NAMES }
         ?: return bad("\"key\" must be a hotkey key name (not a modifier)", "typeKey")
-    val modifiersRaw = data["modifiers"] ?: JsonArray(emptyList())
+    val modifiersRaw = data.optional("modifiers") ?: JsonArray(emptyList())
     val modifiers = (modifiersRaw as? JsonArray)?.map { it.string() }
     if (modifiers == null || modifiers.size > ProtocolLimits.MAX_TYPE_KEY_MODIFIERS || modifiers.any { it == null || it !in MODIFIER_NAMES } ||
         modifiers.toSet().size != modifiers.size

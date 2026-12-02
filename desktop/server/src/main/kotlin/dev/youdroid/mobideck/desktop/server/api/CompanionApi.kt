@@ -1,15 +1,17 @@
 package dev.youdroid.mobideck.desktop.server.api
 
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The in-process API the desktop UI (:desktopApp) uses — the replacement for the Electron app's IPC.
  * Implemented by the SERVER-CORE agent (`DesktopCompanion`, wiring sessions, pairing, stores and
  * discovery); the UI's view models are tested against `FakeCompanionApi` (testFixtures).
  *
- * All state is exposed as [StateFlow]s that are safe to collect from the UI thread; commands are
- * cheap and never block on the network.
+ * All state is exposed as [StateFlow]s that are safe to collect from the UI thread. Commands never
+ * block the caller's thread: the suspending ones move their file and network work off it.
  */
 interface CompanionApi {
     val status: StateFlow<ServerStatus>
@@ -22,6 +24,18 @@ interface CompanionApi {
 
     val discovery: StateFlow<DiscoveryStatus>
 
+    /**
+     * An edit to profile.json (or a settings.json) that could not be used while the server keeps
+     * running on the last good profile / the defaults. Cleared by the next valid profile reload.
+     */
+    val configWarning: StateFlow<String?> get() = NO_WARNING
+
+    /** Keys whose action failed, newest first, at most [MAX_RECENT_FAILURES] (the Electron window's list). */
+    val recentFailures: StateFlow<List<KeyFailureNotice>> get() = NO_FAILURES
+
+    /** macOS refused a key or remote input because MobiDeck is not allowed under Accessibility. */
+    val accessibilityBlocked: StateFlow<Boolean> get() = NOT_BLOCKED
+
     /** Binds the port, loads identity/profile, starts discovery. Failures end in [status], not exceptions. */
     suspend fun start()
 
@@ -32,8 +46,20 @@ interface CompanionApi {
     fun rotatePairingCode()
 
     /** Forgets the phone and closes its session if connected. False when it wasn't paired. */
-    fun revoke(deviceId: String): Boolean
+    suspend fun revoke(deviceId: String): Boolean
+
+    companion object {
+        /** desktop-companion/app/model.ts `MAX_FAILURES`. */
+        const val MAX_RECENT_FAILURES = 8
+
+        private val NO_WARNING = MutableStateFlow<String?>(null).asStateFlow()
+        private val NO_FAILURES = MutableStateFlow<List<KeyFailureNotice>>(emptyList()).asStateFlow()
+        private val NOT_BLOCKED = MutableStateFlow(false).asStateFlow()
+    }
 }
+
+/** A key press whose action failed; [atMillis] is when (epoch millis). */
+data class KeyFailureNotice(val keyId: String, val message: String, val atMillis: Long, val accessibilityBlocked: Boolean)
 
 sealed interface ServerStatus {
     data object Stopped : ServerStatus

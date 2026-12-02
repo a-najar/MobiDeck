@@ -25,7 +25,10 @@ sealed interface PairOutcome {
  * of which only the SHA-256 is kept. Codes are single use and rotate after [MAX_FAILED_ATTEMPTS]
  * wrong ones. Reference: `PairingService` in desktop-companion/src/pairing.ts.
  *
- * Thread-safe: sessions call it from their own coroutines.
+ * Thread-safe: sessions call it from their own coroutines and the UI revokes from its own thread.
+ * Every read-modify-write of the device store ([pair], [authenticate], [revoke]) runs under one
+ * lock. Node runs the reference on one thread, so there a `get` and the following `upsert` could
+ * never be split by a revoke; here an unlocked `authenticate` could write a just-revoked device back.
  */
 class PairingService(
     private val store: DeviceStore,
@@ -67,12 +70,12 @@ class PairingService(
     }
 
     /** The device when the token matches its stored hash; also refreshes `lastSeenAt` and the name. */
-    fun authenticate(deviceId: String, deviceName: String, token: String): DeviceRecord? {
+    fun authenticate(deviceId: String, deviceName: String, token: String): DeviceRecord? = synchronized(lock) {
         val device = store.get(deviceId) ?: return null
         if (!verifyToken(token, device.tokenHash)) return null
         val updated = device.copy(deviceName = deviceName.ifEmpty { device.deviceName }, lastSeenAt = isoNow())
         store.upsert(updated)
-        return updated
+        updated
     }
 
     /** True while the device is still paired with the same token (not revoked, not re-paired). */
@@ -81,7 +84,7 @@ class PairingService(
         return safeEqual(device.tokenHash, tokenHash)
     }
 
-    fun revoke(deviceId: String): Boolean = store.remove(deviceId)
+    fun revoke(deviceId: String): Boolean = synchronized(lock) { store.remove(deviceId) }
 
     /** `Date.toISOString()` format: UTC with milliseconds, e.g. `2026-01-02T03:04:05.006Z`. */
     private fun isoNow(): String = isoTimestamp(clock.nowMillis())

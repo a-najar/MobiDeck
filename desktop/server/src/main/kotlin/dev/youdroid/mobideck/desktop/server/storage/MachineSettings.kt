@@ -169,11 +169,30 @@ fun loadSettings(store: SettingsStore): LoadedSettings = when (val document = st
     }
 }
 
-/** Writes [settings], keeping every top-level key of the current file that this build does not know. */
+/**
+ * Writes [settings], keeping every key of the current file that this build does not know: at the
+ * top level and inside the sections it rewrites (a newer Electron build may add e.g. `relay.autoOpen`).
+ */
 fun saveSettings(store: SettingsStore, settings: MachineSettings) {
     val original = (store.read() as? JsonDocument.Present)?.json ?: JsonObject(emptyMap())
-    store.write(preservingUnknownKeys(original, settings.toJson(), MachineSettings.KNOWN_KEYS))
+    val rewritten = settings.toJson().let { json ->
+        JsonObject(
+            json.mapValues { (key, value) ->
+                val sectionKeys = SECTION_KEYS[key]
+                val originalSection = original[key] as? JsonObject
+                if (sectionKeys != null && originalSection != null && value is JsonObject) preservingUnknownKeys(originalSection, value, sectionKeys) else value
+            },
+        )
+    }
+    store.write(preservingUnknownKeys(original, rewritten, MachineSettings.KNOWN_KEYS))
 }
+
+/** Keys this build reads and writes inside each section of settings.json. */
+private val SECTION_KEYS = mapOf(
+    "clipboardHistory" to setOf("enabled", "maxItems"),
+    "remoteInput" to setOf("enabled", "pointerSpeed"),
+    "relay" to setOf("receiveFiles", "receiveClipboard", "downloadDir"),
+)
 
 // ---- strict JSON type readers (JSON types as JavaScript sees them) ----
 

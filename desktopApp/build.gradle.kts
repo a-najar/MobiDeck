@@ -37,9 +37,12 @@ compose.desktop {
         mainClass = "dev.youdroid.mobideck.desktop.app.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
-            packageName = "MobiDeck"
+            // Beta: its own name and bundle ID, so it installs next to the Electron app (which owns
+            // "MobiDeck" / dev.youdroid.mobideck.companion) and gets its own Accessibility grant.
+            // Switch to the Electron values when the Electron companion is retired (phase 6).
+            packageName = "MobiDeck Beta"
             packageVersion = "1.0.0"
-            macOS { bundleID = "dev.youdroid.mobideck.companion" }
+            macOS { bundleID = "dev.youdroid.mobideck.companion.beta" }
         }
     }
 }

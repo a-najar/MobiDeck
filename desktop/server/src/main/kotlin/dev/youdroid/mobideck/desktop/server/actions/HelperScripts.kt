@@ -7,6 +7,9 @@ package dev.youdroid.mobideck.desktop.server.actions
  * in remote-input/mac-helper.ts, `WINDOWS_INPUT_HELPER_PS` in remote-input/windows-helper.ts and
  * `WINDOWS_MEETING_SCRIPT` in live/meeting.ts). Script text is never assembled from user data:
  * values reach the scripts through environment variables or stdin.
+ *
+ * desktop-companion/src/helper-scripts-sync.test.ts (run by `npm test`) fails when a resource and
+ * its TypeScript constant differ, so a fix to one cannot ship in only one companion.
  */
 object HelperScripts {
     val MAC_TYPE_TEXT_JXA: String by lazy { load("mac-type-text.js") }

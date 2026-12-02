@@ -14,6 +14,7 @@ import dev.youdroid.mobideck.desktop.server.input.InputOutcome
 import dev.youdroid.mobideck.desktop.server.input.Modifier
 import dev.youdroid.mobideck.desktop.server.input.PointerButton
 import dev.youdroid.mobideck.desktop.server.storage.ServerIdentity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,7 +68,14 @@ class FakeCommandBuilder(var unavailable: String? = null) : CommandBuilder {
 
 /** Records input events in order; never touches the real pointer or keyboard. */
 class RecordingInputInjector(var outcome: InputOutcome = InputOutcome.OK) : InputInjector {
-    val events = mutableListOf<String>()
+    val events: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
+    /** While set, every injection waits for it (a helper that is slow to answer). */
+    @Volatile var gate: CompletableDeferred<Unit>? = null
+
+    /** Injections that started (including ones still waiting on [gate]). */
+    @Volatile var started = 0
+        private set
     var pointerSpeed = 1.0
         private set
     var released = 0
@@ -97,7 +105,9 @@ class RecordingInputInjector(var outcome: InputOutcome = InputOutcome.OK) : Inpu
         closed = true
     }
 
-    private fun record(event: String): InputOutcome {
+    private suspend fun record(event: String): InputOutcome {
+        started++
+        gate?.await()
         events += event
         return outcome
     }

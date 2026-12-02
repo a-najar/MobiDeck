@@ -93,4 +93,19 @@ class MachineSettingsTest {
         assertEquals(setOf("futureFeature", "clipboardHistory", "remoteInput"), written.keys)
         assertIs<JsonObject>(written["clipboardHistory"])
     }
+
+    @Test
+    fun `saving keeps unknown keys inside the sections it rewrites`() {
+        val store = InMemorySettingsStore(
+            JsonDocument.Present(
+                parse("""{"relay":{"receiveFiles":false,"autoOpen":true},"remoteInput":{"enabled":true,"acceleration":2},"clipboardHistory":"odd"}""").jsonObject,
+            ),
+        )
+        saveSettings(store, MachineSettings(relay = RelaySettings(receiveFiles = true, receiveClipboard = false)))
+        val written = (store.document as JsonDocument.Present).json
+        assertEquals(parse("""{"autoOpen":true,"receiveFiles":true,"receiveClipboard":false}"""), written["relay"])
+        assertEquals(parse("""{"acceleration":2,"enabled":false,"pointerSpeed":1}"""), written["remoteInput"])
+        // A section that was not an object is simply replaced.
+        assertEquals(parse("""{"enabled":false,"maxItems":20}""").jsonObject.keys, (written["clipboardHistory"] as JsonObject).keys)
+    }
 }

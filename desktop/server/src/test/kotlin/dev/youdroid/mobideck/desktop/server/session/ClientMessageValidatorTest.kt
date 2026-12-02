@@ -123,6 +123,16 @@ class ClientMessageValidatorTest {
     }
 
     @Test
+    fun `an explicit null in a field the reference defaults with ?? means the default`() {
+        assertEquals(ClientMessage.Press("k", "r", "tap"), ok("""{"type":"press","keyId":"k","requestId":"r","gesture":null}"""))
+        assertEquals(ClientMessage.Click("left", "click"), ok("""{"type":"click","button":"left","state":null}"""))
+        assertEquals(ClientMessage.TypeKey("a", emptyList()), ok("""{"type":"typeKey","key":"a","modifiers":null}"""))
+        // Required fields stay required: null is not a value there (as in the reference).
+        expectBad("""{"type":"press","keyId":null,"requestId":"r"}""", "press")
+        expectBad("""{"type":"click","button":null}""", "click")
+    }
+
+    @Test
     fun `getImage needs 64 lowercase hex chars`() {
         val hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
         assertEquals(ClientMessage.GetImage(hash), ok(obj("type" to "getImage", "hash" to hash, "extra" to 1)))

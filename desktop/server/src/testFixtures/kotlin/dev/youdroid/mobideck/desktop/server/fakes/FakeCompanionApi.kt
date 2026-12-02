@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.server.fakes
 
 import dev.youdroid.mobideck.desktop.server.api.CompanionApi
+import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
@@ -21,6 +22,9 @@ class FakeCompanionApi(
     override val pairingCode = MutableStateFlow<String?>(null)
     override val pairedDevices = MutableStateFlow<List<PairedDevice>>(emptyList())
     override val discovery = MutableStateFlow<DiscoveryStatus>(DiscoveryStatus.Stopped)
+    override val configWarning = MutableStateFlow<String?>(null)
+    override val recentFailures = MutableStateFlow<List<KeyFailureNotice>>(emptyList())
+    override val accessibilityBlocked = MutableStateFlow(false)
 
     var starts = 0
         private set
@@ -46,7 +50,7 @@ class FakeCompanionApi(
         if (status.value is ServerStatus.Running) pairingCode.value = codes.next()
     }
 
-    override fun revoke(deviceId: String): Boolean {
+    override suspend fun revoke(deviceId: String): Boolean {
         revoked += deviceId
         var removed = false
         pairedDevices.update { list -> list.filterNot { it.deviceId == deviceId }.also { removed = it.size != list.size } }
