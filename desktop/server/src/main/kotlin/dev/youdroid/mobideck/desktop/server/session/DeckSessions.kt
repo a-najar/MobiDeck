@@ -1,0 +1,498 @@
+package dev.youdroid.mobideck.desktop.server.session
+
+import dev.youdroid.mobideck.desktop.server.Clock
+import dev.youdroid.mobideck.desktop.server.SystemClock
+import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.deck.ActionExecution
+import dev.youdroid.mobideck.desktop.server.deck.Gestures
+import dev.youdroid.mobideck.desktop.server.deck.KeyRoute
+import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
+import dev.youdroid.mobideck.desktop.server.deck.RunOutcome
+import dev.youdroid.mobideck.desktop.server.deck.routeKeyPress
+import dev.youdroid.mobideck.desktop.server.deck.toWireProfile
+import dev.youdroid.mobideck.desktop.server.input.ClickState
+import dev.youdroid.mobideck.desktop.server.input.InputInjector
+import dev.youdroid.mobideck.desktop.server.input.InputOutcome
+import dev.youdroid.mobideck.desktop.server.input.Modifier
+import dev.youdroid.mobideck.desktop.server.input.PointerButton
+import dev.youdroid.mobideck.desktop.server.pairing.PairOutcome
+import dev.youdroid.mobideck.desktop.server.pairing.PairingService
+import dev.youdroid.mobideck.desktop.server.storage.ServerIdentity
+import dev.youdroid.mobideck.protocol.ClientMessage
+import dev.youdroid.mobideck.protocol.CloseCodes
+import dev.youdroid.mobideck.protocol.ErrorCodes
+import dev.youdroid.mobideck.protocol.ProfileDto
+import dev.youdroid.mobideck.protocol.RemoteProtocol
+import dev.youdroid.mobideck.protocol.ServerFeatureNames
+import dev.youdroid.mobideck.protocol.ServerMessage
+import dev.youdroid.mobideck.protocol.ServerMessages
+import io.ktor.server.websocket.DefaultWebSocketServerSession
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
+import io.ktor.websocket.readText
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArraySet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The session layer: every WebSocket connection from accept to close. Port of `startServer` in
+ * desktop-companion/src/server.ts (phase-1 scope: handshake, pairing, layout, presses, images,
+ * remote input; strip, live keys, profiles, camera and relay arrive with their phases — until then
+ * their messages are answered as the reference answers them without those services).
+ *
+ * Rules kept from the reference:
+ * - `hello` / `pair` within [handshakeTimeoutMs] or NOT_AUTHENTICATED + close 4001; any authenticated
+ *   type (or a binary frame) before that → 4001; UNSUPPORTED_VERSION → 4002; bad token → 4003;
+ *   wrong code → 4004; fifth wrong code → 4005 and a new code.
+ * - After authentication errors never close the socket, except a revoke: pairing is re-checked on
+ *   every press / slide / image / input message, and [disconnectDevice] closes with 4003.
+ * - Sliding-window limits per connection (presses, images, slides, motion, input).
+ * - Several connections of one device are allowed, as in the reference (a reconnect may overlap
+ *   the old socket's close).
+ */
+class DeckSessions(
+    private val identity: ServerIdentity,
+    private val pairing: PairingService,
+    config: ProfileConfig,
+    private val execution: ActionExecution,
+    private val platform: Platform,
+    private val clock: Clock = SystemClock,
+    private val logger: ServerLogger = ServerLogger.SILENT,
+    private val events: SessionEvents = SessionEvents.NONE,
+    images: ProfileImages = ProfileImages.NONE,
+    /** v1.4 remote input; used only while `pointer` / `keyboard` are advertised. */
+    private val remoteInput: InputInjector? = null,
+    features: List<String> = DEFAULT_FEATURES,
+    private val handshakeTimeoutMs: Long = ProtocolLimits.HANDSHAKE_TIMEOUT_MS,
+) : SessionHandler {
+
+    private class Deck(val config: ProfileConfig, val images: ProfileImages, val wire: ProfileDto, val wireJson: String)
+
+    @Volatile private var deck: Deck = deckOf(config, images)
+
+    @Volatile private var advertised: List<String> = features.distinct()
+
+    private val sessions = CopyOnWriteArraySet<Session>()
+
+    /**
+     * Key actions run like the reference's event loop: one thread at a time, overlapping only while an
+     * action suspends (a slow action never blocks the next press; runners never see two threads at once).
+     */
+    private val actionDispatcher = Dispatchers.Default.limitedParallelism(1)
+
+    private val mutableConnected = MutableStateFlow<List<ConnectedDevice>>(emptyList())
+
+    /** Authenticated connections (one entry per connection), for the window's "connected" dots. */
+    val connectedDevices: StateFlow<List<ConnectedDevice>> = mutableConnected.asStateFlow()
+
+    val config: ProfileConfig get() = deck.config
+
+    fun features(): List<String> = advertised
+
+    /** Swaps the profile (and its images) and pushes the layout if what phones see changed. */
+    fun updateDeck(config: ProfileConfig, images: ProfileImages = ProfileImages.NONE) {
+        val previous = deck
+        val next = deckOf(config, images)
+        deck = next
+        if (next.wireJson != previous.wireJson) authenticatedSessions().forEach(::sendLayout)
+    }
+
+    /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
+    fun setFeatures(features: List<String>) {
+        val unique = features.distinct()
+        if (unique.toSet() == advertised.toSet() && unique.size == advertised.size) return
+        advertised = unique
+        authenticatedSessions().forEach { send(it, ServerMessages.features(unique)) }
+    }
+
+    /** Closes the device's connections with PAIRING_REQUIRED (used right after revoking it). */
+    fun disconnectDevice(deviceId: String) {
+        sessions.filter { it.device?.deviceId == deviceId && !it.closing }.forEach { fail(it, ErrorCodes.PAIRING_REQUIRED, UNPAIRED, CloseCodes.PAIRING_REQUIRED) }
+    }
+
+    /** Server shutdown: closes every connection with 1001. */
+    fun closeAll() {
+        sessions.forEach { session ->
+            val wasCounted = synchronized(session) {
+                val counted = session.device != null && !session.closing
+                session.closing = true
+                session.enqueueClose(CloseReason.Codes.GOING_AWAY.code, "Server shutting down")
+                counted
+            }
+            if (wasCounted) notifyConnections()
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private class AuthenticatedDevice(val deviceId: String, val deviceName: String, val tokenHash: String)
+
+    private sealed interface Outgoing {
+        class Text(val text: String) : Outgoing
+
+        class Close(val code: Short, val reason: String) : Outgoing
+    }
+
+    private inner class Session(val socket: DefaultWebSocketServerSession) {
+        val outgoing = Channel<Outgoing>(Channel.UNLIMITED)
+        @Volatile var device: AuthenticatedDevice? = null
+        @Volatile var closing = false
+        @Volatile var clientFeatures: Set<String> = emptySet()
+        @Volatile var usedRemoteInput = false
+        @Volatile var lastRateLimitedErrorAt = Long.MIN_VALUE
+        val pressLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_PRESSES_PER_SECOND, clock)
+        val imageLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND, clock)
+        val slideLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_SLIDES_PER_SECOND, clock)
+        val motionLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_MOTION_PER_SECOND, clock)
+        val inputLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_INPUT_PER_SECOND, clock)
+
+        /** Accepted remote-input messages, injected one at a time in arrival order. */
+        val input = Channel<ClientMessage>(Channel.UNLIMITED)
+
+        /** Queues the close frame; nothing can be sent after it. */
+        fun enqueueClose(code: Short, reason: String) {
+            outgoing.trySend(Outgoing.Close(code, reason))
+            outgoing.close()
+        }
+    }
+
+    override suspend fun handle(socket: DefaultWebSocketServerSession) = coroutineScope {
+        val session = Session(socket)
+        sessions += session
+        val writer = launch { writeLoop(session) }
+        val injector = launch { for (message in session.input) inject(session, message) }
+        val handshakeTimer = launch {
+            delay(handshakeTimeoutMs)
+            if (session.device == null && !session.closing) fail(session, ErrorCodes.NOT_AUTHENTICATED, "Handshake timed out", CloseCodes.NOT_AUTHENTICATED)
+        }
+        try {
+            for (frame in socket.incoming) {
+                if (session.closing) continue
+                when (frame) {
+                    is Frame.Text -> onText(session, frame.readText(), this)
+                    is Frame.Binary -> onBinary(session)
+                    else -> Unit
+                }
+            }
+        } finally {
+            handshakeTimer.cancel()
+            val wasCounted = synchronized(session) { session.device != null && !session.closing }
+            sessions -= session
+            session.input.close()
+            injector.join()
+            session.outgoing.close()
+            // v1.4: never leave a mouse button held down by a phone that went away.
+            if (session.usedRemoteInput) remoteInput?.releaseAll()
+            if (wasCounted) notifyConnections()
+            writer.join()
+        }
+    }
+
+    private suspend fun writeLoop(session: Session) {
+        try {
+            for (message in session.outgoing) {
+                when (message) {
+                    is Outgoing.Text -> session.socket.send(Frame.Text(message.text))
+                    is Outgoing.Close -> {
+                        session.socket.close(CloseReason(message.code, message.reason))
+                        return
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The peer went away mid-send; the read loop ends on its own.
+        }
+    }
+
+    private fun onBinary(session: Session) {
+        // Camera (v1.5) and relay (v1.6) frames come with their phases; until then they are dropped.
+        if (session.device == null) fail(session, ErrorCodes.BAD_MESSAGE, "Binary frames are not supported", CloseCodes.NOT_AUTHENTICATED)
+    }
+
+    private fun onText(session: Session, text: String, scope: CoroutineScope) {
+        val parsed = parseClientMessage(text)
+        if (session.device == null) {
+            val type = when (parsed) {
+                is ParseResult.Ok -> typeOf(parsed.message)
+                is ParseResult.Relay -> parsed.type
+                is ParseResult.Bad -> parsed.type
+            }
+            if (type != null && type in AUTHENTICATED_TYPES) {
+                return fail(session, ErrorCodes.NOT_AUTHENTICATED, "Send hello or pair first", CloseCodes.NOT_AUTHENTICATED)
+            }
+            if (parsed is ParseResult.Bad) {
+                return if (parsed.code == ErrorCodes.UNSUPPORTED_VERSION) {
+                    fail(session, ErrorCodes.UNSUPPORTED_VERSION, parsed.reason, CloseCodes.UNSUPPORTED_VERSION)
+                } else {
+                    fail(session, ErrorCodes.BAD_MESSAGE, parsed.reason, CloseCodes.NOT_AUTHENTICATED)
+                }
+            }
+            when (val message = (parsed as? ParseResult.Ok)?.message) {
+                is ClientMessage.Hello -> handleHello(session, message)
+                is ClientMessage.Pair -> handlePair(session, message)
+                else -> Unit
+            }
+            return
+        }
+
+        val message = when (parsed) {
+            is ParseResult.Bad -> return sendError(session, parsed.code, parsed.reason)
+            // v1.6 relay is not advertised until phase 4: its messages need a feature we don't have.
+            is ParseResult.Relay -> return featureDisabled(session, parsed.type, "relay")
+            is ParseResult.Ok -> parsed.message
+        }
+        if (message is ClientMessage.Hello || message is ClientMessage.Pair) return sendError(session, ErrorCodes.BAD_MESSAGE, "Already authenticated")
+        val type = typeOf(message)
+        FEATURE_FOR_MESSAGE[type]?.let { needed -> if (needed !in advertised) return featureDisabled(session, type, needed) }
+        when (message) {
+            is ClientMessage.Press -> {
+                if (message.gesture != Gestures.TAP && ServerFeatureNames.GESTURES !in advertised) {
+                    return sendError(session, ErrorCodes.FEATURE_DISABLED, "Hold and double-tap are not enabled on this computer")
+                }
+                handlePress(session, message, scope)
+            }
+            is ClientMessage.GetImage -> handleGetImage(session, message.hash)
+            is ClientMessage.Slide -> handleSlide(session, message)
+            // Reached only while advertised; the services arrive with phases 2-5.
+            is ClientMessage.SelectProfile -> if (stillPaired(session)) {
+                if (!session.pressLimiter.tryAcquire()) rateLimitedPresses(session) else sendError(session, ErrorCodes.FEATURE_DISABLED, "Profiles are not available")
+            }
+            is ClientMessage.CameraStatus -> Unit
+            else -> handleRemoteInput(session, message)
+        }
+    }
+
+    private fun featureDisabled(session: Session, type: String, needed: String) =
+        sendError(session, ErrorCodes.FEATURE_DISABLED, "\"$type\" needs the \"$needed\" feature, which this computer has not enabled")
+
+    // ---- handshake ----
+
+    private fun handleHello(session: Session, message: ClientMessage.Hello) {
+        val device = pairing.authenticate(message.deviceId, message.deviceName, message.token)
+        if (device == null) {
+            logger.warn("Rejected hello from unpaired or revoked device ${message.deviceId}")
+            return fail(session, ErrorCodes.PAIRING_REQUIRED, "This phone is not paired with this computer. Pair again with the code.", CloseCodes.PAIRING_REQUIRED)
+        }
+        authenticate(session, AuthenticatedDevice(device.deviceId, device.deviceName, device.tokenHash), message.features)
+        send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = null, features = advertised))
+        sendInitialState(session)
+        logger.info("\"${device.deviceName}\" connected")
+    }
+
+    private fun handlePair(session: Session, message: ClientMessage.Pair) {
+        when (val outcome = pairing.pair(message.deviceId, message.deviceName, message.code)) {
+            is PairOutcome.BadCode -> {
+                logger.warn("Wrong pairing code from \"${message.deviceName}\" (${outcome.attemptsLeft} attempts left before the code rotates)")
+                fail(session, ErrorCodes.BAD_CODE, "Wrong pairing code", CloseCodes.BAD_CODE)
+            }
+            PairOutcome.TooManyAttempts -> {
+                logger.warn("Too many wrong pairing codes; issued a new code")
+                fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, "Too many wrong codes. A new code is shown on the computer.", CloseCodes.TOO_MANY_ATTEMPTS)
+            }
+            is PairOutcome.Ok -> {
+                val device = outcome.device
+                authenticate(session, AuthenticatedDevice(device.deviceId, device.deviceName, device.tokenHash), message.features)
+                send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = outcome.token, features = advertised))
+                sendInitialState(session)
+                logger.info("Paired \"${device.deviceName}\" (${device.deviceId})")
+                events.devicePaired(ConnectedDevice(device.deviceId, device.deviceName))
+            }
+        }
+    }
+
+    private fun authenticate(session: Session, device: AuthenticatedDevice, clientFeatures: List<String>) {
+        synchronized(session) {
+            if (session.closing) return
+            session.device = device
+            session.clientFeatures = clientFeatures.toSet()
+        }
+        notifyConnections()
+    }
+
+    /** layout (then, with their phases: strip, profiles, camera demand). */
+    private fun sendInitialState(session: Session) = sendLayout(session)
+
+    private fun sendLayout(session: Session) = send(session, ServerMessage.Layout(deck.wire))
+
+    // ---- presses ----
+
+    private fun handlePress(session: Session, message: ClientMessage.Press, scope: CoroutineScope) {
+        val keyId = message.keyId
+        val requestId = message.requestId
+        fun reply(ok: Boolean, text: String? = null) =
+            send(session, ServerMessage.PressResultDto(requestId, keyId, ok, text?.let(::clampResultMessage)))
+
+        // Re-checked per press so a revoke cuts off a phone that is already connected.
+        if (!stillPaired(session)) return
+        if (!session.pressLimiter.tryAcquire()) {
+            rateLimitedPresses(session)
+            return reply(false, "Too many presses, slow down")
+        }
+        // Strip ids (v1.2) resolve against the current strip only; there is none until phase 3.
+        val isStripId = keyId.startsWith(STRIP_PREFIX) || keyId.startsWith(FN_PREFIX)
+        val route = if (isStripId) null else deck.config.findKey(keyId)?.let { routeKeyPress(it, message.gesture ?: Gestures.TAP) }
+        val action = when (route) {
+            is KeyRoute.Done -> return reply(route.ok, route.message)
+            is KeyRoute.Run -> route.action
+            null -> {
+                sendError(session, ErrorCodes.UNKNOWN_KEY, "No key \"${keyId.take(64)}\" in the current ${if (isStripId) "strip" else "profile"}")
+                return reply(false, "This key no longer exists")
+            }
+        }
+        scope.launch(actionDispatcher) {
+            when (val outcome = execution.run(action)) {
+                // No command on this computer: answered, but not a key failure (as in the reference).
+                is RunOutcome.Unavailable -> reply(false, outcome.message)
+                is RunOutcome.Ran -> {
+                    if (!outcome.ok) {
+                        logger.warn("Key \"$keyId\" failed: ${outcome.message ?: "unknown error"}")
+                        events.keyFailed(KeyFailure(keyId, outcome.message ?: ActionExecution.ACTION_FAILED, outcome.accessibilityBlocked))
+                    }
+                    reply(outcome.ok, outcome.message)
+                }
+                is RunOutcome.Threw -> {
+                    logger.error("Key \"$keyId\" threw: ${outcome.error.message}")
+                    events.keyFailed(KeyFailure(keyId, ActionExecution.ACTION_FAILED, accessibilityBlocked = false))
+                    reply(false, ActionExecution.ACTION_FAILED)
+                }
+            }
+        }
+    }
+
+    private fun rateLimitedPresses(session: Session) =
+        sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_PRESSES_PER_SECOND} presses per second")
+
+    // ---- images, slides, input ----
+
+    private fun handleGetImage(session: Session, hash: String) {
+        if (!stillPaired(session)) return
+        if (!session.imageLimiter.tryAcquire()) {
+            return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND} image requests per second")
+        }
+        // Only images of the current profile are served.
+        val bytes = deck.images.byHash[hash] ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")
+        send(session, ServerMessage.Image(hash, IMAGE_MIME, Base64.getEncoder().encodeToString(bytes)))
+    }
+
+    private fun handleSlide(session: Session, message: ClientMessage.Slide) {
+        if (!stillPaired(session)) return
+        if (!session.slideLimiter.tryAcquire()) {
+            return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_SLIDES_PER_SECOND} slides per second")
+        }
+        // The Touch strip arrives in phase 3: no slider exists yet.
+        sendError(session, ErrorCodes.UNKNOWN_KEY, "No slider \"${message.id.take(64)}\" in the current strip")
+    }
+
+    /** Checks at arrival (pairing, limits); the injection itself is queued so events keep their order. */
+    private fun handleRemoteInput(session: Session, message: ClientMessage) {
+        if (!stillPaired(session)) return
+        if (remoteInput == null) return sendError(session, ErrorCodes.FEATURE_DISABLED, "Remote input is not available")
+        val motion = message is ClientMessage.Pointer || message is ClientMessage.Scroll
+        if (!(if (motion) session.motionLimiter else session.inputLimiter).tryAcquire()) {
+            return rateLimitedQuietly(session, if (motion) "pointer/scroll" else "click/typing")
+        }
+        session.usedRemoteInput = true
+        session.input.trySend(message)
+    }
+
+    private suspend fun inject(session: Session, message: ClientMessage) {
+        val input = remoteInput ?: return
+        val outcome = when (message) {
+            is ClientMessage.Pointer -> input.pointer(message.dx.toDouble(), message.dy.toDouble())
+            is ClientMessage.Scroll -> input.scroll(message.dx.toDouble(), message.dy.toDouble())
+            is ClientMessage.Click -> input.click(
+                PointerButton.entries.first { it.wire == message.button },
+                ClickState.entries.first { it.wire == message.state },
+            )
+            is ClientMessage.TypeText -> input.typeText(message.text)
+            is ClientMessage.TypeKey -> input.typeKey(message.key, message.modifiers.map { m -> Modifier.entries.first { it.wire == m } })
+            else -> InputOutcome.OK
+        }
+        if (!outcome.ok) sendError(session, ErrorCodes.FEATURE_DISABLED, outcome.message ?: "Remote input failed")
+    }
+
+    /** Excess remote input is dropped; RATE_LIMITED is sent at most once per second. */
+    private fun rateLimitedQuietly(session: Session, what: String) {
+        val now = clock.nowMillis()
+        if (session.lastRateLimitedErrorAt != Long.MIN_VALUE && now - session.lastRateLimitedErrorAt < RATE_LIMITED_ERROR_INTERVAL_MS) return
+        session.lastRateLimitedErrorAt = now
+        sendError(session, ErrorCodes.RATE_LIMITED, "Too many $what messages per second")
+    }
+
+    // ---- plumbing ----
+
+    private fun stillPaired(session: Session): Boolean {
+        val device = session.device ?: return false
+        if (pairing.isStillPaired(device.deviceId, device.tokenHash)) return true
+        fail(session, ErrorCodes.PAIRING_REQUIRED, UNPAIRED, CloseCodes.PAIRING_REQUIRED)
+        return false
+    }
+
+    private fun authenticatedSessions(): List<Session> = sessions.filter { it.device != null && !it.closing }
+
+    private fun notifyConnections() {
+        mutableConnected.value = authenticatedSessions().mapNotNull { s -> s.device?.let { ConnectedDevice(it.deviceId, it.deviceName) } }
+    }
+
+    private fun send(session: Session, message: ServerMessage) {
+        session.outgoing.trySend(Outgoing.Text(RemoteProtocol.encode(message)))
+    }
+
+    private fun sendError(session: Session, code: String, message: String) = send(session, ServerMessage.Error(code, message))
+
+    /** Sends the error, then closes with [closeCode]; nothing else is processed on this connection. */
+    private fun fail(session: Session, code: String, message: String, closeCode: Int) {
+        val wasAuthenticated = synchronized(session) {
+            if (session.closing) return
+            sendError(session, code, message)
+            val counted = session.device != null
+            session.closing = true
+            session.enqueueClose(closeCode.toShort(), code)
+            counted
+        }
+        if (wasAuthenticated) notifyConnections()
+    }
+
+    private fun deckOf(config: ProfileConfig, images: ProfileImages): Deck {
+        val wire = toWireProfile(config, images.byKey, platform)
+        return Deck(config, images, wire, RemoteProtocol.encode(ServerMessage.Layout(wire)))
+    }
+
+    companion object {
+        /** What the phase-1 server advertises (remote input needs the user's opt-in in settings.json). */
+        val DEFAULT_FEATURES: List<String> = listOf(ServerFeatureNames.GESTURES)
+
+        const val IMAGE_MIME = "image/png"
+        const val STRIP_PREFIX = "strip:"
+        const val FN_PREFIX = "fn:"
+        private const val UNPAIRED = "This phone was unpaired on the computer."
+        private const val RATE_LIMITED_ERROR_INTERVAL_MS = 1_000L
+
+        private fun typeOf(message: ClientMessage): String = when (message) {
+            is ClientMessage.Hello -> "hello"
+            is ClientMessage.Pair -> "pair"
+            is ClientMessage.Press -> "press"
+            is ClientMessage.SelectProfile -> "selectProfile"
+            is ClientMessage.Pointer -> "pointer"
+            is ClientMessage.Scroll -> "scroll"
+            is ClientMessage.Click -> "click"
+            is ClientMessage.TypeText -> "typeText"
+            is ClientMessage.TypeKey -> "typeKey"
+            is ClientMessage.Slide -> "slide"
+            is ClientMessage.CameraStatus -> "cameraStatus"
+            is ClientMessage.GetImage -> "getImage"
+        }
+    }
+}
