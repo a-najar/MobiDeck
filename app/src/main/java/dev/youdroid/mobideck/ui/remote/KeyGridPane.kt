@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -90,12 +91,17 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     val trackpad = rememberTrackpadMode(state)
+    val webcam = rememberWebcamMode(state) // v1.5: one rail mode at a time (opening one closes the other)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight
-        val rail = @Composable { DeckRail(state, profile.visiblePages.size, actions, landscape, onSettings = { settingsOpen = true }, trackpad = trackpad) }
+        val rail = @Composable { DeckRail(state, profile.visiblePages.size, actions, landscape, onSettings = { settingsOpen = true }, modes = RailModes(trackpad, webcam)) }
         val deck = @Composable { modifier: Modifier ->
             Box(modifier) {
-                if (trackpad.isOpen) TrackpadPane(state.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize()) else DeckArea(state, profile, actions, Modifier.fillMaxSize())
+                when {
+                    webcam.isOpen -> WebcamRoute(onClose = webcam::close, modifier = Modifier.fillMaxSize())
+                    trackpad.isOpen -> TrackpadPane(state.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize())
+                    else -> DeckArea(state, profile, actions, Modifier.fillMaxSize())
+                }
                 if (settingsOpen) {
                     DeckSettingsPanel(
                         stripPosition = state.stripPosition,
@@ -289,17 +295,20 @@ internal fun KeyGrid(
     val gap = DeckTheme.spacing.sm
     val keyMax = DeckTheme.sizes.keyMax
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val cellWidth = cellSize(maxWidth, columns, gap)
-        val cellHeight = cellSize(maxHeight, rows, gap)
+        // A 5×3 deck on a portrait phone leaves most of the screen empty, so reflow to 3×5 when
+        // that gives bigger keys. Keys keep their reading order (slot n stays the n-th key).
+        val grid = bestGrid(columns, rows, maxWidth.value, maxHeight.value, gap.value)
+        val cellWidth = cellSize(maxWidth, grid.columns, gap)
+        val cellHeight = cellSize(maxHeight, grid.rows, gap)
         // As big as the space allows. Keys may grow a little wider than tall to use a wide
         // screen, but never so much that they stop reading as keys.
         val keyHeight = minOf(cellHeight, cellWidth * MAX_KEY_ASPECT, keyMax)
         val keyWidth = min(cellWidth, keyHeight * MAX_KEY_ASPECT)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            repeat(rows) { row ->
+            repeat(grid.rows) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(columns) { column ->
-                        val key = page.keyAt(row * columns + column)
+                    repeat(grid.columns) { column ->
+                        val key = page.keyAt(row * grid.columns + column)
                         Box(Modifier.size(keyWidth, keyHeight)) {
                             if (key == null) {
                                 DeckKeyPlaceholder(Modifier.fillMaxSize())
@@ -314,9 +323,13 @@ internal fun KeyGrid(
     }
 }
 
+/** The rail's full-area modes (v1.4 trackpad, v1.5 webcam); at most one is open. */
+@Stable
+private class RailModes(val trackpad: TrackpadMode, val webcam: WebcamMode)
+
 /** Disconnect + connection status at one end, page navigation in the middle. */
 @Composable
-private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit, trackpad: TrackpadMode) {
+private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit, modes: RailModes) {
     val spacing = DeckTheme.spacing
     val railModifier = Modifier.background(DeckTheme.colors.surface)
     // The spacer comes from the Row/Column scope so it can take the remaining space.
@@ -325,7 +338,8 @@ private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDe
         DeckIconButton(DeckIcons.Power, stringResource(R.string.remote_disconnect), onClick = actions.onDisconnect)
         ConnectionDot(state.connection)
         DeckIconButton(DeckIcons.Settings, stringResource(R.string.remote_settings), onClick = onSettings)
-        TrackpadRailButton(trackpad)
+        TrackpadRailButton(modes.trackpad, onOpen = modes.webcam::close)
+        WebcamRailButton(modes.webcam, onOpen = modes.trackpad::close)
         flexSpace()
         if (pageCount > 1) {
             val index = state.pageIndex

@@ -501,3 +501,110 @@ A desktop-only format (never sent to the phone): one UTF-8 JSON file, `*.mobidec
 
 v1.4 appends the rows `live`, `meeting`, `input` and `deck` to the v1.3 icon table above. A
 client that predates them falls back to `glyph` / label exactly as for any unknown name.
+
+---
+
+# v1.5 — phone as the Mac's webcam (additive)
+
+The phone's camera becomes a camera on the Mac ("MobiDeck Camera", a macOS Camera Extension).
+Backward compatible like v1.4: the handshake still says `"v": 1`, and the gating rule is the same —
+a client sends `cameraStatus` (or a binary frame) **only** while the server advertises `camera`.
+
+```
+phone ──(WebSocket: cameraStatus + binary JPEG)──▶ companion ──(loopback TCP)──▶ Camera Extension ──▶ Mac apps
+phone ◀──────────(cameraDemand)────────────────── companion ◀──(demand)─────── Camera Extension
+```
+
+The trust model is unchanged: the phone still never sends a command. It only ever sends pictures,
+and only while a Mac app is actually using the camera and the user has Webcam mode open on the phone.
+
+## Features
+
+| side | feature | meaning |
+|---|---|---|
+| server | `camera` | advertised on macOS whenever the companion runs its camera relay (always, on macOS); never on other platforms. Allows `cameraStatus` and binary frames |
+| client | `camera` | the client has a Webcam mode. Only such clients get `cameraDemand` |
+
+## Server → client: `cameraDemand`
+
+```jsonc
+{ "type": "cameraDemand", "want": true, "width": 1280, "height": 720, "fps": 30 }
+```
+
+- Sent right after the connect-time messages (`layout`, `strip`, `profiles`) to a client that listed
+  `camera` (when the server advertises it), and again whenever the demand that client should follow
+  changes. Each message **replaces** the previous demand.
+- `want` — a Mac app is using the camera and **this** phone may stream. `width` / `height` / `fps` are
+  the consumer's preferred size and rate (default **1280×720 @ 30**; `fps` ≤ 30). Clients treat them as
+  a target, not a contract: send what the camera gives that is closest, never more than 30 fps.
+- While one phone streams, every other phone gets `want: false` (see "One phone at a time").
+- When the extension isn't running, `want` is `false` — unless a local consumer wants video (below).
+- **Local consumers (no wire change).** The demand may also come from consumers on the Mac itself:
+  the desktop's "MobiDeck Webcam" window while it is open, and viewers of the companion's loopback
+  MJPEG stream (`http://127.0.0.1:7720/webcam.mjpg`, used through OBS's Virtual Camera). The demand
+  phones get is the union: when the extension asks, its size and rate are used; otherwise a local
+  consumer asks for **1280×720 @ 30**. Phones can't tell the sources apart and need no change.
+
+## Client → server: `cameraStatus` (feature `camera`)
+
+```jsonc
+{ "type": "cameraStatus", "streaming": true, "facing": "back" }   // facing: "front" | "back"
+```
+
+- `streaming: true` — the client starts (or keeps) sending frames; re-sent with the new `facing` when
+  the user flips cameras. `streaming: false` — it stopped (Webcam mode closed, demand gone, paused).
+- Malformed → `BAD_MESSAGE` (stays open). Without the `camera` feature → `FEATURE_DISABLED`.
+  More than 10 per second are dropped (`RATE_LIMITED`, at most once per second).
+
+## Frames: binary WebSocket messages
+
+- Every **binary** message from a client is **one complete JPEG** (starts with `FF D8`). No header,
+  no wrapper; frames are forwarded to the Mac byte-for-byte and never re-encoded.
+- A frame is accepted only when **all** hold: the client is authenticated; its latest `cameraStatus`
+  said `streaming: true`; it is the current streamer; the server advertises `camera`; and the current
+  demand's `want` is `true`. Any other binary message from an authenticated client is **dropped
+  silently** (a few frames in flight while the demand turns off are normal). A binary message before
+  authentication is `BAD_MESSAGE` and closes 4001, like any other message before `hello`/`pair`.
+- **Size:** ≤ **1 MiB** per frame. A larger frame is dropped and answered with `error` `BAD_MESSAGE`
+  (at most one such error per second, connection stays open). Binary messages over **2 MiB** close the
+  connection with 1009. The 64 KiB limit for **text** frames is unchanged (1009).
+- **Rate:** ≤ **30 frames per second** (sliding one-second window). Excess frames are dropped silently.
+- **Not JPEG** (no `FF D8`): dropped with `BAD_MESSAGE` (at most one per second).
+- **Orientation:** frames are upright for how the phone is held (a phone held in landscape sends
+  landscape frames), scaled to fit inside the demanded `width × height`. The front camera is **not**
+  mirrored: the Mac shows what others see. (Video apps mirror the self-view themselves.)
+- **Backpressure (client):** a client must never queue more than about two frames; it drops new frames
+  while the socket's send queue is backed up rather than buffering. Latency beats completeness.
+
+## One phone at a time
+
+The most recent `cameraStatus streaming: true` wins. The previous streamer (and every other camera
+client) gets `cameraDemand want: false` and must stop; its frames are dropped. When the streamer sends
+`streaming: false` or disconnects, the others get the real demand back and may start again.
+
+## Companion ↔ camera extension (loopback, macOS)
+
+Not part of the phone protocol; documented here because both ends live in this repository
+(`desktop-companion/src/camera/`, `mac-camera/`).
+
+- The **extension** listens on **127.0.0.1:7719** only. The companion connects as a client and
+  reconnects forever with back-off 1 s → 2 s → 4 s → 8 s → 10 s (capped) while it runs; it never
+  listens on that port. (`MOBIDECK_CAMERA_PORT` overrides the port for development.)
+- Framing, both directions: `[1 byte type][4-byte big-endian length][payload]`, payload ≤ **2 MiB**;
+  a larger length closes the connection. Unknown types are ignored.
+
+| type | direction | payload |
+|---|---|---|
+| `0x02` | companion → extension | UTF-8 JSON control. The **first** message on every connection is `{"hello":"mobideck","v":1}`; then `{"source":"<phone name>"}` / `{"source":null}` whenever the streaming phone changes (also right after the hello) |
+| `0x01` | companion → extension | one JPEG frame, exactly as the phone sent it |
+| `0x10` | extension → companion | UTF-8 JSON `{"want":bool,"width":int,"height":int,"fps":int}` whenever a client app starts/stops using the camera (it may also send the current state right after the hello). The companion turns it into `cameraDemand` |
+
+- The companion drops frames instead of queueing more than ~2 MiB on this socket.
+- The companion sends frames to the extension only while the extension's own demand says `want: true`
+  (frames that only local consumers asked for are not forwarded to it).
+- While the companion is not connected, it treats the demand as `want: false`.
+
+## Error codes (v1.5)
+
+No new codes: `BAD_MESSAGE` (bad `cameraStatus`, oversized or non-JPEG frame — connection stays open)
+and `FEATURE_DISABLED` (`cameraStatus` without the `camera` feature).

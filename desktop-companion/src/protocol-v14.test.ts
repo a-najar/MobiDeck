@@ -106,7 +106,7 @@ describe('message tables', () => {
   it('every v1.4 client message needs auth and the right feature', () => {
     for (const type of ['selectProfile', 'pointer', 'scroll', 'click', 'typeText', 'typeKey']) assert.ok(AUTHENTICATED_TYPES.has(type), type);
     assert.ok(!AUTHENTICATED_TYPES.has('hello'));
-    assert.deepEqual(FEATURE_FOR_MESSAGE, { selectProfile: 'profiles', pointer: 'pointer', scroll: 'pointer', click: 'pointer', typeText: 'keyboard', typeKey: 'keyboard' });
+    assert.deepEqual(FEATURE_FOR_MESSAGE, { selectProfile: 'profiles', pointer: 'pointer', scroll: 'pointer', click: 'pointer', typeText: 'keyboard', typeKey: 'keyboard', cameraStatus: 'camera' });
   });
 });
 

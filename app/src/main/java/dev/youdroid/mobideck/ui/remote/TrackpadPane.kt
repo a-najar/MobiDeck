@@ -126,15 +126,22 @@ internal fun rememberTrackpadMode(state: RemoteDeckUiState): TrackpadMode {
     return remember(available, open) { TrackpadMode(available, open) }
 }
 
-/** The rail's entry point; only there when the desktop allows remote input. */
+/** The rail's entry point; only there when the desktop allows remote input. [onOpen] runs before it opens. */
 @Composable
-internal fun TrackpadRailButton(mode: TrackpadMode) {
+internal fun TrackpadRailButton(mode: TrackpadMode, onOpen: () -> Unit = {}) {
     if (!mode.available) return
     val icon = deckSymbol(if (mode.isOpen) "grid" else "trackpad") ?: return
     DeckIconButton(
         icon,
         stringResource(if (mode.isOpen) R.string.trackpad_close else R.string.trackpad_open),
-        onClick = { if (mode.isOpen) mode.close() else mode.open() },
+        onClick = {
+            if (mode.isOpen) {
+                mode.close()
+            } else {
+                onOpen()
+                mode.open()
+            }
+        },
     )
 }
 

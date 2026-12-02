@@ -4,7 +4,7 @@
 // Running as a real app means macOS attributes keystrokes to "MobiDeck" in Accessibility,
 // instead of to whatever terminal or IDE happened to run `npm start`.
 
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import { homedir } from 'node:os';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,10 @@ import type { CompanionHandle, Logger } from '../src/companion.ts';
 import { DEFAULT_PORT } from '../src/protocol.ts';
 import { defaultDataDir } from '../src/storage.ts';
 import { detectResponsibleApp } from '../src/responsible-app.ts';
+import { cameraRelayPortFromEnv } from '../src/camera/relay-client.ts';
+import { webcamHttpPortFromEnv } from '../src/camera/mjpeg-server.ts';
+import { webcamView } from './webcam-model.ts';
+import type { WebcamWindowResult } from './webcam-model.ts';
 import { platformFromNode } from '../src/actions/types.ts';
 import { createAppCatalog, discoverInstalledApps } from '../src/apps/installed-apps.ts';
 import { loadMacIcons } from '../src/apps/app-icons.ts';
@@ -133,6 +137,8 @@ let iconQueue: Promise<unknown> = Promise.resolve();
 let companion: CompanionHandle | undefined;
 let tray: Tray | undefined;
 let win: BrowserWindow | undefined;
+/** v1.5 "MobiDeck Webcam": the phone's video, for OBS Window Capture. Open = camera demand. */
+let webcamWin: BrowserWindow | undefined;
 let stripPreviewActive = false;
 
 function accessibilityState(): AppState['accessibility'] {
@@ -166,6 +172,12 @@ async function startOrRetry(): Promise<void> {
       // Development runs can stay invisible to phones on the network (no mDNS announcement).
       ...(process.env['MOBIDECK_NO_MDNS'] === '1' ? { advertise: false } : {}),
       ...(responsibleApp ? { responsibleApp } : {}),
+      // v1.5: phone-as-webcam relay to the macOS Camera Extension (always on for macOS).
+      // MOBIDECK_CAMERA_PORT points development runs at a fake extension instead of 7719.
+      ...(isMac ? { camera: { port: cameraRelayPortFromEnv() } } : {}),
+      // The "OBS route": a loopback-only MJPEG stream + page on 127.0.0.1:7720
+      // (MOBIDECK_WEBCAM_HTTP_PORT overrides it). If the port is taken, only that route is off.
+      ...(isMac ? { webcamHttp: { port: webcamHttpPortFromEnv(), placeholderJpegPath: join(appRoot, 'assets', 'webcam-placeholder.jpg') } } : {}),
       events: {
         pairingCodeChanged: (code) => {
           state.pairingCode = code;
@@ -199,9 +211,14 @@ async function startOrRetry(): Promise<void> {
           publish();
           notifyProfilesChanged();
         },
+        cameraChanged: () => notifyWebcamChanged(),
       },
     });
     if (stripPreviewActive) companion.holdStripPreview(true);
+    if (webcamWin && !webcamWin.isDestroyed()) {
+      companion.setWebcamWindowOpen(true);
+      reloadWebcamWindow(); // the stream it showed ended with the previous companion
+    }
     state.status = 'running';
     state.serverName = companion.serverName;
     state.port = companion.port;
@@ -224,6 +241,63 @@ async function startOrRetry(): Promise<void> {
     showWindow();
   }
   publish();
+  notifyWebcamChanged();
+}
+
+/** v1.5: the read-only "Webcam" card (its own channel: it updates about once a second while streaming). */
+function notifyWebcamChanged(): void {
+  if (win && !win.isDestroyed()) win.webContents.send('mobideck:webcam', webcamView(companion?.cameraStatus()));
+}
+
+/** Opens (or brings forward) the "MobiDeck Webcam" window: the loopback page, letterboxed on black. */
+function openWebcamWindow(): WebcamWindowResult {
+  if (webcamWin && !webcamWin.isDestroyed()) {
+    webcamWin.show();
+    webcamWin.focus();
+    return { ok: true };
+  }
+  const url = companion?.cameraStatus()?.streamUrl;
+  if (!companion || !url) return { ok: false, message: 'The local webcam stream is not running (is port 7720 in use?).' };
+  const target = new BrowserWindow({
+    width: 1280,
+    height: 720,
+    useContentSize: true,
+    minWidth: 320,
+    minHeight: 180,
+    resizable: true,
+    fullscreenable: true,
+    title: 'MobiDeck Webcam',
+    backgroundColor: '#000000',
+    autoHideMenuBar: true,
+    // macOS: no title bar (the window buttons appear on hover); the page itself is draggable.
+    ...(isMac ? { frame: false, titleBarStyle: 'customButtonsOnHover' as const } : {}),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+  webcamWin = target;
+  target.removeMenu();
+  target.setAspectRatio(16 / 9);
+  // OBS Window Capture finds the window by this title; the page can't change it.
+  target.on('page-title-updated', (event) => event.preventDefault());
+  target.on('closed', () => {
+    if (webcamWin === target) webcamWin = undefined;
+    companion?.setWebcamWindowOpen(false);
+    notifyWebcamChanged();
+  });
+  companion.setWebcamWindowOpen(true);
+  void target.loadURL(url).catch((error: unknown) => logger.warn(`Webcam window: ${(error as Error).message}`));
+  notifyWebcamChanged();
+  return { ok: true };
+}
+
+function reloadWebcamWindow(): void {
+  const url = companion?.cameraStatus()?.streamUrl;
+  if (webcamWin && !webcamWin.isDestroyed() && url) void webcamWin.loadURL(url).catch(() => undefined);
 }
 
 function notifyDeckChanged(): void {
@@ -472,6 +546,14 @@ function registerIpc(): void {
     companion.setSettings(merged.settings);
     logger.info(`Remote input ${merged.settings.remoteInput.enabled ? 'enabled' : 'disabled'} (pointer speed ${merged.settings.remoteInput.pointerSpeed})`);
     return { ok: true, view: remoteInputView(merged.settings.remoteInput) };
+  });
+  ipcMain.handle('mobideck:webcam-get', (event) => (fromOurWindow(event) ? webcamView(companion?.cameraStatus()) : undefined));
+  ipcMain.handle('mobideck:webcam-window', (event): WebcamWindowResult => (fromOurWindow(event) ? openWebcamWindow() : { ok: false, message: 'Not allowed.' }));
+  ipcMain.handle('mobideck:webcam-copy-url', (event) => {
+    const url = companion?.cameraStatus()?.streamUrl;
+    if (!fromOurWindow(event) || !url) return false;
+    clipboard.writeText(url);
+    return true;
   });
   registerProfileIpc();
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.5 Webcam mode (the phone as the Mac's camera). A separate file so parallel tracks don't collide in strings.xml. -->
+<resources>
+    <string name="webcam_open">Use as webcam</string>
+    <string name="webcam_close">Back to keys</string>
+    <string name="webcam_title">Webcam</string>
+    <string name="webcam_flip_to_front">Switch to the front camera</string>
+    <string name="webcam_flip_to_back">Switch to the back camera</string>
+    <string name="webcam_stop">Stop</string>
+    <string name="webcam_resume">Resume</string>
+    <string name="webcam_preview">Camera preview</string>
+    <string name="webcam_status_waiting">Waiting for the Mac: open the Webcam window or OBS</string>
+    <string name="webcam_status_streaming">Streaming to %1$s · %2$d fps</string>
+    <string name="webcam_status_paused">Stopped. Nothing is sent to the Mac.</string>
+    <string name="webcam_status_permission">Camera access needed</string>
+    <string name="webcam_status_unavailable">Not available on this computer</string>
+    <string name="webcam_status_failed">Couldn\'t open the camera</string>
+    <string name="webcam_waiting_hint">On the Mac, open MobiDeck’s Webcam window, or add its webcam stream to OBS and start OBS’s Virtual Camera. The camera turns on only while something on the Mac is watching.</string>
+    <string name="webcam_paused_hint">Tap Resume to send video again.</string>
+    <string name="webcam_permission_explanation">To use this phone as your Mac\'s webcam, MobiDeck needs the camera. Video goes only to the Mac you\'re connected to, only while Webcam mode is open and a Mac app is using the camera. Nothing is recorded or stored.</string>
+    <string name="webcam_permission_allow">Allow camera</string>
+    <string name="webcam_permission_settings">Open settings</string>
+    <string name="webcam_permission_denied">Camera access is off. Allow it, or turn it on in Settings › Apps › MobiDeck › Permissions.</string>
+    <string name="webcam_unavailable_hint">Update MobiDeck on the Mac and install its camera extension to use this phone as a webcam.</string>
+    <string name="webcam_failed_hint">Another app may be using the camera. Close it, then switch cameras or tap Resume.</string>
+</resources>

@@ -239,6 +239,17 @@ everywhere else:
 - **Previews.** Gate IME and focus side effects on `LocalInspectionMode`, because the preview
   renderer draws a soft keyboard for any focused text field.
 
+### Webcam mode (v1.5)
+
+`ui/remote/WebcamPane.kt` replaces the deck area like trackpad mode (one rail mode at a time;
+opening one closes the other). Its rail button (the `camera` symbol) shows only while the desktop
+advertises `camera`. Header: back arrow, title, flip (`repeat` symbol). Body: one `surfaceRaised`
+panel on `shapes.large` holding the live preview while streaming, otherwise a muted `camera` /
+`camera-off` symbol and one sentence saying what it waits for. Footer: a polite live-region status
+line ("Waiting for a Mac app to use the camera" / "Streaming to <Mac> · 30 fps") and Stop / Resume.
+The camera permission is asked only here, after an explanation, never at launch. The camera is
+bound only while frames are wanted; the preview view keeps the screen on by itself.
+
 Settings that belong to the *desktop* rather than the phone go in the Deck settings panel
 (`DeckSettingsPanel`) as their own section, built from existing components. Example: the v1.4
 deck (profile) switcher, `ui/remote/ProfileSwitcher.kt`. It is a `DeckSectionHeader` and a

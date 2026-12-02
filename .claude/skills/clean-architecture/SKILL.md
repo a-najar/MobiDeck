@@ -44,6 +44,9 @@ Feature-first packaging is fine (`feature/library/{domain,data,ui}`). The rule i
 | Remote screen state + intents | ui | `ui/remote/RemoteDeckViewModel` (`RemoteDeckUiState`, `RemoteDeckActions`) |
 | Local-network permission, keep-screen-on, Settings intent | ui route (platform glue) | `ui/remote/RemoteDeckRoute` |
 | Wiring (app-scoped remote link survives rotation) | di | `di/AppContainer`, created by `MobiDeckApplication` |
+| v1.5 Webcam mode: demand/phase state machine, frame pacing + backpressure, frame sizing | domain | `domain/remote/Webcam.kt` (pure, JVM-tested) |
+| Webcam mode screen state + camera permission + CameraX binding | ui | `ui/remote/WebcamViewModel`, `WebcamPane` (`WebcamRoute`), `WebcamCamera` |
+| JPEG encoding of camera frames, CameraX analyzer | platform | `platform/camera/` (`JpegFrameEncoder`, `WebcamAnalyzer`) |
 | Desktop companion (actions run here, Node, macOS + Windows) | separate project | `desktop-companion/` |
 | Entry point, edge-to-edge setup | platform | `MainActivity` |
 

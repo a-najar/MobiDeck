@@ -9,9 +9,11 @@ object ServerFeatures {
     const val PROFILES = "profiles"
     const val POINTER = "pointer"
     const val KEYBOARD = "keyboard"
+    /** v1.5: the desktop relays this phone's camera to the Mac (`cameraStatus` + binary JPEG frames). */
+    const val CAMERA = "camera"
 }
 
 /** What this app can render; sent on hello/pair (informational for the desktop). */
 object ClientFeatures {
-    val ALL: List<String> = listOf("keyState", "gestures", "folders", "followApp", "profiles", "pointer", "keyboard")
+    val ALL: List<String> = listOf("keyState", "gestures", "folders", "followApp", "profiles", "pointer", "keyboard", "camera")
 }

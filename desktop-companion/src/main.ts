@@ -8,8 +8,12 @@ import { createFileDeviceStore } from './device-store.ts';
 import { CompanionStartError, startCompanion } from './companion.ts';
 import type { Logger } from './companion.ts';
 import { defaultDataDir } from './storage.ts';
+import { platformFromNode } from './actions/types.ts';
+import { cameraRelayPortFromEnv } from './camera/relay-client.ts';
+import { webcamHttpPortFromEnv } from './camera/mjpeg-server.ts';
 
 const EXAMPLE_PROFILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'profile.example.json');
+const WEBCAM_PLACEHOLDER = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'webcam-placeholder.jpg');
 
 const logger: Logger = {
   info: (m) => console.log(`[mobideck] ${m}`),
@@ -42,6 +46,11 @@ async function start(dataDir: string, args: string[]): Promise<void> {
       logger,
       // The first code is printed with the banner below; later rotations are printed here.
       events: { pairingCodeChanged: printPairingCode },
+      // v1.5: phone-as-webcam relay to the macOS Camera Extension (always on for macOS).
+      // The loopback MJPEG stream for OBS (127.0.0.1:7720, MOBIDECK_WEBCAM_HTTP_PORT overrides it).
+      ...(platformFromNode(process.platform) === 'mac'
+        ? { camera: { port: cameraRelayPortFromEnv() }, webcamHttp: { port: webcamHttpPortFromEnv(), placeholderJpegPath: WEBCAM_PLACEHOLDER } }
+        : {}),
     });
   } catch (error) {
     if (error instanceof CompanionStartError) {

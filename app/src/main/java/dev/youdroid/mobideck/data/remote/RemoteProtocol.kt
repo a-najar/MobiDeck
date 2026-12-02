@@ -1,6 +1,8 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.domain.remote.CameraDemand
 import dev.youdroid.mobideck.domain.remote.ClientFeatures
+import dev.youdroid.mobideck.domain.remote.WebcamRules
 import dev.youdroid.mobideck.domain.remote.KeyGesture
 import dev.youdroid.mobideck.domain.remote.RemoteKey
 import dev.youdroid.mobideck.domain.remote.RemotePage
@@ -113,6 +115,11 @@ internal sealed interface ClientMessage {
     @SerialName("slide")
     data class Slide(val id: String, val value: Float) : ClientMessage
 
+    /** v1.5 (feature `camera`): this phone started / stopped streaming; facing is front|back. */
+    @Serializable
+    @SerialName("cameraStatus")
+    data class CameraStatus(val streaming: Boolean, val facing: String) : ClientMessage
+
     /** v1.1: ask for the PNG behind a key's `image` hash. */
     @Serializable
     @SerialName("getImage")
@@ -184,6 +191,16 @@ internal sealed interface ServerMessage {
     @Serializable
     @SerialName("sliderValue")
     data class SliderValue(val id: String, val value: Float) : ServerMessage
+
+    /** v1.5: what the Mac's camera consumers want; mapped (and clamped) by [toDomain]. */
+    @Serializable
+    @SerialName("cameraDemand")
+    data class CameraDemandDto(
+        val want: Boolean = false,
+        val width: Int = CameraDemand.NONE.width,
+        val height: Int = CameraDemand.NONE.height,
+        val fps: Int = CameraDemand.NONE.fps,
+    ) : ServerMessage
 
     /** v1.1: base64 PNG for a hash. Verified against the hash before use — see [verifiedImageBytes]. */
     @Serializable
@@ -326,3 +343,15 @@ internal fun takeGraphemes(text: String, max: Int): String {
     val count = text.codePointCount(0, text.length)
     return if (count <= max) text else text.substring(0, text.offsetByCodePoints(0, max))
 }
+
+private const val MIN_CAMERA_SIDE = 16
+private const val MAX_CAMERA_WIDTH = 7680
+private const val MAX_CAMERA_HEIGHT = 4320
+
+/** v1.5: sizes are clamped to sane bounds and fps to the 30 fps the desktop accepts. */
+internal fun ServerMessage.CameraDemandDto.toDomain() = CameraDemand(
+    want = want,
+    width = width.coerceIn(MIN_CAMERA_SIDE, MAX_CAMERA_WIDTH),
+    height = height.coerceIn(MIN_CAMERA_SIDE, MAX_CAMERA_HEIGHT),
+    fps = fps.coerceIn(1, WebcamRules.MAX_FPS),
+)

@@ -3,6 +3,7 @@
 
 import type { IpcRendererEvent } from 'electron';
 import type { RemoteInputApi } from './remote-input-model.ts';
+import type { WebcamApi, WebcamView, WebcamWindowResult } from './webcam-model.ts';
 import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, ClipboardSettingsView, DeckResult, KeyStepsResult, MobiDeckApi, PickedPathView, StepDescription, StripPreview } from './model.ts';
 import type { DeckExportResult, PreviewOutcome, ProfileOutcome, ProfilesView } from './model.ts';
 
@@ -77,3 +78,18 @@ const remoteInputApi: RemoteInputApi = {
   set: (next) => ipcRenderer.invoke('mobideck:remote-input-set', { enabled: next.enabled === true, pointerSpeed: Number(next.pointerSpeed) }) as ReturnType<RemoteInputApi['set']>,
 };
 contextBridge.exposeInMainWorld('mobideckRemoteInput', remoteInputApi);
+
+// v1.5: the "Webcam" card (relay status, the Webcam window and the loopback stream for OBS).
+const webcamApi: WebcamApi = {
+  get: () => ipcRenderer.invoke('mobideck:webcam-get') as Promise<WebcamView | undefined>,
+  onChange(listener) {
+    const handler = (_event: IpcRendererEvent, view: WebcamView | undefined): void => listener(view);
+    ipcRenderer.on('mobideck:webcam', handler);
+    return () => {
+      ipcRenderer.off('mobideck:webcam', handler);
+    };
+  },
+  openWindow: () => ipcRenderer.invoke('mobideck:webcam-window') as Promise<WebcamWindowResult>,
+  copyUrl: () => ipcRenderer.invoke('mobideck:webcam-copy-url') as Promise<boolean>,
+};
+contextBridge.exposeInMainWorld('mobideckWebcam', webcamApi);

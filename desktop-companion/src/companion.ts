@@ -1,7 +1,7 @@
 // The companion as a library: everything `mobideck start` does, minus the terminal output.
 // Used by the CLI (src/main.ts) and by the desktop app (app/main.ts), which share ~/.mobideck.
 
-import { chmodSync, copyFileSync, existsSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { formatErrors, loadConfigFile, watchConfigFile } from './config.ts';
@@ -47,9 +47,16 @@ import { createProfileManager } from './profiles/manager.ts';
 import type { ProfileManager } from './profiles/manager.ts';
 import { buildPairingUri } from './profiles/pairing-uri.ts';
 import { resolveUserPath } from './images/source.ts';
+import { createCameraRelay } from './camera/relay-client.ts';
+import type { CameraRelayOptions } from './camera/relay-client.ts';
+import { createCameraService } from './camera/service.ts';
+import type { CameraService, CameraStatus } from './camera/service.ts';
+import { startWebcamHttpServer } from './camera/mjpeg-server.ts';
+import type { WebcamHttpServer } from './camera/mjpeg-server.ts';
 
 export type { ConnectedDevice, Logger } from './server.ts';
 export type { StripPreview } from './strip/service.ts';
+export type { CameraStatus } from './camera/service.ts';
 
 export interface KeyFailure {
   keyId: string;
@@ -86,6 +93,8 @@ export interface CompanionEvents {
   settingsError?(message: string): void;
   /** v1.4 profiles: the deck list or the active deck changed (window, phone or a file edit). */
   profilesChanged?(): void;
+  /** v1.5 webcam: extension link, demand, streaming phone or frame rate changed (≈1/s while streaming). */
+  cameraChanged?(): void;
 }
 
 export interface CompanionOptions {
@@ -117,6 +126,16 @@ export interface CompanionOptions {
   clipboardReader?: ClipboardReader;
   /** Remote input (pointer/keyboard). Tests inject a fake that records calls. */
   remoteInput?: RemoteInput;
+  /**
+   * v1.5 phone-as-webcam relay to the macOS Camera Extension (loopback TCP, default port 7719).
+   * Off unless given: the entry points enable it on macOS; tests point it at a fake extension.
+   */
+  camera?: Omit<CameraRelayOptions, 'logger'>;
+  /**
+   * v1.5 "OBS route": the loopback MJPEG stream + page (127.0.0.1 only, default port 7720).
+   * Needs `camera`; off unless given. A port that is taken only logs a warning.
+   */
+  webcamHttp?: { port: number; placeholderJpegPath: string };
 }
 
 export interface CompanionHandle {
@@ -150,6 +169,10 @@ export interface CompanionHandle {
   readonly profiles: ProfileManager;
   /** v1.4 QR pairing link for the current code (undefined without a LAN address). */
   pairingUri(): string | undefined;
+  /** v1.5 webcam status for the window; undefined when the relay is off (not macOS). */
+  cameraStatus(): CameraStatus | undefined;
+  /** v1.5: the desktop's Webcam window opened/closed (an open window is camera demand). */
+  setWebcamWindowOpen(open: boolean): void;
   stop(): Promise<void>;
 }
 
@@ -254,7 +277,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   });
   const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput, ...(responsibleApp ? { responsibleApp } : {}), onAccessibilityBlocked: () => events.accessibilityBlocked?.(responsibleApp) });
   const featuresFor = (s: MachineSettings): ServerFeature[] => [
-    ...defaultFeatures({ profiles }),
+    ...defaultFeatures({ profiles, ...(camera ? { camera } : {}) }),
     ...(s.remoteInput.enabled ? (['pointer', 'keyboard'] as const) : []),
   ];
   // v1.4 decks (track T6): profile.json is the "default" deck; settings.activeProfile picks one.
@@ -296,6 +319,15 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     loadImage: async (spec) => imageLoader.load({ kind: 'file', path: resolveUserPath(spec, dataDir, homedir()) }),
   });
 
+  // v1.5: the relay connects (and keeps reconnecting) to the extension in the background.
+  // It only starts connecting once the server is up (see startCameraRelay below).
+  const cameraRelay = options.camera ? createCameraRelay({ ...options.camera, logger }) : undefined;
+  const camera: CameraService | undefined = cameraRelay ? createCameraService(cameraRelay) : undefined;
+  const startCameraRelay = (): void => cameraRelay?.start();
+  camera?.subscribeStatus(() => {
+    if (started) events.cameraChanged?.();
+  });
+
   let server: CompanionServer | undefined;
   let current: { config: ProfileConfig; images: ProfileImages } = { config: loaded.config, images: NO_IMAGES };
   const publisher = createLayoutPublisher({
@@ -328,6 +360,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       clipboard,
       remoteInput,
       profiles,
+      ...(camera ? { camera } : {}),
       features: featuresFor(settings),
       events: {
         devicePaired: (device) => events.devicePaired?.(device),
@@ -339,6 +372,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       },
     });
   } catch (error) {
+    camera?.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new CompanionStartError('PORT_IN_USE', `Port ${options.port} is already in use.`);
     }
@@ -373,6 +407,9 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   }
   watchActiveProfile();
   started = true;
+  startCameraRelay();
+  const webcamHttp = camera && options.webcamHttp ? await startWebcamHttp(camera, options.webcamHttp, logger) : undefined;
+  let releaseWebcamWindow: (() => void) | undefined;
 
   let stopping: Promise<void> | undefined;
   return {
@@ -390,6 +427,15 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     platform,
     responsibleApp,
+    cameraStatus: () => camera?.status(),
+    setWebcamWindowOpen(open) {
+      if (!camera) return;
+      if (open) releaseWebcamWindow ??= camera.addLocalConsumer('window');
+      else {
+        releaseWebcamWindow?.();
+        releaseWebcamWindow = undefined;
+      }
+    },
     get pairingCode() {
       return pairing.code;
     },
@@ -432,7 +478,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     stop() {
       stopping ??= (async () => {
         watcher?.close();
-        await Promise.all([mdns?.stop(), liveServer.close(), publisher.idle()]);
+        await Promise.all([mdns?.stop(), liveServer.close(), publisher.idle(), webcamHttp?.close()]);
         strip.close();
         live.close();
         follow.close();
@@ -440,8 +486,27 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
         remoteInput.releaseAll();
         remoteInput.close();
         keyStates.close();
+        camera?.close();
       })();
       return stopping;
     },
   };
+}
+
+/** Starts the loopback MJPEG stream; a failure (port taken, asset missing) only costs the OBS route. */
+async function startWebcamHttp(camera: CameraService, options: { port: number; placeholderJpegPath: string }, logger: Logger): Promise<WebcamHttpServer | undefined> {
+  try {
+    const placeholderJpeg = readFileSync(options.placeholderJpegPath);
+    const server = await startWebcamHttpServer({ feed: camera, placeholderJpeg, logger, port: options.port });
+    camera.setStreamUrl(server.pageUrl);
+    return server;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    logger.warn(
+      code === 'EADDRINUSE'
+        ? `Webcam: port ${options.port} is already in use; the local stream for OBS is off.`
+        : `Webcam: the local stream for OBS is off (${(error as Error).message}).`,
+    );
+    return undefined;
+  }
 }

@@ -101,4 +101,14 @@
     <string name="pair_link_pairing">Pairing with %1$s…</string>
     <string name="pair_link_mismatch">A different computer answered than the one in the QR code, so MobiDeck didn\'t pair. Scan the code shown on %1$s again.</string>
     <string name="pair_link_code_used">That code is no longer valid. Scan the new QR code on your computer.</string>
+    <!-- In-app QR scan (phone camera apps don't open mobideck:// links) -->
+    <string name="qr_scan_button">Scan QR code</string>
+    <string name="qr_scan_title">Scan the QR code</string>
+    <string name="qr_scan_hint">Point the camera at the QR code in the MobiDeck window on your computer.</string>
+    <string name="qr_scan_not_mobideck">That isn\'t a MobiDeck pairing code. Use the one in the MobiDeck window on your computer.</string>
+    <string name="qr_scan_permission">MobiDeck needs the camera to read the QR code on your computer. Nothing is recorded or sent anywhere.</string>
+    <string name="qr_scan_permission_denied">Camera access is off. Allow it in Settings to scan, or type the computer\'s address instead.</string>
+    <string name="qr_scan_allow">Allow camera</string>
+    <string name="qr_scan_open_settings">Open Settings</string>
+    <string name="qr_scan_preview">Camera view for scanning the QR code</string>
 </resources>

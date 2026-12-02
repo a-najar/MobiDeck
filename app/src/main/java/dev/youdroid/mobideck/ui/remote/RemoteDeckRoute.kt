@@ -95,6 +95,7 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
             onSelectProfile = viewModel::onSelectProfile,
             onConfirmPairingLink = viewModel::onConfirmPairingLink,
             onDismissPairingLink = viewModel::onDismissPairingLink,
+            onPairingLink = viewModel::onPairingLink,
         ),
     )
 }

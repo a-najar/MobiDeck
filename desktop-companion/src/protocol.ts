@@ -1,4 +1,4 @@
-// Wire types and client-message validation for MobiDeck protocol v1 (through v1.4).
+// Wire types and client-message validation for MobiDeck protocol v1 (through v1.5).
 // Normative source: ../protocol/PROTOCOL.md. Pure module: no I/O.
 
 import { KEY_NAMES, MODIFIER_NAMES, isModifier } from './actions/keys.ts';
@@ -40,6 +40,21 @@ export const STUCK_BUTTON_RELEASE_MS = 10_000;
 export const HOLD_MS = 500;
 export const DOUBLE_TAP_MS = 300;
 export const MAX_FOLDER_DEPTH = 8;
+
+// ---- v1.5 camera (PROTOCOL.md "v1.5") ----
+/** A binary frame from the streaming phone is one JPEG of at most this many bytes (larger: dropped + error). */
+export const MAX_CAMERA_FRAME_BYTES = 1024 * 1024;
+/** Frames above this rate are dropped silently. */
+export const MAX_CAMERA_FPS = 30;
+/**
+ * Hard WebSocket payload cap while the camera feature is on (ws closes 1009 above it). Text frames
+ * stay bound by MAX_FRAME_BYTES; binary frames between 1 and 2 MiB are dropped with an error.
+ */
+export const MAX_BINARY_FRAME_BYTES = 2 * 1024 * 1024;
+/** cameraStatus messages per second (connection stays open; excess dropped). */
+export const MAX_CAMERA_STATUS_PER_SECOND = 10;
+export const CAMERA_FACINGS = ['front', 'back'] as const;
+export type CameraFacing = (typeof CAMERA_FACINGS)[number];
 
 export const ErrorCodes = {
   UNSUPPORTED_VERSION: 'UNSUPPORTED_VERSION',
@@ -117,10 +132,10 @@ export type Gesture = (typeof GESTURES)[number];
 export type ExtraGesture = Exclude<Gesture, 'tap'>;
 
 /** What a server may advertise; gates the client→server messages of v1.4. */
-export const SERVER_FEATURES = ['gestures', 'profiles', 'pointer', 'keyboard'] as const;
+export const SERVER_FEATURES = ['gestures', 'profiles', 'pointer', 'keyboard', 'camera'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 /** What a v1.4 client may list on hello/pair (informational). Unknown names are kept but ignored. */
-export const CLIENT_FEATURES = ['keyState', 'gestures', 'folders', 'followApp', 'profiles', 'pointer', 'keyboard'] as const;
+export const CLIENT_FEATURES = ['keyState', 'gestures', 'folders', 'followApp', 'profiles', 'pointer', 'keyboard', 'camera'] as const;
 
 export const POINTER_BUTTONS = ['left', 'right', 'middle'] as const;
 export type PointerButton = (typeof POINTER_BUTTONS)[number];
@@ -208,6 +223,13 @@ export interface TypeKeyMessage {
   modifiers: Modifier[];
 }
 
+/** v1.5 (feature `camera`): the phone started / stopped streaming JPEG frames as binary messages. */
+export interface CameraStatusMessage {
+  type: 'cameraStatus';
+  streaming: boolean;
+  facing: CameraFacing;
+}
+
 export type ClientMessage =
   | HelloMessage
   | PairMessage
@@ -219,7 +241,8 @@ export type ClientMessage =
   | ScrollMessage
   | ClickMessage
   | TypeTextMessage
-  | TypeKeyMessage;
+  | TypeKeyMessage
+  | CameraStatusMessage;
 
 /** Client message types that are only valid after authentication. */
 export type AuthenticatedClientMessage = Exclude<ClientMessage, HelloMessage | PairMessage>;
@@ -235,6 +258,7 @@ export const AUTHENTICATED_TYPES: ReadonlySet<string> = new Set<AuthenticatedCli
   'click',
   'typeText',
   'typeKey',
+  'cameraStatus',
 ]);
 
 /** v1.4: which server feature each client message type needs (absent = always allowed). */
@@ -245,6 +269,7 @@ export const FEATURE_FOR_MESSAGE: Readonly<Partial<Record<ClientMessage['type'],
   click: 'pointer',
   typeText: 'keyboard',
   typeKey: 'keyboard',
+  cameraStatus: 'camera',
 };
 
 // ---- Server -> client ----
@@ -387,6 +412,23 @@ export interface ProfilesMessage {
   profiles: WireProfileSummary[];
 }
 
+// ---- v1.5 camera ----
+
+/** What the Mac's camera consumers want; `want: false` means "don't stream". */
+export interface CameraDemand {
+  want: boolean;
+  width: number;
+  height: number;
+  fps: number;
+}
+
+/** Nobody is using the camera; the size is the default preference (1280×720 @ 30). */
+export const NO_CAMERA_DEMAND: Readonly<CameraDemand> = Object.freeze({ want: false, width: 1280, height: 720, fps: 30 });
+
+export interface CameraDemandMessage extends CameraDemand {
+  type: 'cameraDemand';
+}
+
 export type ServerMessage =
   | WelcomeMessage
   | LayoutMessage
@@ -398,7 +440,8 @@ export type ServerMessage =
   | FeaturesMessage
   | KeyStateMessage
   | ShowPageMessage
-  | ProfilesMessage;
+  | ProfilesMessage
+  | CameraDemandMessage;
 
 // ---- Parsing ----
 
@@ -453,6 +496,8 @@ export function parseClientMessage(raw: string): ParseResult {
       return parseTypeText(data);
     case 'typeKey':
       return parseTypeKey(data);
+    case 'cameraStatus':
+      return parseCameraStatus(data);
     default:
       return bad(`Unknown message type "${type.slice(0, 32)}"`, type);
   }
@@ -592,6 +637,21 @@ function parseTypeKey(data: Record<string, unknown>): ParseResult {
     return bad('"modifiers" must be unique names from cmd, ctrl, alt, shift, win', 'typeKey');
   }
   return { ok: true, message: { type: 'typeKey', key, modifiers } };
+}
+
+// ---- v1.5 client messages ----
+
+function parseCameraStatus(data: Record<string, unknown>): ParseResult {
+  const streaming = data['streaming'];
+  if (typeof streaming !== 'boolean') return bad('"streaming" must be a boolean', 'cameraStatus');
+  const facing = data['facing'];
+  if (!(CAMERA_FACINGS as readonly unknown[]).includes(facing)) return bad(`"facing" must be one of ${CAMERA_FACINGS.join(', ')}`, 'cameraStatus');
+  return { ok: true, message: { type: 'cameraStatus', streaming, facing: facing as CameraFacing } };
+}
+
+/** JPEG frames start with the SOI marker FF D8. */
+export function isJpeg(frame: Uint8Array): boolean {
+  return frame.length >= 2 && frame[0] === 0xff && frame[1] === 0xd8;
 }
 
 // ---- v1.4 server message helpers ----

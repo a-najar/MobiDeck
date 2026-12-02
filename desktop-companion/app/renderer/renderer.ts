@@ -27,6 +27,7 @@ import type { ExtraGesture } from './multistep.ts';
 import { decorateTab, dropOnFolder, folderPopoverActions, initFolders, navigationKind, renderFolderAndFollow } from './folders.ts';
 import { clipboardActionFields, initClipboardPanel, renderSnippetLibrary } from './clipboard.ts';
 import { initRemoteInput } from './remote-input.ts';
+import { initWebcam } from './webcam.ts';
 import { initProfiles } from './profiles.ts';
 import { renderPairingQr } from './pairing-qr.ts';
 
@@ -174,6 +175,7 @@ byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility()
 api.onState(render);
 void api.getState().then(render);
 initRemoteInput(api);
+initWebcam();
 initProfiles(api);
 
 // =============================================================================================

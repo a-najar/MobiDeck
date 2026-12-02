@@ -16,12 +16,18 @@ import {
   MAX_MOTION_PER_SECOND,
   MAX_PRESSES_PER_SECOND,
   MAX_SLIDES_PER_SECOND,
+  MAX_BINARY_FRAME_BYTES,
+  MAX_CAMERA_FPS,
+  MAX_CAMERA_FRAME_BYTES,
+  MAX_CAMERA_STATUS_PER_SECOND,
   PROTOCOL_VERSION,
   clampResultMessage,
+  isJpeg,
   parseClientMessage,
 } from './protocol.ts';
 import type {
   AuthenticatedClientMessage,
+  CameraStatusMessage,
   ErrorCode,
   GetImageMessage,
   HelloMessage,
@@ -56,6 +62,7 @@ import type { RateLimiter } from './rate-limit.ts';
 import type { Action } from './actions/types.ts';
 import type { StripService } from './strip/service.ts';
 import { FN_PREFIX, STRIP_PREFIX } from './strip/builtins.ts';
+import type { CameraService } from './camera/service.ts';
 
 export interface Logger {
   info(message: string): void;
@@ -91,14 +98,20 @@ export interface ServerOptions {
   remoteInput?: RemoteInput;
   /** Clipboard history for pasteClip / {clipboard} (track T4). */
   clipboard?: ClipboardHistory;
+  /** v1.5 phone-as-webcam relay (macOS); also advertises `camera` by default. */
+  camera?: CameraService;
   /** Initial advertised features (default: what the injected services support, minus remote input). */
   features?: ServerFeature[];
   now?: () => Date;
 }
 
 /** Features a server with these services advertises by default (remote input needs the user's opt-in). */
-export function defaultFeatures(options: Pick<ServerOptions, 'profiles'>): ServerFeature[] {
-  return options.profiles ? ['gestures', 'profiles'] : ['gestures'];
+export function defaultFeatures(options: Pick<ServerOptions, 'profiles' | 'camera'>): ServerFeature[] {
+  return [
+    'gestures',
+    ...(options.profiles ? (['profiles'] as const) : []),
+    ...(options.camera ? (['camera'] as const) : []),
+  ];
 }
 
 export interface ConnectedDevice {
@@ -141,6 +154,12 @@ interface Session {
   /** v1.4: what the client said it can render (hello/pair `features`). */
   clientFeatures: ReadonlySet<string>;
   closing: boolean;
+  // ---- v1.5 camera ----
+  cameraFrameLimiter: RateLimiter;
+  cameraStatusLimiter: RateLimiter;
+  lastCameraErrorAt: number;
+  /** The last cameraDemand sent (serialised), so unchanged demands aren't re-sent. */
+  lastCameraDemand?: string;
 }
 
 export function startServer(options: ServerOptions): Promise<CompanionServer> {
@@ -152,7 +171,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
   let wireJson = JSON.stringify(options.profiles ? { id: options.profiles.activeId(), ...wireProfile } : wireProfile);
   const sessions = new Set<Session>();
   strip?.setProfile(config.touchStrip, images);
-  const { keyStates, live, follow, profiles, remoteInput, clipboard } = options;
+  const { keyStates, live, follow, profiles, remoteInput, clipboard, camera } = options;
   const now = options.now ?? (() => new Date());
   let features: ServerFeature[] = [...(options.features ?? defaultFeatures(options))];
   live?.setProfile(config);
@@ -175,8 +194,9 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     port: options.port,
     host: options.host,
     path: '/',
-    // ws closes the connection with 1009 when a frame exceeds this, as the spec requires.
-    maxPayload: MAX_FRAME_BYTES,
+    // ws closes the connection with 1009 when a frame exceeds this, as the spec requires. With the
+    // v1.5 camera on, binary JPEG frames may be bigger; text frames are still held to 64 KiB below.
+    maxPayload: camera ? MAX_BINARY_FRAME_BYTES : MAX_FRAME_BYTES,
   });
 
   const send = (session: Session, message: ServerMessage): void => {
@@ -226,6 +246,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     sendLayout(session);
     if (strip) send(session, strip.current());
     sendProfiles(session);
+    sendCameraDemand(session);
   };
 
   const unsubscribeKeyStates = keyStates?.subscribe((message) => {
@@ -249,6 +270,68 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       for (const session of authenticatedSessions()) send(session, { type: 'sliderValue', id, value });
     },
   });
+
+  // ---- v1.5 camera ----
+
+  /** The one phone whose frames go to the extension (the latest `cameraStatus streaming:true`). */
+  let cameraStreamer: Session | undefined;
+
+  const cameraEnabled = (): boolean => camera !== undefined && features.includes('camera');
+
+  /** Every other phone is told `want: false` while one streams, so only one camera is ever on. */
+  const sendCameraDemand = (session: Session): void => {
+    if (!camera || !cameraEnabled() || !session.clientFeatures.has('camera') || !session.device || session.closing) return;
+    const demand = camera.demand();
+    const effective = cameraStreamer && cameraStreamer !== session ? { ...demand, want: false } : demand;
+    const key = JSON.stringify(effective);
+    if (session.lastCameraDemand === key) return;
+    session.lastCameraDemand = key;
+    send(session, { type: 'cameraDemand', want: effective.want, width: effective.width, height: effective.height, fps: effective.fps });
+  };
+
+  const broadcastCameraDemand = (): void => {
+    for (const session of authenticatedSessions()) sendCameraDemand(session);
+  };
+
+  const stopCameraStream = (): void => {
+    if (!cameraStreamer) return;
+    cameraStreamer = undefined;
+    camera?.streamStopped();
+    broadcastCameraDemand();
+  };
+
+  const unsubscribeCamera = camera?.subscribeDemand(() => broadcastCameraDemand());
+
+  const handleCameraStatus = (session: Session, msg: CameraStatusMessage): void => {
+    if (!stillPaired(session) || !camera) return;
+    if (!session.cameraStatusLimiter.tryAcquire()) return rateLimitedQuietly(session, 'cameraStatus');
+    if (!msg.streaming) {
+      if (session === cameraStreamer) stopCameraStream();
+      return;
+    }
+    const previous = cameraStreamer;
+    cameraStreamer = session;
+    camera.streamStarted({ deviceName: session.device!.deviceName, facing: msg.facing });
+    if (previous !== session) broadcastCameraDemand();
+  };
+
+  /** Sends at most one camera-frame error per second, so a misbehaving stream can't flood the phone. */
+  const cameraFrameError = (session: Session, message: string): void => {
+    const t = Date.now();
+    if (t - session.lastCameraErrorAt < 1000) return;
+    session.lastCameraErrorAt = t;
+    sendError(session, ErrorCodes.BAD_MESSAGE, message);
+  };
+
+  /** A binary message: one JPEG frame, accepted only from the streaming phone while a Mac app wants it. */
+  const handleCameraFrame = (session: Session, data: RawData): void => {
+    if (!camera || session !== cameraStreamer || !cameraEnabled() || !camera.demand().want) return; // dropped silently
+    const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
+    if (frame.length > MAX_CAMERA_FRAME_BYTES) return cameraFrameError(session, `Camera frames must be at most ${MAX_CAMERA_FRAME_BYTES} bytes`);
+    if (!session.cameraFrameLimiter.tryAcquire()) return; // over 30 fps: dropped silently
+    if (!isJpeg(frame)) return cameraFrameError(session, 'Camera frames must be JPEG images');
+    camera.frame(frame);
+  };
 
   const handleHello = (session: Session, msg: HelloMessage): void => {
     const device = pairing.authenticate(msg.deviceId, msg.deviceName, msg.token);
@@ -460,13 +543,25 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     send(session, { type: 'image', hash: msg.hash, mime: IMAGE_MIME, data: bytes.toString('base64') });
   };
 
+  const closeTooLarge = (session: Session): void => {
+    const wasAuthenticated = session.device !== undefined && !session.closing;
+    session.closing = true;
+    session.ws.close(CloseCodes.FRAME_TOO_LARGE, 'Frame too large');
+    if (wasAuthenticated) notifyConnections();
+  };
+
   const onMessage = (session: Session, data: RawData, isBinary: boolean): void => {
     if (session.closing) return;
     if (isBinary) {
       if (!session.device) return fail(session, ErrorCodes.BAD_MESSAGE, 'Binary frames are not supported', CloseCodes.NOT_AUTHENTICATED);
+      // v1.5: camera frames. Without the camera relay, binary stays unsupported as in v1.4.
+      if (camera) return handleCameraFrame(session, data);
       return sendError(session, ErrorCodes.BAD_MESSAGE, 'Binary frames are not supported');
     }
-    const text = Array.isArray(data) ? Buffer.concat(data).toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8');
+    const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+    // maxPayload is raised for camera frames; text frames keep the 64 KiB limit (close 1009).
+    if (bytes.length > MAX_FRAME_BYTES) return closeTooLarge(session);
+    const text = bytes.toString('utf8');
     const parsed = parseClientMessage(text);
 
     if (!session.device) {
@@ -501,6 +596,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     if (message.type === 'getImage') return handleGetImage(session, message);
     if (message.type === 'slide') return handleSlide(session, message);
     if (message.type === 'selectProfile') return void handleSelectProfile(session, message.id);
+    if (message.type === 'cameraStatus') return handleCameraStatus(session, message);
     return void handleRemoteInput(session, message);
   };
 
@@ -516,6 +612,9 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       usedRemoteInput: false,
       clientFeatures: new Set(),
       closing: false,
+      cameraFrameLimiter: createSlidingWindowLimiter(MAX_CAMERA_FPS),
+      cameraStatusLimiter: createSlidingWindowLimiter(MAX_CAMERA_STATUS_PER_SECOND),
+      lastCameraErrorAt: Number.NEGATIVE_INFINITY,
     };
     sessions.add(session);
     const handshakeTimer = setTimeout(() => {
@@ -531,6 +630,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       sessions.delete(session);
       // v1.4: never leave a mouse button held down by a phone that went away.
       if (session.usedRemoteInput) remoteInput?.releaseAll();
+      if (session === cameraStreamer) stopCameraStream();
       if (wasCounted) notifyConnections();
     });
     // Oversized frames and protocol errors surface here; ws then closes the socket itself.
@@ -565,6 +665,15 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
           if (unique.length === features.length && unique.every((f) => features.includes(f))) return;
           features = unique;
           for (const session of authenticatedSessions()) send(session, { type: 'features', features: [...features] });
+          // v1.5: switching the camera off ends any stream; switching it on tells phones the demand.
+          if (cameraEnabled()) broadcastCameraDemand();
+          else {
+            if (cameraStreamer) {
+              cameraStreamer = undefined;
+              camera?.streamStopped();
+            }
+            for (const session of sessions) delete session.lastCameraDemand;
+          }
         },
         features: () => [...features],
         connectedDevices,
@@ -581,6 +690,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
             unsubscribeKeyStates?.();
             unsubscribeFollow?.();
             unsubscribeProfiles?.();
+            unsubscribeCamera?.();
             strip?.hold('phones', false);
             live?.hold('phones', false);
             follow?.hold('phones', false);

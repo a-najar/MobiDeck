@@ -1594,3 +1594,62 @@ select.search {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* v1.5 webcam card: label / value pairs, read-only. */
+.wc-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 8px;
+  font-size: 12px;
+}
+
+.wc-rows dt {
+  color: var(--text-2);
+}
+
+.wc-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* v1.5 webcam card: the Webcam window button, the loopback stream URL and the OBS how-to. */
+.wc-actions {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.wc-stream {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.wc-url-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.wc-url {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.wc-howto {
+  margin: 4px 0 8px;
+}
+
+.wc-howto summary {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.wc-howto ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}

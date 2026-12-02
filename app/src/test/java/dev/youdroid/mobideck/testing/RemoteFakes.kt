@@ -122,6 +122,25 @@ class FakeDeckRemote : DeckRemote {
         inputs += "key " + (modifiers.map { it.name } + key).joinToString("+")
     }
 
+    // ---- v1.5 camera ----
+    val mutableCameraDemand = MutableStateFlow(dev.youdroid.mobideck.domain.remote.CameraDemand.NONE)
+    override val cameraDemand: StateFlow<dev.youdroid.mobideck.domain.remote.CameraDemand> = mutableCameraDemand
+    /** Every cameraStatus as "streaming front" / "stopped back". */
+    val cameraStatuses = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val cameraFrames = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
+    /** Tests flip this to simulate a backed-up socket. */
+    @Volatile var acceptFrames = true
+
+    override fun setCameraStreaming(streaming: Boolean, facing: dev.youdroid.mobideck.domain.remote.CameraFacing) {
+        cameraStatuses += (if (streaming) "streaming " else "stopped ") + facing.wire
+    }
+
+    override fun sendCameraFrame(jpeg: ByteArray): Boolean {
+        if (!acceptFrames) return false
+        cameraFrames += jpeg
+        return true
+    }
+
     val connected = mutableListOf<DesktopEndpoint>()
     val pairedCodes = mutableListOf<String>()
     val pressed = mutableListOf<String>()

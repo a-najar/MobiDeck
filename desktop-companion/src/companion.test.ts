@@ -235,3 +235,85 @@ describe('startCompanion', () => {
     assert.equal(frontmost.active, false);
   });
 });
+
+describe('startCompanion v1.5 camera relay', () => {
+  it('is off unless configured: no camera feature and no status', async () => {
+    const handle = await start();
+    assert.equal(handle.cameraStatus(), undefined);
+  });
+
+  it('connects to the (fake) extension, advertises camera and reports the status', async () => {
+    const { FakeCameraExtension } = await import('./testing/fake-camera-extension.ts');
+    const ext = new FakeCameraExtension();
+    const port = await ext.listen(0);
+    try {
+      let changes = 0;
+      const handle = await start({ camera: { port }, events: { cameraChanged: () => changes++ } });
+      await ext.until(() => ext.controls().length >= 2);
+      assert.deepEqual(ext.controls()[0], { hello: 'mobideck', v: 1 });
+      ext.sendDemand({ want: true, width: 1280, height: 720, fps: 30 });
+      await ext.until(() => handle.cameraStatus()?.demand.want === true);
+      assert.equal(handle.cameraStatus()?.extensionConnected, true);
+      assert.ok(changes > 0);
+
+      const client = new TestClient(handle.port);
+      clients.push(client);
+      await client.opened;
+      client.send({ type: 'pair', v: 1, deviceId: DEVICE, deviceName: 'Pixel 9', code: handle.pairingCode, features: ['camera'] });
+      const welcome = await client.next();
+      assert.ok((welcome['features'] as string[]).includes('camera'));
+      await handle.stop();
+      await ext.until(() => ext.connected === 0);
+    } finally {
+      await ext.close();
+    }
+  });
+  it('serves the loopback stream for OBS (ephemeral port) and counts the Webcam window as demand', async () => {
+    const { FakeCameraExtension } = await import('./testing/fake-camera-extension.ts');
+    const ext = new FakeCameraExtension();
+    const relayPort = await ext.listen(0);
+    const placeholderJpegPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'webcam-placeholder.jpg');
+    try {
+      const handle = await start({ camera: { port: relayPort }, webcamHttp: { port: 0, placeholderJpegPath } });
+      const url = handle.cameraStatus()?.streamUrl;
+      assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:\d+\/webcam$/);
+      assert.doesNotMatch(url!, /:7720\//);
+      const page = await fetch(url!);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /MobiDeck Webcam/);
+      assert.equal(handle.cameraStatus()?.demand.want, false);
+      handle.setWebcamWindowOpen(true);
+      handle.setWebcamWindowOpen(true); // once
+      assert.deepEqual([handle.cameraStatus()?.windowOpen, handle.cameraStatus()?.demand.want], [true, true]);
+      handle.setWebcamWindowOpen(false);
+      assert.deepEqual([handle.cameraStatus()?.windowOpen, handle.cameraStatus()?.demand.want], [false, false]);
+      await handle.stop();
+      await assert.rejects(fetch(url!), 'the stream server is closed with the companion');
+    } finally {
+      await ext.close();
+    }
+  });
+
+  it('a taken stream port only turns the OBS route off', async () => {
+    const { FakeCameraExtension } = await import('./testing/fake-camera-extension.ts');
+    const ext = new FakeCameraExtension();
+    const relayPort = await ext.listen(0);
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+    const taken = (blocker.address() as AddressInfo).port;
+    const warnings: string[] = [];
+    try {
+      const handle = await start({
+        camera: { port: relayPort },
+        webcamHttp: { port: taken, placeholderJpegPath: join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'webcam-placeholder.jpg') },
+        logger: { info() {}, warn: (m) => void warnings.push(m), error() {} },
+      });
+      assert.equal(handle.cameraStatus()?.streamUrl, null);
+      assert.ok(warnings.some((w) => w.includes(`port ${taken} is already in use`)), warnings.join('\n'));
+      await handle.stop();
+    } finally {
+      blocker.close();
+      await ext.close();
+    }
+  });
+});

@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.ui.remote
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import dev.youdroid.mobideck.designsystem.foundation.DeckPressHaptics
 import dev.youdroid.mobideck.designsystem.foundation.crossesDetent
 import dev.youdroid.mobideck.designsystem.foundation.DeckHapticEvent
@@ -118,26 +120,32 @@ internal fun TouchStripBar(
         else -> StripMode.App(strip.app?.name.orEmpty())
     }
 
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(DeckTheme.sizes.touchStrip)
-            .alpha(if (enabled) 1f else DeckTheme.motion.disabledAlpha)
-            .background(DeckTheme.colors.strip, DeckTheme.shapes.large)
-            .padding(spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-    ) {
+    val expandButton = @Composable { buttonModifier: Modifier ->
+        StripSurface(
+            onClick = onExpandBar,
+            clickLabel = stringResource(R.string.strip_expand),
+            enabled = enabled,
+            compact = true,
+            modifier = buttonModifier,
+        ) {
+            DeckIcon(DeckIcons.ChevronRight, stringResource(R.string.strip_expand), modifier = Modifier.rotate(-90f), tint = DeckTheme.colors.textPrimary)
+        }
+    }
+    val leading = @Composable {
         EscapeButton(strip, images, enabled, onPress)
         if (strip.functionKeys) {
             StripTextButton(stringResource(R.string.strip_fn), selected = fnMode, enabled = enabled) { fnMode = !fnMode }
         }
+    }
+    // The middle: app buttons, F-keys, or an opened slider. With [withControls] the control strip
+    // rides along on the same row (wide screens); stacked, the controls get their own row.
+    val middle = @Composable { middleModifier: Modifier, withControls: Boolean ->
         AnimatedContent(
             targetState = mode,
             transitionSpec = { stripModeTransition(contentMs) },
             contentAlignment = Alignment.CenterStart,
             label = "stripMode",
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = middleModifier,
         ) { target ->
             Row(
                 Modifier.fillMaxHeight(),
@@ -162,22 +170,47 @@ internal fun TouchStripBar(
                     }
                     StripMode.Function -> {
                         Box(Modifier.weight(1f)) { FunctionRow(enabled, onPress) }
-                        Controls(strip, images, enabled, onPress, onSlide) { expandedId = it }
+                        if (withControls) Controls(strip, images, enabled, onPress, onSlide) { expandedId = it }
                     }
                     is StripMode.App -> {
                         Box(Modifier.weight(1f)) { AppRegion(strip, images, enabled, onPress, onSlide) { expandedId = it } }
-                        Controls(strip, images, enabled, onPress, onSlide) { expandedId = it }
+                        if (withControls) Controls(strip, images, enabled, onPress, onSlide) { expandedId = it }
                     }
                 }
             }
         }
-        StripSurface(
-            onClick = onExpandBar,
-            clickLabel = stringResource(R.string.strip_expand),
-            enabled = enabled,
-            compact = true,
-        ) {
-            DeckIcon(DeckIcons.ChevronRight, stringResource(R.string.strip_expand), modifier = Modifier.rotate(-90f), tint = DeckTheme.colors.textPrimary)
+    }
+    val rowModifier = Modifier.fillMaxWidth().height(DeckTheme.sizes.touchStrip - spacing.xs * 2)
+
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else DeckTheme.motion.disabledAlpha)
+            .background(DeckTheme.colors.strip, DeckTheme.shapes.large)
+            .padding(spacing.xs),
+    ) {
+        if (maxWidth < DeckTheme.sizes.stripStackBelow) {
+            // Narrow (portrait phone): two rows so nothing is cut off mid-button —
+            // [esc][fn][app buttons ……………………]
+            // [ volume ][ brightness ][ mute ][⌃]
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    leading()
+                    middle(Modifier.weight(1f).fillMaxHeight(), false)
+                }
+                Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    strip.controls.forEach { control ->
+                        StripItemView(control, images, enabled, onPress, onSlide, { expandedId = it }, Modifier.weight(1f))
+                    }
+                    expandButton(if (strip.controls.isEmpty()) Modifier.weight(1f) else Modifier)
+                }
+            }
+        } else {
+            Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                leading()
+                middle(Modifier.weight(1f).fillMaxHeight(), true)
+                expandButton(Modifier)
+            }
         }
     }
 }
@@ -284,10 +317,11 @@ private fun StripItemView(
     onPress: (String) -> Unit,
     onSlide: (String, Float) -> Unit,
     onExpand: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     when (item) {
-        is StripItem.Button -> StripButton(item, images, enabled, onPress)
-        is StripItem.Slider -> SliderControl(item, images, enabled, onSlide, onExpand)
+        is StripItem.Button -> StripButton(item, images, enabled, onPress, modifier = modifier)
+        is StripItem.Slider -> SliderControl(item, images, enabled, onSlide, onExpand, modifier)
         is StripItem.Scrubber -> item.entries.forEach { entry -> StripButton(entry, images, enabled, onPress, compact = true) }
     }
 }
@@ -320,6 +354,7 @@ private fun SliderControl(
     enabled: Boolean,
     onSlide: (String, Float) -> Unit,
     onExpand: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalDeckHaptics.current
     val rangePx = with(LocalDensity.current) { DeckTheme.sizes.quickSlideRange.toPx() }
@@ -331,7 +366,7 @@ private fun SliderControl(
         onClick = { onExpand(slider.id) },
         clickLabel = slider.label.ifBlank { null },
         enabled = enabled,
-        modifier = Modifier.pointerInput(enabled, rangePx) {
+        modifier = modifier.pointerInput(enabled, rangePx) {
             if (!enabled) return@pointerInput
             detectDragGesturesAfterLongPress(
                 onDragStart = {

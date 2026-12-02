@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Android 17+: required to reach the companion and to use mDNS (NsdManager) on the LAN. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!--
+        v1.5 Webcam mode: the phone's camera becomes the Mac's webcam. Requested only from the
+        Webcam mode screen (with an explanation), never at launch. Optional hardware: the app
+        works without a camera; Webcam mode then just can't start.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:name=".MobiDeckApplication"

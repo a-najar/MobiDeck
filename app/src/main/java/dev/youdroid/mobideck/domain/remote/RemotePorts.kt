@@ -61,6 +61,20 @@ interface DeckRemote {
     /** v1.4 (feature `keyboard`): one key name from [RemoteInputRules.TYPE_KEY_NAMES]. */
     fun typeKey(key: String, modifiers: Set<KeyModifier> = emptySet())
 
+    // ---- v1.5 camera (PROTOCOL.md "v1.5") ----
+
+    /** What the Mac wants from this phone's camera; [CameraDemand.NONE] when disconnected. */
+    val cameraDemand: StateFlow<CameraDemand>
+
+    /** Tells the desktop this phone started / stopped streaming (feature `camera`; ignored otherwise). */
+    fun setCameraStreaming(streaming: Boolean, facing: CameraFacing)
+
+    /**
+     * Sends one JPEG frame as a binary message. Safe from any thread. False (frame dropped) unless
+     * connected, streaming, wanted by the Mac, within [WebcamRules] and the socket isn't backed up.
+     */
+    fun sendCameraFrame(jpeg: ByteArray): Boolean
+
     fun disconnect()
 }
 

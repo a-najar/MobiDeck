@@ -50,6 +50,8 @@ data class DeckSizes(
     val statusDot: Dp = 10.dp,
     /** The Touch Bar–style strip under the keys. */
     val touchStrip: Dp = 60.dp,
+    /** Below this width (a portrait phone) the touch strip stacks into two rows: app buttons, then controls. */
+    val stripStackBelow: Dp = 600.dp,
     val stripButtonMinWidth: Dp = 64.dp,
     val stripIcon: Dp = 28.dp,
     val sliderTrack: Dp = 6.dp,

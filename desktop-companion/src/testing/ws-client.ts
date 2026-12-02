@@ -35,11 +35,17 @@ export class TestClient {
     const queued = this.#queue.shift();
     if (queued) return Promise.resolve(queued);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('timed out waiting for a message')), timeoutMs);
-      this.#waiters.push((m) => {
+      const waiter = (m: Msg): void => {
         clearTimeout(timer);
         resolve(m);
-      });
+      };
+      // A timed-out waiter is removed, so a later message isn't swallowed by it.
+      const timer = setTimeout(() => {
+        const index = this.#waiters.indexOf(waiter);
+        if (index >= 0) this.#waiters.splice(index, 1);
+        reject(new Error('timed out waiting for a message'));
+      }, timeoutMs);
+      this.#waiters.push(waiter);
     });
   }
 

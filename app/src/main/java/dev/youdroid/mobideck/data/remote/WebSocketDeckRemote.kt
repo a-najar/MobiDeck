@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.domain.remote.CameraDemand
+import dev.youdroid.mobideck.domain.remote.CameraFacing
 import dev.youdroid.mobideck.domain.remote.ClickState
 import dev.youdroid.mobideck.domain.remote.ConnectionFailure
 import dev.youdroid.mobideck.domain.remote.ConnectionState
@@ -24,6 +26,7 @@ import dev.youdroid.mobideck.domain.remote.PairingStore
 import dev.youdroid.mobideck.domain.remote.PressResult
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
 import dev.youdroid.mobideck.domain.remote.TouchStrip
+import dev.youdroid.mobideck.domain.remote.WebcamRules
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +49,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
 
 /**
  * [DeckRemote] over an OkHttp WebSocket (protocol v1).
@@ -88,6 +92,34 @@ class WebSocketDeckRemote(
 
     private val mutableProfiles = MutableStateFlow<DeckProfiles?>(null)
     override val profiles: StateFlow<DeckProfiles?> = mutableProfiles.asStateFlow()
+
+    // ---- v1.5 camera ----
+    private val mutableCameraDemand = MutableStateFlow(CameraDemand.NONE)
+    override val cameraDemand: StateFlow<CameraDemand> = mutableCameraDemand.asStateFlow()
+
+    /** True once `cameraStatus streaming:true` went out on the current socket; frames need it. */
+    @Volatile private var cameraStreaming = false
+
+    override fun setCameraStreaming(streaming: Boolean, facing: CameraFacing) {
+        if (mutableState.value !is ConnectionState.Connected || ServerFeatures.CAMERA !in mutableServerFeatures.value) {
+            cameraStreaming = false
+            return
+        }
+        // Frames stop before the "stopped" status goes out, and start only after "started" did.
+        if (!streaming) cameraStreaming = false
+        val sent = activeSocket?.send(RemoteProtocol.encode(ClientMessage.CameraStatus(streaming, facing.wire))) ?: false
+        if (streaming) cameraStreaming = sent
+    }
+
+    override fun sendCameraFrame(jpeg: ByteArray): Boolean {
+        if (!cameraStreaming || !mutableCameraDemand.value.want) return false
+        if (mutableState.value !is ConnectionState.Connected || ServerFeatures.CAMERA !in mutableServerFeatures.value) return false
+        if (!WebcamRules.isSendable(jpeg)) return false
+        val socket = activeSocket ?: return false
+        // Drop rather than queue: a frame that waits behind two others is already stale.
+        if (!WebcamRules.canQueue(socket.queueSize(), jpeg.size)) return false
+        return socket.send(jpeg.toByteString())
+    }
 
     private var session: Job? = null
     @Volatile private var activeSocket: WebSocket? = null
@@ -289,6 +321,13 @@ class WebSocketDeckRemote(
         mutableServerFeatures.value = emptySet()
         mutableKeyStates.value = emptyMap()
         mutableProfiles.value = null
+        clearCamera()
+    }
+
+    /** A new socket (or none) knows nothing about our stream; the desktop re-sends its demand. */
+    private fun clearCamera() {
+        cameraStreaming = false
+        mutableCameraDemand.value = CameraDemand.NONE
     }
 
     private fun startSession(endpoint: DesktopEndpoint, pairingCode: String?) {
@@ -389,7 +428,12 @@ class WebSocketDeckRemote(
                         }
                         is ServerMessage.SliderValue ->
                             mutableStrip.update { it?.withSliderValue(message.id, message.clampedValue()) }
-                        is ServerMessage.Features -> mutableServerFeatures.value = message.features.featureNames()
+                        is ServerMessage.Features -> {
+                            val features = message.features.featureNames()
+                            mutableServerFeatures.value = features
+                            if (ServerFeatures.CAMERA !in features) clearCamera()
+                        }
+                        is ServerMessage.CameraDemandDto -> mutableCameraDemand.value = message.toDomain()
                         is ServerMessage.KeyState -> {
                             val next = mutableKeyStates.value.applying(message.toDomain())
                             mutableKeyStates.value = next
@@ -407,6 +451,7 @@ class WebSocketDeckRemote(
             return SocketOutcome.Dropped
         } finally {
             if (activeSocket === socket) activeSocket = null
+            clearCamera() // nothing may stream to a socket that is gone
             socket.close(NORMAL_CLOSURE, null)
         }
     }

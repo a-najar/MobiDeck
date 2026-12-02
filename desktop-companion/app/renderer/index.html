@@ -74,6 +74,43 @@
           <p id="ri-error" class="small ri-error" role="alert" hidden></p>
         </section>
 
+        <!-- v1.5: "use the phone as this Mac's webcam" (macOS only): status, Webcam window, OBS stream. -->
+        <section class="card" id="webcam" hidden>
+          <div class="row">
+            <div>
+              <h2>Webcam</h2>
+              <p class="muted small">Your phone as this Mac's camera.</p>
+            </div>
+            <span id="wc-pill" class="pill">Idle</span>
+          </div>
+          <dl id="wc-rows" class="wc-rows"></dl>
+          <div class="wc-actions">
+            <button id="wc-window" class="btn" type="button">Webcam window</button>
+          </div>
+          <div id="wc-stream" class="wc-stream" hidden>
+            <label class="muted small" for="wc-url">Stream page (this Mac only)</label>
+            <div class="wc-url-row">
+              <input id="wc-url" class="search mono wc-url" type="text" readonly spellcheck="false" />
+              <button id="wc-copy" class="btn" type="button">Copy</button>
+            </div>
+          </div>
+          <p id="wc-message" class="muted small" role="status" hidden></p>
+          <details class="wc-howto">
+            <summary class="small">Use in Zoom/Meet with OBS</summary>
+            <ol class="muted small">
+              <li>In OBS, add a <strong>Browser Source</strong> with the URL above at 1280×720 (or a
+                <strong>Window Capture</strong> of “MobiDeck Webcam” after opening the Webcam window).</li>
+              <li>Click <strong>Start Virtual Camera</strong> in OBS.</li>
+              <li>In Zoom, Meet or FaceTime, pick <strong>OBS Virtual Camera</strong>.</li>
+              <li>On the phone, open Webcam mode from the deck rail.</li>
+            </ol>
+          </details>
+          <p class="muted small">
+            Frames go from the phone to this Mac only, over your local network; the stream is served on
+            127.0.0.1 only. With the MobiDeck camera extension installed, “MobiDeck Camera” works directly too.
+          </p>
+        </section>
+
         <section class="card" id="decks" hidden>
           <h2>Decks</h2>
           <ul id="deck-list" class="list deck-list" aria-label="Decks"></ul>

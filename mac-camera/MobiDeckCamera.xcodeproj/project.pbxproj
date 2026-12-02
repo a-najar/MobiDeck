@@ -1,0 +1,686 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01BB81D38E78A333B62DA2BC = {
+			isa = PBXBuildFile;
+			fileRef = 832BA6E809CFA429A630396C;
+		};
+		0239217F0F9270511BDA8AB8 = {
+			isa = PBXBuildFile;
+			fileRef = D236852267FF70275BF58F47;
+		};
+		103D9CD33A478D12ECAA4573 = {
+			isa = PBXBuildFile;
+			fileRef = 19E9C0E149AA0F3657BE19DB;
+		};
+		3034897AB6FB72B89B2534F2 = {
+			isa = PBXBuildFile;
+			fileRef = 9835B1EEB529FDDF907D8326;
+		};
+		397BDDB083F02CA6FD4AFE5A = {
+			isa = PBXBuildFile;
+			fileRef = A330D805651FB6160FC9A5E0;
+		};
+		3B98C0E007C93E472C2ED042 = {
+			isa = PBXBuildFile;
+			fileRef = 31327B240FC5D16C39FCCECF;
+		};
+		53B1241FAFA9D3C12CB7D47E = {
+			isa = PBXBuildFile;
+			fileRef = F19DBE6A1753CF6F54A0E5C1;
+		};
+		6AED0716F19D8ED8B0D0FC3D = {
+			isa = PBXBuildFile;
+			fileRef = 4097E479DC9387EC9FE032BC;
+		};
+		6ED8C42963457745BD2FC02E = {
+			isa = PBXBuildFile;
+			fileRef = 7C0044103032ABE8373ED008;
+		};
+		7AFE077A1BC62D9F9AB41B3A = {
+			isa = PBXBuildFile;
+			fileRef = 2F3340FC0CD17B24B5D83A0F;
+		};
+		8502BCFBDD45C13520EE91F5 = {
+			isa = PBXBuildFile;
+			fileRef = 9835B1EEB529FDDF907D8326;
+		};
+		8A3E7F82F0FAF51B6944CBCD = {
+			isa = PBXBuildFile;
+			fileRef = F19DBE6A1753CF6F54A0E5C1;
+		};
+		AF14212ABF85E5E5D954F6DA = {
+			isa = PBXBuildFile;
+			fileRef = 1354F81A5C2047322E4EE7FF;
+		};
+		B390150C080793219138A2B9 = {
+			isa = PBXBuildFile;
+			fileRef = D236852267FF70275BF58F47;
+		};
+		B436A2FFCF3F745F355721DB = {
+			isa = PBXBuildFile;
+			fileRef = 19E9C0E149AA0F3657BE19DB;
+		};
+		C3AA469BD0D46A934C48892D = {
+			isa = PBXBuildFile;
+			fileRef = B31FF0666A65E0AAF0BBEA2E;
+		};
+		E90B1B25ACD5ECE91A8AD074 = {
+			isa = PBXBuildFile;
+			fileRef = C846A9D32869F590D9009ABE;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		FA835B81FD3B4512D027CF63 = {
+			isa = PBXBuildFile;
+			fileRef = 5524288F202DAB10759CC793;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		71877E72CF296E862351AC15 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 5DC61D677659CB93EE502EBC;
+			remoteInfo = MobiDeckCameraExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3769550BEC446D779F5C3557 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				E90B1B25ACD5ECE91A8AD074,
+			);
+			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		1354F81A5C2047322E4EE7FF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FrameRendererTests.swift;
+			sourceTree = "<group>";
+		};
+		19E9C0E149AA0F3657BE19DB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CameraServer.swift;
+			sourceTree = "<group>";
+		};
+		2F3340FC0CD17B24B5D83A0F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FrameGeometryTests.swift;
+			sourceTree = "<group>";
+		};
+		31327B240FC5D16C39FCCECF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = main.swift;
+			sourceTree = "<group>";
+		};
+		4097E479DC9387EC9FE032BC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = MobiDeckCameraApp.swift;
+			sourceTree = "<group>";
+		};
+		5524288F202DAB10759CC793 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ContentView.swift;
+			sourceTree = "<group>";
+		};
+		60AE94BAB48E15F805B590A9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "test-client.swift";
+			sourceTree = "<group>";
+		};
+		68FE4E98EEE95ED1403EDDB7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = MobiDeckCamera.entitlements;
+			sourceTree = "<group>";
+		};
+		7C0044103032ABE8373ED008 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WireProtocolTests.swift;
+			sourceTree = "<group>";
+		};
+		832BA6E809CFA429A630396C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CameraProvider.swift;
+			sourceTree = "<group>";
+		};
+		9835B1EEB529FDDF907D8326 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FrameGeometry.swift;
+			sourceTree = "<group>";
+		};
+		98A61A3CF8803B96F78C52F3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		A330D805651FB6160FC9A5E0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ExtensionManager.swift;
+			sourceTree = "<group>";
+		};
+		B266A1BFA383DA4B419FFEA0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = CameraExtension.entitlements;
+			sourceTree = "<group>";
+		};
+		B31FF0666A65E0AAF0BBEA2E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CameraServerTests.swift;
+			sourceTree = "<group>";
+		};
+		C846A9D32869F590D9009ABE = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.system-extension";
+			includeInIndex = 0;
+			path = dev.youdroid.mobideck.camera.extension.systemextension;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		D236852267FF70275BF58F47 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FrameRenderer.swift;
+			sourceTree = "<group>";
+		};
+		D364844DD3D42067D78FC3B7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		D5400806AFA697D620185B72 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = CameraCoreTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		F19DBE6A1753CF6F54A0E5C1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WireProtocol.swift;
+			sourceTree = "<group>";
+		};
+		F91288DB192297DC903FE08C = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "MobiDeck Camera.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		184A3D3AC0D7ED7B182F4110 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4163712B02ACFC02BA9BD642 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F95508156930C50D66CE133E = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0FE50FCE104DA8C8D7F30CBD = {
+			isa = PBXGroup;
+			children = (
+				4097E479DC9387EC9FE032BC,
+				5524288F202DAB10759CC793,
+				A330D805651FB6160FC9A5E0,
+				98A61A3CF8803B96F78C52F3,
+				68FE4E98EEE95ED1403EDDB7,
+			);
+			path = MobiDeckCamera;
+			sourceTree = "<group>";
+		};
+		2AC8BA37DAC32D5437812408 = {
+			isa = PBXGroup;
+			children = (
+				F91288DB192297DC903FE08C,
+				C846A9D32869F590D9009ABE,
+				D5400806AFA697D620185B72,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3184AC997C8F88876EF76A8C = {
+			isa = PBXGroup;
+			children = (
+				7C0044103032ABE8373ED008,
+				2F3340FC0CD17B24B5D83A0F,
+				1354F81A5C2047322E4EE7FF,
+				B31FF0666A65E0AAF0BBEA2E,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		4EAE695AD1F489F78EA3E1C6 = {
+			isa = PBXGroup;
+			children = (
+				0FE50FCE104DA8C8D7F30CBD,
+				DACDA7DC311A2169F3C62FB0,
+				9D10A42589C8F5479091BEBD,
+				3184AC997C8F88876EF76A8C,
+				C98FEBCDE4152F3C94B9BFA2,
+				2AC8BA37DAC32D5437812408,
+			);
+			sourceTree = "<group>";
+		};
+		9D10A42589C8F5479091BEBD = {
+			isa = PBXGroup;
+			children = (
+				F19DBE6A1753CF6F54A0E5C1,
+				9835B1EEB529FDDF907D8326,
+				D236852267FF70275BF58F47,
+				19E9C0E149AA0F3657BE19DB,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		C98FEBCDE4152F3C94B9BFA2 = {
+			isa = PBXGroup;
+			children = (
+				60AE94BAB48E15F805B590A9,
+			);
+			path = tools;
+			sourceTree = "<group>";
+		};
+		DACDA7DC311A2169F3C62FB0 = {
+			isa = PBXGroup;
+			children = (
+				31327B240FC5D16C39FCCECF,
+				832BA6E809CFA429A630396C,
+				D364844DD3D42067D78FC3B7,
+				B266A1BFA383DA4B419FFEA0,
+			);
+			path = CameraExtension;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5DC61D677659CB93EE502EBC = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3F151163F18D9939F677F976;
+			buildPhases = (
+				4685E8B8D0D77E7DE5A8F53B,
+				4163712B02ACFC02BA9BD642,
+				D61F80CD30A57F8E4C1BD81B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MobiDeckCameraExtension;
+			productName = MobiDeckCameraExtension;
+			productReference = C846A9D32869F590D9009ABE;
+			productType = "com.apple.product-type.system-extension";
+		};
+		ACC9652797AB670E77D9DAEA = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6806CF7B08C9A4DEF250C948;
+			buildPhases = (
+				E619FD91F7807FBFE25AE60E,
+				184A3D3AC0D7ED7B182F4110,
+				22EF4D5156DF8BFEACA23EFA,
+				3769550BEC446D779F5C3557,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				994B02764A1801ED25194462,
+			);
+			name = MobiDeckCamera;
+			productName = MobiDeckCamera;
+			productReference = F91288DB192297DC903FE08C;
+			productType = "com.apple.product-type.application";
+		};
+		EAD339D2F2744DEFF36925C1 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5459CF21EF7A48607DDD8C3;
+			buildPhases = (
+				898EF0A2DB898F1891B8E272,
+				F95508156930C50D66CE133E,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CameraCoreTests;
+			productName = CameraCoreTests;
+			productReference = D5400806AFA697D620185B72;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = A1806D8FE767B99D399E13F3;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4EAE695AD1F489F78EA3E1C6;
+			productRefGroup = 2AC8BA37DAC32D5437812408;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				ACC9652797AB670E77D9DAEA,
+				5DC61D677659CB93EE502EBC,
+				EAD339D2F2744DEFF36925C1,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		22EF4D5156DF8BFEACA23EFA = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D61F80CD30A57F8E4C1BD81B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4685E8B8D0D77E7DE5A8F53B = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3B98C0E007C93E472C2ED042,
+				01BB81D38E78A333B62DA2BC,
+				8A3E7F82F0FAF51B6944CBCD,
+				3034897AB6FB72B89B2534F2,
+				0239217F0F9270511BDA8AB8,
+				103D9CD33A478D12ECAA4573,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		898EF0A2DB898F1891B8E272 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6ED8C42963457745BD2FC02E,
+				7AFE077A1BC62D9F9AB41B3A,
+				AF14212ABF85E5E5D954F6DA,
+				C3AA469BD0D46A934C48892D,
+				53B1241FAFA9D3C12CB7D47E,
+				8502BCFBDD45C13520EE91F5,
+				B390150C080793219138A2B9,
+				B436A2FFCF3F745F355721DB,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E619FD91F7807FBFE25AE60E = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6AED0716F19D8ED8B0D0FC3D,
+				FA835B81FD3B4512D027CF63,
+				397BDDB083F02CA6FD4AFE5A,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		994B02764A1801ED25194462 = {
+			isa = PBXTargetDependency;
+			target = 5DC61D677659CB93EE502EBC;
+			targetProxy = 71877E72CF296E862351AC15;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2498F69907FF8F5AD4383F18 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CameraExtension/CameraExtension.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = CameraExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera.extension;
+				PRODUCT_MODULE_NAME = MobiDeckCameraExtension;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				REGISTER_APP_GROUPS = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		2E90775B077C2FEDFB3BF59E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera.tests;
+				PRODUCT_NAME = CameraCoreTests;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				CODE_SIGN_IDENTITY = "Apple Development";
+			};
+			name = Release;
+		};
+		48BC085BBF9BBAAE51532390 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera.tests;
+				PRODUCT_NAME = CameraCoreTests;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				CODE_SIGN_IDENTITY = "Apple Development";
+			};
+			name = Debug;
+		};
+		5EFECA87EDB6D40348F6D7C5 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = MobiDeckCamera/MobiDeckCamera.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = MobiDeckCamera/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera;
+				PRODUCT_MODULE_NAME = MobiDeckCamera;
+				PRODUCT_NAME = "MobiDeck Camera";
+				REGISTER_APP_GROUPS = YES;
+			};
+			name = Debug;
+		};
+		6AFE22E70BE079CBB63426F8 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9647KTC422;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		78B35B5DAB067E78A946D3A6 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CameraExtension/CameraExtension.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = CameraExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera.extension;
+				PRODUCT_MODULE_NAME = MobiDeckCameraExtension;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				REGISTER_APP_GROUPS = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		A08235453F87891B35190264 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = MobiDeckCamera/MobiDeckCamera.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = MobiDeckCamera/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.youdroid.mobideck.camera;
+				PRODUCT_MODULE_NAME = MobiDeckCamera;
+				PRODUCT_NAME = "MobiDeck Camera";
+				REGISTER_APP_GROUPS = YES;
+			};
+			name = Release;
+		};
+		D48F58F8CA231B2301441318 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9647KTC422;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3F151163F18D9939F677F976 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2498F69907FF8F5AD4383F18,
+				78B35B5DAB067E78A946D3A6,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6806CF7B08C9A4DEF250C948 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EFECA87EDB6D40348F6D7C5,
+				A08235453F87891B35190264,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1806D8FE767B99D399E13F3 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D48F58F8CA231B2301441318,
+				6AFE22E70BE079CBB63426F8,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5459CF21EF7A48607DDD8C3 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				48BC085BBF9BBAAE51532390,
+				2E90775B077C2FEDFB3BF59E,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

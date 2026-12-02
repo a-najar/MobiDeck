@@ -15,6 +15,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -47,9 +52,27 @@ import dev.youdroid.mobideck.domain.remote.PairingProblem
 @Composable
 internal fun ConnectPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
     val spacing = DeckTheme.spacing
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    if (scanning) {
+        QrScanPane(
+            onLink = { link ->
+                scanning = false
+                actions.onPairingLink(link)
+            },
+            onCancel = { scanning = false },
+        )
+        return
+    }
     CenteredColumn(scrollable = true) {
         DeckText(stringResource(R.string.remote_connect_title), style = DeckTheme.typography.heading)
         DeckText(stringResource(R.string.remote_connect_intro), color = DeckTheme.colors.textSecondary)
+        DeckButton(
+            stringResource(R.string.qr_scan_button),
+            onClick = { scanning = true },
+            leadingIcon = deckSymbol("qr-code"),
+            variant = DeckButtonVariant.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+        )
         (state.connection as? ConnectionState.Failed)?.let { failed ->
             DeckBanner(
                 message = failed.failure.message(failed.endpoint.name),

@@ -754,6 +754,68 @@ computer that answers has a different `serverId`. The QR encoder (`src/profiles/
 built-in one (byte mode, error correction M), so there is no new dependency. Its tests decode the
 output again and check the Reed–Solomon codes.
 
+## Webcam: the phone as this Mac's camera (v1.5, macOS)
+
+Open **Webcam** mode from the phone's deck rail and pick **MobiDeck Camera** in any video app
+(FaceTime, Zoom, Meet, OBS…). The phone streams only while both are true: Webcam mode is open on
+the phone **and** a Mac app is using the camera. Everything else is idle — no camera, no traffic.
+
+- **Pieces.** The macOS Camera Extension (`../mac-camera/`, installed with the app) is what Mac apps
+  see. The companion relays between it and the phone: it connects to the extension on
+  **127.0.0.1:7719** (loopback only; the extension listens, the companion never does) and keeps
+  reconnecting in the background (1 s back-off growing to 10 s), so the order in which things start
+  doesn't matter. The relay is always on for macOS; the desktop then advertises the `camera` feature.
+- **What flows.** The extension tells the companion when an app starts or stops using the camera and
+  at what size (`cameraDemand` to phones, default 1280×720 @ 30). The phone answers with
+  `cameraStatus` and sends one JPEG per binary WebSocket message; the companion forwards each frame
+  to the extension byte-for-byte. Limits: ≤ 1 MiB per frame, ≤ 30 frames/s, must be a JPEG, only
+  from the one phone currently streaming (the most recent one to start wins). Frames are dropped,
+  never queued, when the extension can't keep up. See `protocol/PROTOCOL.md` § v1.5.
+- **Window.** The sidebar's **Webcam** card shows whether the extension is connected, whether a Mac
+  app wants the camera (and the size), whether the Webcam window is open, how many stream viewers are
+  connected, which phone streams with which camera, and the frame rate. It has the **Webcam window**
+  button and the copyable stream URL for OBS.
+### Without the camera extension: the OBS route
+
+The Camera Extension needs a paid Apple developer team to sign. Without it, MobiDeck exposes the
+phone's video locally and **OBS's built-in Virtual Camera** turns it into a webcam:
+
+1. On the phone, open **Webcam** mode from the deck rail.
+2. In OBS, add a **Browser Source** with URL `http://127.0.0.1:7720/webcam`, width **1280**, height
+   **720** (the card's **Copy** button copies the URL). *Or* click **Webcam window** in the card and
+   add a **Window Capture** of “MobiDeck Webcam”.
+3. In OBS, click **Start Virtual Camera**.
+4. In Zoom, Meet or FaceTime, pick **OBS Virtual Camera**.
+
+How it works:
+
+- `GET /webcam.mjpg` is `multipart/x-mixed-replace`: each part is one phone JPEG exactly as received
+  (never re-encoded). `GET /webcam` is a black page with that stream centred and letterboxed
+  (`object-fit: contain`), made for a 1280×720 Browser Source; its CSP only allows images from
+  `http://127.0.0.1:<port>`.
+- **Loopback only.** The server binds `127.0.0.1` (never `0.0.0.0`) on port **7720**
+  (`MOBIDECK_WEBCAM_HTTP_PORT` overrides it) and answers **403** to any request whose `Host` isn't
+  `127.0.0.1` / `localhost`, so web pages can't reach it through DNS rebinding. If the port is taken,
+  only this route is off (a warning is logged).
+- **Demand.** The phone streams while anything watches: the extension, the open Webcam window, or at
+  least one stream viewer. Local consumers ask for 1280×720 @ 30; when the extension asks, its format
+  wins. Closing OBS (or the window) turns the phone's camera off again.
+- At most **4** viewers at once (**503** beyond). A viewer that can't keep up loses frames; nothing is
+  queued for it. While there is no video (no phone streaming, or no frame for over 1.5 s) viewers get
+  a calm placeholder asking you to open Webcam mode on the phone (`assets/webcam-placeholder.jpg`).
+- The Webcam window is 1280×720 content, resizable, black, without a title bar on macOS (the window
+  buttons appear on hover; drag it anywhere). It just shows the `/webcam` page.
+
+- **Privacy.** Frames go phone → this Mac over your LAN (plaintext `ws://`, like everything in v1)
+  and are never stored or logged. Only paired phones can stream.
+- **Development.** `MOBIDECK_CAMERA_PORT=<port>` points the relay at another port (e.g. a fake
+  extension). Tests use a fake extension on an ephemeral port (`src/testing/fake-camera-extension.ts`)
+  and fake "JPEGs"; nothing binds 7719 or 7720 or opens a camera (the stream tests use an ephemeral
+  port). Code: `src/camera/` (`relay-framing.ts` the loopback framing, `relay-client.ts` the
+  reconnecting client, `service.ts` the demand union and what the server and window use,
+  `mjpeg-server.ts` the loopback stream for OBS), `app/webcam-model.ts` + `app/renderer/webcam.ts`
+  (the card).
+
 ## Platform notes
 
 ### macOS — Accessibility permission

@@ -60,6 +60,8 @@ class RemoteDeckActions(
     /** v1.4 (T6): the user confirmed / dismissed a scanned pairing link. */
     val onConfirmPairingLink: () -> Unit = {},
     val onDismissPairingLink: () -> Unit = {},
+    /** A pairing link read by the in-app QR scanner → the same confirmation screen. */
+    val onPairingLink: (String) -> Unit = {},
 )
 
 /** Stateless: everything comes from [state], everything goes out through [actions]. */
