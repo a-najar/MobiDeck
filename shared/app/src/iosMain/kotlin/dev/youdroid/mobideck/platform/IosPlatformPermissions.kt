@@ -14,8 +14,9 @@ import dev.youdroid.mobideck.platform.camera.openIosAppSettings
  * - Local network: iOS has no API to ask or to read the answer; it prompts by itself on the first
  *   connection (text from `NSLocalNetworkUsageDescription`), so it reports granted.
  * - Camera: AVFoundation.
- * - Notifications: only the relay transfer notification needs them, and relay is off on iOS
- *   ([IosPlatformCapabilities]), so it reports granted and never prompts.
+ * - Notifications: only Android's relay foreground-service notification needs them; iOS shows no
+ *   transfer notification (a UIKit background task finishes an in-flight transfer instead), so it
+ *   reports granted and never prompts.
  */
 object IosPlatformPermissions : PlatformPermissions {
     override fun isGranted(permission: PlatformPermission): Boolean = when (permission) {

@@ -27,7 +27,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MobiDeck finds and connects to the MobiDeck companion running on your computer over your local network.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>MobiDeck uses the camera to scan the pairing QR code shown by the companion on your computer.</string>
+	<string>MobiDeck uses the camera to scan the pairing QR code shown by the companion on your computer, and in Webcam mode to stream your camera to your computer.</string>
 	<!-- The companion speaks plain ws:// on the LAN; the pairing token authenticates it. Local networking only. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

@@ -71,6 +71,8 @@ class RelayHub internal constructor(
 
     override fun cancelTransfer(transferId: String) = router.cancelTransfer(transferId)
 
+    override fun queuedBytes(): Long = links.values.sumOf { it.queuedBytes }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun followConnections() {
         connections.sessions

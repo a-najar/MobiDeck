@@ -7,6 +7,7 @@ import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.pingInterval
 import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.websocket.ChannelOverflow
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
@@ -33,9 +34,13 @@ import okio.utf8Size
  * [DeckSocketFactory] over any Ktor engine: Darwin on iOS, OkHttp on the desktop JVM (and in the
  * JVM tests). [client] must have the [WebSockets] plugin — [deckHttpClient] builds one.
  *
- * [DeckSocket.queueSize] counts bytes not yet taken by the Ktor session. Engines may buffer a
- * little more themselves (OkHttp does, without limit), which is why Android uses
- * `OkHttpDeckSocketFactory` and its exact queue size for webcam/relay backpressure.
+ * [DeckSocket.queueSize] counts bytes not yet taken by the Ktor session. [deckHttpClient] makes
+ * every Ktor outgoing channel a rendezvous ([DECK_OUTGOING_FRAMES] = 0), so a frame is taken only
+ * when the layer below is ready for it. With the Darwin engine at most [DECK_HIDDEN_FRAMES] frames
+ * are then out of that count: one held by Ktor's outgoing processor while it waits for the engine,
+ * and one being written by `NSURLSessionWebSocketTask.sendMessage` (Darwin waits for each write to
+ * complete before taking the next). Ktor's OkHttp engine still hands frames to OkHttp's unbounded
+ * queue, which is why Android uses `OkHttpDeckSocketFactory` and its exact queue size.
  */
 class KtorDeckSocketFactory(
     private val client: HttpClient,
@@ -58,12 +63,33 @@ class KtorDeckSocketFactory(
 /** Interval between WebSocket pings; liveness of the long-lived socket comes from these. */
 const val DECK_PING_INTERVAL_MS = 10_000L
 
-/** An [HttpClient] for [KtorDeckSocketFactory] on [engine], pinging every [DECK_PING_INTERVAL_MS]. */
+/**
+ * Buffer of each Ktor WebSocket outgoing channel: none (rendezvous). Ktor's default is unlimited: a
+ * session then takes every frame at once and [DeckSocket.queueSize] reads 0 while megabytes wait
+ * below it, so the webcam frame dropper and the relay's receiver-queue limit (`RelayRouter`) never
+ * see a slow socket. Every frame of buffer here would add one frame per Ktor layer to the backlog
+ * that [DeckSocket.queueSize] can't see.
+ */
+const val DECK_OUTGOING_FRAMES = 0
+
+/**
+ * Frames a Darwin-engine socket can have accepted that [DeckSocket.queueSize] no longer counts
+ * (see [KtorDeckSocketFactory]); PROTOCOL.md's webcam backpressure allows "about two".
+ */
+const val DECK_HIDDEN_FRAMES = 2
+
+/**
+ * An [HttpClient] for [KtorDeckSocketFactory] on [engine], pinging every [DECK_PING_INTERVAL_MS],
+ * with bounded outgoing frame channels so a slow socket shows up in [DeckSocket.queueSize].
+ */
 fun <T : io.ktor.client.engine.HttpClientEngineConfig> deckHttpClient(
     engine: HttpClientEngineFactory<T>,
     configure: HttpClientConfig<T>.() -> Unit = {},
 ): HttpClient = HttpClient(engine) {
-    install(WebSockets) { pingInterval = DECK_PING_INTERVAL_MS.milliseconds }
+    install(WebSockets) {
+        pingInterval = DECK_PING_INTERVAL_MS.milliseconds
+        channels { outgoing = bounded(DECK_OUTGOING_FRAMES, ChannelOverflow.SUSPEND) }
+    }
     configure()
 }
 

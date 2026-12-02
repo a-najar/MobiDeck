@@ -10,8 +10,9 @@ data class PlatformCapabilities(
     /** v1.5 Webcam mode: the phone's camera as the desktop's webcam. */
     val webcam: Boolean,
     /**
-     * Clipboard and file relay between computers kept alive in the background
-     * (Android foreground service `RelayTransferService`).
+     * Clipboard and file relay between computers (Android: dataSync foreground service
+     * `RelayTransferService`; iOS: while open, plus a UIKit background task to finish an in-flight
+     * transfer).
      */
     val relayFileTransfer: Boolean,
     /**

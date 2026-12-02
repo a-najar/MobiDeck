@@ -1,14 +1,12 @@
 package dev.youdroid.mobideck.platform
 
 /**
- * What the iOS app can do in this first cut. Screens hide what is off.
+ * What the iOS app can do. Screens hide what is off.
  *
- * TODO(iOS webcam): Webcam mode needs an AVCaptureVideoDataOutput → JPEG pipeline behind the same
- *  frame pacer as Android (domain/remote/Webcam.kt; its atomicfu locks already work on Kotlin/Native),
- *  plus an engine-level send-queue check (DeckSocket.queueSize() through Ktor Darwin only sees the
- *  session's queue). Until then it is off.
- * TODO(iOS relay): iOS has no foreground service; clipboard/file relay between computers would need a
- *  background-task strategy (BGProcessingTask / URLSession background transfers). Off for now.
+ * - Webcam: AVFoundation behind the common frame pacer (`IosWebcamCamera`); backpressure comes from
+ *   `deckHttpClient`'s bounded outgoing frame channels.
+ * - Relay: clipboard/file routing between computers while the app is open; a UIKit background task
+ *   lets an in-flight transfer finish and cancels it on expiry (`RelayBackgroundKeeper`).
  */
 /*
  * TODO(iOS local network): a refused Local Network prompt cannot be read back, so "Couldn't reach"
@@ -16,7 +14,7 @@ package dev.youdroid.mobideck.platform
  *  (nw_browser waiting state with kDNSServiceErr_PolicyDenied) needs a device to verify against.
  */
 val IosPlatformCapabilities = PlatformCapabilities(
-    webcam = false,
-    relayFileTransfer = false,
+    webcam = true,
+    relayFileTransfer = true,
     silentLocalNetworkDenial = true,
 )

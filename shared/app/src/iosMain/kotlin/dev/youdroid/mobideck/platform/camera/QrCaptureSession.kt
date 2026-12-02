@@ -17,9 +17,6 @@ import platform.AVFoundation.AVMetadataObjectTypeQRCode
 import platform.CoreGraphics.CGRectMake
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
-import platform.UIKit.UIInterfaceOrientationLandscapeLeft
-import platform.UIKit.UIInterfaceOrientationLandscapeRight
-import platform.UIKit.UIInterfaceOrientationPortraitUpsideDown
 import platform.UIKit.UIView
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
@@ -129,12 +126,7 @@ private class CameraPreviewView(
     private fun alignPreviewWithInterface() {
         val connection = previewLayer.connection ?: return
         val orientation = window?.windowScene?.interfaceOrientation ?: return
-        val angle = when (orientation) {
-            UIInterfaceOrientationLandscapeRight -> 0.0
-            UIInterfaceOrientationLandscapeLeft -> 180.0
-            UIInterfaceOrientationPortraitUpsideDown -> 270.0
-            else -> 90.0 // portrait (and unknown)
-        }
+        val angle = uprightRotationAngle(orientation)
         if (connection.videoRotationAngle != angle && connection.isVideoRotationAngleSupported(angle)) {
             connection.videoRotationAngle = angle
         }

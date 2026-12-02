@@ -37,8 +37,14 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 - [ ] **F7. Keychain edits are not atomic.** `KeychainKeyValueStore` applies an edit key by key; a
   crash mid-`saveToken` can leave token saved but computers list stale (self-heals on next save).
   Consider one Keychain item holding the serialized pairing blob.
-- [ ] **F8. Webcam mode on iOS** — tracked as release step 4 (see `release-plan.md`).
-- [ ] **F9. Clipboard / file relay on iOS** — tracked as release step 4.
+- [x] **F8. Webcam mode on iOS** — `IosWebcamCamera` / `WebcamCaptureSession` (AVFoundation) behind
+  the common `WebcamCamera` port; `webcam = true`, `camera` announced; `NSCameraUsageDescription`
+  covers Webcam mode. Real-device check is F17.
+- [x] **F9. Clipboard / file relay on iOS** — routing via the common relay; `RelayBackgroundKeeper`
+  + `UIKitBackgroundTime` keep an in-flight transfer alive after backgrounding and cancel it ahead
+  of expiry (F24); `relayFileTransfer = true`, `relay` announced; Ktor outgoing channels rendezvous
+  (F23) so `RelayRouter`'s queue limit works. No Info.plist keys needed.
+  Two-computer end-to-end check is F18.
 
 ## P2 — cleanup
 
@@ -52,11 +58,70 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   Either raise the deployment target to 18 or accept the warning.
 - [ ] **F14. Simulator name collision.** Three simulators are named "iPhone 17e"; scripts should
   target by UDID (`28A22BF7-…`).
-- [ ] **F15. `JvmSynchronized` is a no-op on Kotlin/Native.** Fine while webcam is off on iOS;
-  `CameraFramePacer` / `FrameRateMeter` need a real lock (atomicfu / `SynchronizedObject`) once
-  webcam is enabled on iOS (covered by F8).
+- [x] **F15. Real locks for the frame pacer on Kotlin/Native.** `CameraFramePacer` /
+  `FrameRateMeter` already use atomicfu's lock (real on Native, `synchronized` on the JVM);
+  `WebcamConcurrencyTest` (core commonTest, 8 threads) proves it on iOS — it fails with the lock removed.
 - [ ] **F16. DeckSymbols formatting.** Replacing `String.format` may differ by 0.01 in rare
   rounding cases from the old Java output — add a snapshot test if icon geometry matters.
+
+## Found during release step 4 (2026-12-02)
+
+- [ ] **F17. Webcam on a real iPhone.** The simulator has no camera. Check: frames reach the Mac
+  (Webcam window + OBS), upright and unmirrored in all four orientations on both lenses, ~30 fps,
+  frame dropping on bad Wi-Fi, camera released on Back / Stop / disconnect, interruptions (another
+  app taking the camera, a call, Split View → "camera failed" + Resume, F27; backgrounding →
+  resumes by itself), and Instruments (Allocations + dropped-frame reasons) at 30 fps for F25.
+- [ ] **F18. Relay end to end on iOS with two computers.** Only one desktop was available, so no
+  transfer was routed through the iOS phone (the relay entry correctly stays hidden with one
+  computer). Also background the app mid-transfer on a device: the transfer finishes, or ~10 s
+  before the background time ends both computers get `xferCancel CANCELLED` (F24) — check the
+  receiver gets it on a slow link too.
+- [ ] **F19. Product decision: phone as a relay peer.** iOS share sheet / Files picker and the
+  phone's own clipboard are not possible under protocol v1.6 (the phone is a router only; Android
+  doesn't do it either). Would need protocol v1.7 + desktop changes.
+- [ ] **F20. iOS webcam 4:3 above VGA.** (The opposite case — a small 16:9 demand getting the 4:3
+  VGA preset and arriving narrower — is fixed: F26.) A 4:3 request larger than 640x480 is captured with a
+  16:9 session preset and scaled to fit; Android sends 4:3. Fix by picking `AVCaptureDevice`
+  formats directly instead of session presets.
+- [ ] **F21. Desktop JVM Ktor OkHttp engine still buffers outgoing frames without limit** inside
+  OkHttp (documented in `KtorDeckSocket`). Matters for the Compose Desktop companion (step 7) if it
+  ever sends webcam/relay data as a client.
+- [ ] **F22. Unlabelled rail button (a11y).** The rail's bottom chevron (next page / expand) has no
+  content description (VoiceOver reads only "button"), seen via `idb ui describe-all`.
+
+## Fixed after the step-4 review (2026-12-02)
+
+- [x] **F23. Hidden webcam backlog on iOS.** With `DECK_OUTGOING_FRAMES = 2` per Ktor layer about
+  six frames sat below `queueSize()` (2 in `DefaultWebSocketSession`, 1 in its processor, 2 in
+  `DarwinWebsocketSession`, 1 in flight), so ~7–8 JPEGs could queue against PROTOCOL.md's "about
+  two". Now rendezvous (`DECK_OUTGOING_FRAMES = 0`): at most `DECK_HIDDEN_FRAMES = 2` hidden.
+  `KtorDeckSocketBackpressureTest` (core commonTest, fake Darwin-shaped engine) fails with the old
+  value. Android unaffected (OkHttp socket factory).
+- [x] **F24. Relay cancel on background expiry never went out.** The expiry handler only queued
+  `xferCancel` and UIKit suspended the app right after. Now `BackgroundTime.remainingMs()` is
+  polled; at ≤ 10 s left every running transfer is cancelled and the grant is held until
+  `ComputerRelay.queuedBytes()` (new) is 0 or 1 s before the deadline; the expiry handler stays as
+  a last resort. Tested with virtual time in `RelayBackgroundKeeperTest`. Remaining limit: the
+  receiver's cancel still waits behind relay chunks already queued (up to 8 MiB); on a link that
+  can't drain that in ~9 s the receiver may still pause instead — dropping queued chunks would need
+  a per-transfer socket queue (not done). Device check: F18.
+- [x] **F25. Webcam encoder memory.** The per-frame path used `CIImage`/`UIImage`/`NSData`, which
+  Kotlin/Native keeps alive until GC — pinning camera pixel buffers (risking `OutOfBuffers` stalls)
+  and ~8 MB bitmaps. Now `VTPixelTransferSession` → reused BGRA `CVPixelBuffer` →
+  `VTCreateCGImageFromCVPixelBuffer` → `CGImageDestination` into `CFData`, all released before
+  `encode` returns; the encoder is closed on the video queue on release. `WebcamJpegEncoderTest`
+  runs it on synthetic 4:2:0 and BGRA buffers in the simulator. Instruments profile: F17.
+- [x] **F26. Capture preset ignored the aspect ratio.** A 640×360 demand got VGA (4:3) and came
+  out 480×360. The tier now picks 4:3 vs 16:9 first, like Android's selector; tests added.
+- [x] **F27. Camera interruptions were silent.** `AVCaptureSessionWasInterruptedNotification` is
+  now observed: any reason but backgrounding reports "camera failed" (Mac gets `stopped`, the user
+  can Resume); backgrounding is left to AVFoundation's auto-resume, as CameraX does.
+- [x] **F28. Dark edge row in portrait frames.** Scaling both axes by width left the crop up to
+  1 px outside the image. The pixel-transfer scale hits the exact `frameSize`; the encoder test
+  checks every edge pixel is white.
+- [x] **F29. Privacy manifest before TestFlight.** `iosApp/iosApp/PrivacyInfo.xcprivacy` added
+  (UserDefaults CA92.1, system boot time 35F9.1, file timestamps C617.1, no tracking); moved into
+  release step 3.
 
 ## Dev environment notes
 

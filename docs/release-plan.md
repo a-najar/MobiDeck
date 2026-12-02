@@ -24,16 +24,30 @@ Architecture: [`kmp-architecture.md`](kmp-architecture.md).
 - Signing (automatic, team ID in `iosApp/Configuration`), version/build numbers from Gradle,
   app icon set, `Release` scheme, archive + upload script (`xcodebuild archive` → `-exportArchive`
   → `xcrun altool`/`notarytool`-style upload or Transporter).
+- Privacy manifest — done: `iosApp/iosApp/PrivacyInfo.xcprivacy` (picked up by the synchronized
+  `iosApp` group, so it is in the bundle) declares the required-reason APIs the app uses
+  (UserDefaults CA92.1, system boot time 35F9.1, file timestamps C617.1), no tracking, no collected
+  data. App Store Connect checks this on every upload, TestFlight included (ITMS-91053).
 - TestFlight internal group for the team; first build review is usually same-day.
 - Real-device pass (F4) on the first TestFlight build.
 
-### 4. iOS feature parity — ~1–2 days (in progress)
-- **Webcam mode on iOS:** AVCaptureSession → JPEG frames → existing camera wire protocol;
-  real locks for the frame pacer (F15); camera permission flow; advertise `camera` only when on.
-- **Clipboard / file relay on iOS:** relay send/receive via existing `RelayHub`/`RelayRouter`;
-  iOS has no foreground service, so transfers run while the app is foregrounded, with
-  `beginBackgroundTask` to finish an in-flight transfer; files via share sheet / Files picker;
-  advertise `relay` only when on.
+### 4. iOS feature parity — ~1–2 days (code done 2026-12-02; real-device check pending)
+- **Webcam mode on iOS — done in code:** `IosWebcamCamera` (AVCaptureSession →
+  `AVCaptureVideoDataOutput` → JPEG q70) behind the existing `WebcamCamera` port and the common
+  pacer/gate; atomicfu locks verified on Kotlin/Native by `WebcamConcurrencyTest` (F15);
+  existing camera permission flow; `camera` announced. Ktor's outgoing channels are rendezvous,
+  so at most two frames are out of `queueSize()` on iOS and webcam frame dropping sees a slow
+  socket (F23). Frames are encoded with Core Video / VideoToolbox / ImageIO objects released per
+  frame (F25, verified on synthetic buffers in the simulator); interruptions surface as "camera
+  failed" (F27). Simulator: Webcam screen opens, no crash; it has no camera, so streaming is
+  unverified until the real-iPhone pass (F17).
+- **Clipboard / file relay on iOS — done in code:** routing between two computers via the
+  existing `RelayHub`/`RelayRouter`/`RelayWire`; while the app is open, plus a UIKit background
+  task (`RelayBackgroundKeeper`) that lets an in-flight transfer finish, and cancels it about 10 s
+  before the background time runs out, keeping the task until the cancels have left the phone
+  (F24); `relay` announced. Share sheet / Files picker dropped: protocol v1.6 makes the phone a
+  router only (Android has no such feature either) — a phone-as-peer feature would be a v1.7
+  protocol change (F19). Not yet exercised end to end with two computers (F18).
 
 ### 5. Android release
 - Android is functionally unchanged; ship from the same branch after the PR lands
@@ -41,8 +55,7 @@ Architecture: [`kmp-architecture.md`](kmp-architecture.md).
   relay, deep link, NSD.
 
 ### 6. App Store (iOS) — after TestFlight feedback
-- Privacy manifest (`PrivacyInfo.xcprivacy`), App Privacy answers (local network, camera; no
-  tracking), screenshots, review notes explaining the desktop companion requirement
+- App Privacy answers (local network, camera; no tracking; the privacy manifest is done in step 3), screenshots, review notes explaining the desktop companion requirement
   (reviewers need a demo path — consider a demo mode).
 - Apple review: typically 1–3 days.
 

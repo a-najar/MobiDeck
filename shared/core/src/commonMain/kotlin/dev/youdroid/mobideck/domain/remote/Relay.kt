@@ -48,6 +48,12 @@ interface ComputerRelay {
 
     /** The user cancelled: both computers get `xferCancel CANCELLED`. */
     fun cancelTransfer(transferId: String)
+
+    /**
+     * Bytes accepted for the connected computers but not yet handed to the network, summed over
+     * every computer (relay chunks and everything else). 0 once a cancel has actually gone out.
+     */
+    fun queuedBytes(): Long
 }
 
 enum class TransferPurpose { Files, Clipboard }

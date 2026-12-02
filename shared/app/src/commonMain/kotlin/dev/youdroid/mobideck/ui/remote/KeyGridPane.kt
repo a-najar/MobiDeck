@@ -105,8 +105,9 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions, r
         settingsOpen = false
         relayOpen = true
     }
-    // Clipboard between computers is offered only where transfers survive the app going to the
-    // background (Android's foreground service). Running transfers stay visible and cancellable.
+    // Clipboard and file relay between computers (Android: dataSync foreground service; iOS: while
+    // open, plus a UIKit background task to finish an in-flight transfer). Running transfers stay
+    // visible and cancellable.
     val canShare = LocalPlatformServices.current.capabilities.relayFileTransfer && relay.routes.isNotEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight

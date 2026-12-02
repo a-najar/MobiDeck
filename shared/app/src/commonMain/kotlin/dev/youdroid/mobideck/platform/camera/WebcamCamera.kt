@@ -8,7 +8,8 @@ import dev.youdroid.mobideck.domain.remote.CameraFacing
 import dev.youdroid.mobideck.domain.remote.WebcamFrameGate
 
 /**
- * Port for Webcam mode's live camera (PROTOCOL.md v1.5). Android: `AndroidWebcamCamera` (CameraX).
+ * Port for Webcam mode's live camera (PROTOCOL.md v1.5). Android: `AndroidWebcamCamera` (CameraX);
+ * iOS: `IosWebcamCamera` (AVFoundation).
  * Only reached when `PlatformCapabilities.webcam` is on.
  */
 interface WebcamCamera {

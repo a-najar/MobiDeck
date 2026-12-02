@@ -112,6 +112,7 @@ open class RelayTwoDesktopsTest {
         await { sender.texts.any { it.contains("xferDone") } }
         await { hub.transfers.value.firstOrNull()?.phase == TransferPhase.Done }
         assertTrue(sender.binaries.isEmpty()) // nothing echoed back
+        await { hub.queuedBytes() == 0L } // everything forwarded has gone out to the network
     }
 
     private fun chunk(offset: Long, fill: Int): ByteString {
