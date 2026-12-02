@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "NOT_AUTHENTICATED",
+  "message": "Send hello or pair first"
+}

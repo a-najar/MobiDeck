@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// MobiDeck core: domain (pure models, ports, rules) + data (wire protocol, transports, relay).
+// MobiDeck core: domain (pure models, ports, rules) + data (protocol mapping, transports, relay).
+// The wire codec itself lives in :shared:protocol.
 // commonMain must stay free of platform APIs: it is shared by the Android app, the iOS app and a
 // future Compose Desktop companion (the `desktop` JVM target).
 // ktorMain / ktorTest sit between common and the iOS + desktop targets only: the common Ktor
@@ -44,6 +45,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            // The wire protocol (message types, codec, pairing link), shared with the desktop server.
+            api(project(":shared:protocol"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.atomicfu)
             implementation(libs.kotlinx.serialization.json)

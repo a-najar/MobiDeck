@@ -1,5 +1,11 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.protocol.ClientMessage
+import dev.youdroid.mobideck.protocol.ServerMessage
+import dev.youdroid.mobideck.protocol.RemoteProtocol
+import dev.youdroid.mobideck.protocol.ProfileDto
+import dev.youdroid.mobideck.protocol.PageDto
+import dev.youdroid.mobideck.protocol.KeyDto
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

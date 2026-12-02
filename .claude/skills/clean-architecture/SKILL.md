@@ -47,7 +47,8 @@ Paths are `module › source set › package path`. The full map is `docs/kmp-ar
 | Press / hover / focus feedback | designsystem | `:shared:designsystem` › commonMain › `designsystem/foundation/DeckIndication` |
 | Component showcase (previews) | ui | `:shared:app` › commonMain › `ui/catalog/DesignSystemCatalog` |
 | Remote-deck models, ports (`DeckRemote`, `DesktopDiscovery`, `PairingStore`), address parsing | domain | `:shared:core` › commonMain › `domain/remote/` |
-| Wire protocol v1 (JSON codec, defensive profile mapping) | data | `:shared:core` › commonMain › `data/remote/RemoteProtocol`. Normative spec: `protocol/PROTOCOL.md` |
+| Wire protocol v1: message types both directions, JSON codec, pairing link | protocol | `:shared:protocol` › commonMain › `dev.youdroid.mobideck.protocol` (`RemoteProtocol`, `ClientMessage`, `ServerMessage`, `PairingUri`). Normative spec: `protocol/PROTOCOL.md`; golden fixtures `protocol/fixtures/` |
+| Phone-side defensive mapping of wire messages to the domain | data | `:shared:core` › commonMain › `data/remote/RemoteProtocolMapping`, `KeyStateProtocol`, `StripProtocol` |
 | WebSocket link, pairing handshake, reconnect back-off | data | `:shared:core` › commonMain › `data/remote/WebSocketDeckRemote` (single-threaded scope: all state changes in one coroutine), over the `DeckSocketFactory` port |
 | WebSocket transport | data | `:shared:core` › androidMain › `OkHttpDeckSocketFactory`; ktorMain (iOS + desktop only) › `KtorDeckSocketFactory` |
 | mDNS discovery (`_mobideck._tcp`) | data | `:shared:core` › androidMain › `data/remote/NsdDesktopDiscovery`; iosMain › `BonjourDesktopDiscovery` |
@@ -58,7 +59,7 @@ Paths are `module › source set › package path`. The full map is `docs/kmp-ar
 | v1.5 Webcam mode: demand/phase state machine, frame pacing + backpressure, frame sizing | domain | `:shared:core` › commonMain › `domain/remote/Webcam.kt` (pure, commonTest) |
 | Webcam mode screen state + camera permission + camera binding | ui | `:shared:app` › commonMain › `ui/remote/WebcamViewModel`, `WebcamPane` (`WebcamRoute`); `platform/camera/WebcamCamera` port |
 | JPEG encoding of camera frames, CameraX analyzer / AVFoundation capture | platform | `:shared:app` › androidMain › `platform/camera/` (`JpegFrameEncoder`, `WebcamAnalyzer`); iosMain › `platform/camera/IosWebcamCamera` |
-| Desktop companion (actions run here, Node, macOS + Windows) | separate project | `desktop-companion/` |
+| Desktop companion (actions run here, Node, macOS + Windows) | separate project | `desktop-companion/` (shipping); Kotlin replacement in progress: `:desktop:server` + `:desktopApp`, see `docs/desktop-compose-plan.md` |
 | Android entry point, edge-to-edge setup | shell | `:androidApp` › `MainActivity` |
 | iOS entry point | shell | `iosApp/` (SwiftUI) hosting `:shared:app` › iosMain › `MainViewController()` (framework `MobiDeckShared`) |
 

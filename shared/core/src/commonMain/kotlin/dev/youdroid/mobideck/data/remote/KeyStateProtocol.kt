@@ -5,6 +5,7 @@ import dev.youdroid.mobideck.domain.remote.DeckProfiles
 import dev.youdroid.mobideck.domain.remote.KeyStateOverride
 import dev.youdroid.mobideck.domain.remote.KeyStateUpdate
 import dev.youdroid.mobideck.domain.remote.ShowPageHint
+import dev.youdroid.mobideck.protocol.ServerMessage
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

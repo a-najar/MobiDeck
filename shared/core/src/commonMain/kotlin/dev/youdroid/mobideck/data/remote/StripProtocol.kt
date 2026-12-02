@@ -3,7 +3,7 @@ package dev.youdroid.mobideck.data.remote
 import dev.youdroid.mobideck.domain.remote.StripApp
 import dev.youdroid.mobideck.domain.remote.StripItem
 import dev.youdroid.mobideck.domain.remote.TouchStrip
-import kotlinx.serialization.Serializable
+import dev.youdroid.mobideck.protocol.ServerMessage
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,9 +13,6 @@ import kotlinx.serialization.json.jsonArray
 
 // PROTOCOL.md v1.2. Items are decoded by hand from JsonObjects so an unknown `kind` from a newer
 // companion is skipped instead of failing the whole strip.
-
-@Serializable
-internal data class StripAppDto(val name: String = "", val image: String? = null)
 
 private const val MAX_ITEMS = 12
 private const val MAX_CONTROLS = 6
@@ -27,8 +24,8 @@ private val ICON_NAME = Regex("^[a-z0-9-]{1,32}$")
 private val ALLOWED_ID_PREFIXES = listOf("strip:", "fn:")
 
 internal fun ServerMessage.Strip.toDomain() = TouchStrip(
-    app = app?.let { StripApp(it.name.take(MAX_STRIP_LABEL), it.image.validImageHash()) },
-    escape = escape?.toItem() as? StripItem.Button,
+    app = appOrNull()?.let { StripApp(it.name.take(MAX_STRIP_LABEL), it.image.validImageHash()) },
+    escape = escape.toItem() as? StripItem.Button,
     items = items.mapNotNull { it.toItem() }.take(MAX_ITEMS),
     controls = controls.mapNotNull { it.toItem() }.take(MAX_CONTROLS),
     functionKeys = functionKeys,

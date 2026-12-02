@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "code": "BAD_CODE",
+  "message": "Wrong pairing code"
+}

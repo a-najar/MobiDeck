@@ -1,0 +1,7 @@
+{
+  "type": "pressResult",
+  "requestId": "r-2",
+  "keyId": "k-play",
+  "ok": false,
+  "message": "Not available on this computer"
+}

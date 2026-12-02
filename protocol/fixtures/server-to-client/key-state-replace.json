@@ -1,0 +1,10 @@
+{
+  "type": "keyState",
+  "replace": true,
+  "keys": [
+    {
+      "id": "k-mute",
+      "on": false
+    }
+  ]
+}

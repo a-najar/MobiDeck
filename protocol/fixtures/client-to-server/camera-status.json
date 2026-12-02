@@ -1,0 +1,5 @@
+{
+  "type": "cameraStatus",
+  "streaming": true,
+  "facing": "back"
+}

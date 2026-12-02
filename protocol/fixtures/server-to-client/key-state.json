@@ -1,0 +1,23 @@
+{
+  "type": "keyState",
+  "keys": [
+    {
+      "id": "k-mute",
+      "on": true
+    },
+    {
+      "id": "k-mail",
+      "label": "Mail",
+      "caption": "3 new",
+      "badge": 3
+    },
+    {
+      "id": "k-cpu",
+      "value": 0.25,
+      "icon": "cpu"
+    },
+    {
+      "id": "k-logo"
+    }
+  ]
+}

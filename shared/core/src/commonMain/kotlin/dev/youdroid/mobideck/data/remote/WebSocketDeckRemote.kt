@@ -33,6 +33,9 @@ import dev.youdroid.mobideck.data.remote.relay.SocketRelayFrame
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
 import dev.youdroid.mobideck.domain.remote.TouchStrip
 import dev.youdroid.mobideck.domain.remote.WebcamRules
+import dev.youdroid.mobideck.protocol.ClientMessage
+import dev.youdroid.mobideck.protocol.RemoteProtocol
+import dev.youdroid.mobideck.protocol.ServerMessage
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.time.TimeSource

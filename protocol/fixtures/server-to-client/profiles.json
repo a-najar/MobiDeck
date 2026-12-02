@@ -1,0 +1,14 @@
+{
+  "type": "profiles",
+  "active": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "name": "Default"
+    },
+    {
+      "id": "code",
+      "name": "Coding"
+    }
+  ]
+}

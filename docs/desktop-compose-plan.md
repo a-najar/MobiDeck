@@ -1,0 +1,189 @@
+# Compose Desktop companion — plan
+
+Replaces the Electron/TypeScript companion in `desktop-companion/` with a Kotlin/Compose Desktop app
+that reuses `:shared:protocol`, `:shared:core` and `:shared:designsystem`. Background, the full
+TypeScript → Kotlin mapping and the risks are in [kmp-architecture.md](kmp-architecture.md), section
+"Next: Compose Desktop companion". The wire protocol is [protocol/PROTOCOL.md](../protocol/PROTOCOL.md).
+
+## Ground rules (every phase)
+
+- **The Electron companion keeps shipping** until phase 6. Never break or delete it:
+  `cd desktop-companion && npm test` stays green. It is the **behavioural reference**: port its rules
+  (sessions, pairing, rate limits, token hashing, file formats in `~/.mobideck`) faithfully and port
+  its test cases to Kotlin tests. When Kotlin and TypeScript disagree, TypeScript wins.
+- **Phones must not regress**: `./gradlew :shared:core:allTests :shared:designsystem:allTests
+  :shared:app:testAndroidHostTest :androidApp:assembleDebug` stays green.
+- **Ports + fakes, no mocks.** Pure logic is unit-tested; native / OS edges (mDNS, processes, input
+  injection, clipboard, camera) sit behind ports with dry-run fakes in
+  `desktop/server/src/testFixtures` (consumed with `testFixtures(project(":desktop:server"))`).
+- **Config files preserve unknown JSON keys** on rewrite (`preservingUnknownKeys`): the Electron and
+  Kotlin builds alternate during the beta.
+- **Ports in dev**: the Kotlin companion listens on **7711** (`ServerConfig.DEV_PORT`). The user's
+  Electron app owns 7710 — never bind or kill it. **`MOBIDECK_HOME` always points to a temp/build
+  folder** in tests and `gradle run` (the build scripts set it); never the real `~/.mobideck`.
+- Toolchain: Kotlin 2.4.21, Compose Multiplatform 1.12.2 (pinned), AGP 9.5.3, Ktor 3.6.2 (catalog).
+  If the default JDK fails, use Android Studio's JBR:
+  `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+- Conventional Commits, scope `mobideck`. Never push.
+
+## Modules
+
+| Module | Kind | Role |
+|---|---|---|
+| `:shared:protocol` | KMP (android, iosArm64, iosSimulatorArm64, jvm `desktop`) | Wire messages **both directions** (`ClientMessage`, `ServerMessage`), `RemoteProtocol` codec (`encode`/`decode` for the phone, `encode`/`decodeClient` for the server), `ErrorCodes`, `CloseCodes`, `ServerMessages` builders, `PairingUri` build + parse. Golden fixtures test. |
+| `:shared:core` | KMP | Phone domain + data. Depends on `:shared:protocol` (`api`). Keeps the phone-side defensive mapping (`RemoteProtocolMapping.kt`, `KeyStateProtocol.kt`, `StripProtocol.kt`) and relay (`RelayWire` moves in phase 5). |
+| `:desktop:server` | Kotlin/JVM + `application` + `java-test-fixtures` | Headless companion: Ktor CIO + WebSockets, sessions, pairing, storage, discovery, actions, input. `./gradlew :desktop:server:run --args="start --port 7711"`. |
+| `:desktopApp` | Compose Desktop (`org.jetbrains.compose` `application {}`) | Tray + windows on `:shared:designsystem`, talks to `:desktop:server` in-process through `CompanionApi`. `./gradlew :desktopApp:run`. |
+
+Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:protocol`
+`GoldenFixturesTest` (embedded at build time, every target) and by
+`desktop-companion/src/protocol-fixtures.test.ts`.
+
+## Ports (`:desktop:server`)
+
+| Port | Package | Fake (testFixtures `…desktop.server.fakes`) |
+|---|---|---|
+| `Clock` (`fun nowMillis(): Long`), `SystemClock` | root | `FakeClock` |
+| `ServerIdentityStore` (`load(): ServerIdentity`) | `storage` | `InMemoryServerIdentityStore` |
+| `DeviceStore` (`list/get/upsert/remove` of `DeviceRecord`) | `storage` | `InMemoryDeviceStore` |
+| `JsonDocumentStore` (`read(): JsonDocument`, `write(JsonObject)`), `SettingsStore`, `ProfileStore` | `storage` | `InMemorySettingsStore`, `InMemoryProfileStore` |
+| `Discovery` (`status`, `advertise(identity, port)`, `stop()`) | `discovery` | `FakeDiscovery` |
+| `CommandBuilder` (`build(action, platform): BuildResult`) | `actions` | `FakeCommandBuilder` |
+| `ActionRunner` (`run(commands): ExecutionResult`) | `actions` | `RecordingActionRunner` (dry run) |
+| `InputInjector` (pointer/scroll/click/typeText/typeKey/releaseAll) | `input` | `RecordingInputInjector` |
+| `SessionHandler` (`handle(socket)`) | `session` | — (placeholder `NotReadySessionHandler`) |
+| `CompanionApi` (UI facade: status, pairing code, devices, discovery, start/stop/rotate/revoke) | `api` | `FakeCompanionApi` |
+
+Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
+against it in parallel); adding a member with a default is fine.
+
+## Phases
+
+1. **Protocol + server slice + app shell** (this phase). `:shared:protocol` extracted with golden
+   fixtures (done by FOUNDATION); then three parallel agents: pairing and key presses end to end on
+   the Kotlin server, discovery and actions, and the app shell UI. Exit: a phone pairs with the Kotlin
+   companion on 7711 (found over mDNS or by QR/IP), presses a key, the action runs; the desktop window
+   shows the code, paired phones (revoke works) and server status.
+2. **Deck editor UI.** Profile editing (pages, keys, folders, multi-step, action picker, icons and
+   key images, installed apps), profiles + bundles import/export, pairing QR — rendered with the
+   phone's own `DeckKey` / `DeckTile`.
+3. **Live data, strip, follow.** Live keys (clock, battery, CPU, memory, now playing, unread mail,
+   meetings) via OSHI / scripts, touch strip + sliders, follow frontmost app (`showPage`), keyState,
+   remote input (trackpad / keyboard) through `InputInjector`.
+4. **Clipboard + relay.** Clipboard history and snippets, v1.6 relay (`RelayWire` moves to
+   `:shared:protocol`, MDX1 framing, receiver/sender), AWT clipboard and file pickers.
+5. **Camera / OBS.** v1.5 camera relay: loopback client to the Camera Extension (7719), MJPEG server
+   (7720) for OBS, the "MobiDeck Webcam" window.
+6. **Packaging and signing.** jpackage DMG (macOS, `LSUIElement`, bundle id
+   `dev.youdroid.mobideck.companion`, hardened runtime + notarization, Camera Extension embedding),
+   start at login, AppCDS; switch the default port to 7710; beta next to Electron.
+7. **Windows.** MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`; then retire `desktop-companion/`.
+
+## Phase 1 — division of work
+
+FOUNDATION (done): `:shared:protocol`, fixtures + both tests, module skeletons, ports + fakes, this
+plan. The three agents below start from that commit and work in parallel.
+
+### SERVER-CORE agent
+
+Goal: a phone pairs and presses keys against the Kotlin server.
+
+- Session handling (`session/`): replaces `NotReadySessionHandler`. Port `server.ts` rules: 10 s
+  handshake timeout, `hello` / `pair` validation exactly as `parseClientMessage` (UUID device id,
+  name ≤ 64, base64url token, version first → `UNSUPPORTED_VERSION` + close 4002), errors + close codes
+  (4001–4005), `NOT_AUTHENTICATED` for authenticated types before auth, `FEATURE_DISABLED` gating,
+  rate limits (sliding window: 20 presses/s, 64 getImage/s, 30 slides/s…), `pressResult` message
+  clamp, re-check `isStillPaired` (revoke closes the session), one session per device.
+  Use `RemoteProtocol.decodeClient` for structure, then a ported `ClientMessageValidator` for content.
+- Pairing (`pairing/`): code generation, single use, 5 failures → rotate + `TOO_MANY_ATTEMPTS`,
+  token = 32 random bytes base64url, store SHA-256 hex only (okio), constant-time compare.
+- Storage (`storage/`): file implementations of `ServerIdentityStore`, `DeviceStore`,
+  `SettingsStore`, `ProfileStore` in `ServerConfig.home` (0700 dir, 0600 files, atomic temp+rename,
+  unknown keys preserved, same JSON as `device-store.ts`, `server-identity.ts`, `settings.ts`).
+- Deck service: load + validate `profile.json` (port the parts of `config.ts` needed for the layout
+  and key → action lookup), send `layout`, key press → `CommandBuilder` → `ActionRunner` →
+  `pressResult`. Image serving (`getImage`) may wait for phase 2.
+- `DesktopCompanion` implementing `api/CompanionApi`; `Main.kt` wiring (stores, real discovery and
+  runner from the other agent when available, else fakes behind a `--dry-run` flag).
+- Tests: port `server.test.ts`, `pairing.test.ts`, `rate-limit.test.ts`, `config.test.ts` cases
+  (relevant parts); an **end-to-end test** using the phone's own `:shared:core` client
+  (`WebSocketDeckRemote` over `KtorDeckSocketFactory`) against `DeckServer` on a free port: pair,
+  reconnect with the token, press → `RecordingActionRunner` saw the commands, revoke → disconnect.
+
+Owns (creates / edits):
+- `desktop/server/src/main/kotlin/dev/youdroid/mobideck/desktop/server/session/**`
+- `…/desktop/server/pairing/**`, `…/desktop/server/storage/**` (keep the port file
+  `StoragePorts.kt` signatures), `…/desktop/server/deck/**` (new: profile config, deck service),
+  `…/desktop/server/companion/**` (new: `DesktopCompanion`)
+- `…/desktop/server/Main.kt`, `DeckServer.kt`, `ServerConfig.kt`, `Clock.kt`
+- `desktop/server/src/test/kotlin/**` except `discovery/`, `actions/`, `input/` test folders
+- `desktop/server/src/testFixtures/kotlin/**/fakes/StorageFakes.kt`, `FakeCompanionApi.kt`
+- `desktop/server/build.gradle.kts` (dependency lines for its packages only)
+
+### DISCOVERY-ACTIONS agent
+
+Goal: the server is found on the LAN and key actions run on macOS (Windows commands built and
+unit-tested, run in phase 7).
+
+- `discovery/`: `JmDnsDiscovery` implementing `Discovery`: `_mobideck._tcp`, TXT `v`/`id`/`name`,
+  host `mobideck-<id>.local`, conflict renaming `Name (2)`, `Name (3)`… (`instanceName`), only LAN
+  IPv4 (port `advertisedIPv4Addresses` filters: no loopback, 169.254.x, `vEthernet`, VirtualBox,
+  VMware, Docker, `bridge*`, tunnels, AWDL; IPv6 off — F5) and one JmDNS instance per LAN interface
+  publishing only its own address (F30). Failures (blocked multicast, macOS Local Network) go to
+  `status` once per reason (`describeAdvertiseError`). Pure parts unit-tested; the JmDNS edge
+  verified manually with `dns-sd -B _mobideck._tcp` on port 7711.
+- `actions/`: port `actions/validate.ts`, `keys.ts`, `build-commands.ts`, `prepare.ts`,
+  `multi-step.ts` into a pure `CommandBuilder` implementation (`ReferenceCommandBuilder`), with the
+  JXA / AppleScript / PowerShell script constants as resources; `ProcessActionRunner` (ProcessBuilder,
+  argv only, env values, 15 s timeout, `describeFailure`, Accessibility detection) and a
+  `DryRunActionRunner`. Port `build-commands.test.ts`, `executor.test.ts`, `v14-actions.test.ts`,
+  `multi-step.test.ts` cases.
+- `input/`: `HelperInputInjector` implementing `InputInjector` over the reference helper scripts
+  (`remote-input/mac-helper.ts` JXA, `windows-helper.ts` PowerShell) as resources, driven over stdin
+  (`encodeInputCommand`, `parseHelperReply`), stuck-button release, dry-run mode. Port
+  `remote-input/*.test.ts` cases with a fake helper process.
+
+Owns:
+- `desktop/server/src/main/kotlin/dev/youdroid/mobideck/desktop/server/discovery/**`
+  (keep `Discovery.kt` signatures), `…/actions/**` (keep `ActionPorts.kt` signatures), `…/input/**`
+  (keep `InputInjector.kt` signatures)
+- `desktop/server/src/main/resources/**` (helper scripts)
+- `desktop/server/src/test/kotlin/**/{discovery,actions,input}/**`
+- `desktop/server/src/testFixtures/kotlin/**/fakes/EdgeFakes.kt`
+- `desktop/server/build.gradle.kts` (dependency lines for JmDNS etc. only; catalog entries `jmdns`
+  already exist)
+
+### DESKTOP-UI agent
+
+Goal: the tray app a user runs.
+
+- `:desktopApp`: tray menu (status line, "Show pairing code (123 456)…", Start/Stop, Quit), main
+  window: pairing-code panel (big grouped code, rotate), paired phones list (`DeckListRow`, connected
+  dot, revoke with confirm), server status (`Running on 7711`, port in use, config error, discovery
+  warning), all with `:shared:designsystem` components and `DeckTheme` (no Material — the build
+  excludes it). Port the relevant pure view-model logic of `desktop-companion/app/model.ts`
+  (`statusLine`, `formatPairingCode`, phone list ordering) with tests.
+- View models (state as `StateFlow<UiState>`, intents as functions) over `CompanionApi` only; tests
+  with `FakeCompanionApi` + `kotlinx-coroutines-test`. Wiring: `main()` creates the real
+  `DesktopCompanion` once SERVER-CORE lands; until then the fake.
+- Pointer-first variants missing in the design system (hover, context menu) are added in
+  `:shared:designsystem` only if needed, without changing phone visuals (`allTests` stays green).
+
+Owns:
+- `desktopApp/**` (build script, sources, tests, resources)
+- New desktop-only components in `shared/designsystem/src/commonMain/.../component/` (additive only)
+
+### Shared files (coordinate, append-only)
+
+- `settings.gradle.kts`, `gradle/libs.versions.toml`, root `build.gradle.kts`: FOUNDATION already
+  added every module and library phase 1 needs; agents only append lines.
+- `docs/desktop-compose-plan.md`: each agent ticks its own checklist below.
+- `:shared:protocol` and `protocol/fixtures/`: changes go through PROTOCOL.md and both test suites.
+
+### Phase 1 checklist
+
+- [x] FOUNDATION: `:shared:protocol`, golden fixtures (Kotlin + Node), module skeletons, ports + fakes, plan
+- [ ] SERVER-CORE: sessions, pairing, stores, deck service, `DesktopCompanion`, end-to-end test
+- [ ] DISCOVERY-ACTIONS: JmDNS advertiser, command builder + runners, input injector
+- [ ] DESKTOP-UI: tray, main window, view models + tests
+- [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key

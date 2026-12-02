@@ -1,0 +1,56 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// MobiDeck desktop companion — Compose Desktop shell (tray + windows). Built on :shared:designsystem
+// (DeckTheme, no Material) and talks to :desktop:server in-process through CompanionApi (no IPC).
+// `./gradlew :desktopApp:run`. Packaging (jpackage DMG/MSI, signing) is phase 6.
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    implementation(project(":desktop:server"))
+    implementation(project(":shared:designsystem"))
+    implementation(compose.desktop.currentOs)
+    implementation(libs.kotlinx.coroutines.core)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":desktop:server")))
+}
+
+compose.desktop {
+    application {
+        mainClass = "dev.youdroid.mobideck.desktop.app.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
+            packageName = "MobiDeck"
+            packageVersion = "1.0.0"
+            macOS { bundleID = "dev.youdroid.mobideck.companion" }
+        }
+    }
+}
+
+// Dev runs must never touch the user's real ~/.mobideck (same rule as :desktop:server).
+tasks.withType<JavaExec>().configureEach {
+    if (name == "run" && providers.environmentVariable("MOBIDECK_HOME").orNull == null) {
+        environment("MOBIDECK_HOME", layout.buildDirectory.dir("dev-home").get().asFile.absolutePath)
+    }
+}
+
+tasks.test {
+    useJUnit()
+    environment("MOBIDECK_HOME", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
+}

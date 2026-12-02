@@ -1,0 +1,12 @@
+{
+  "link": {
+    "hosts": [
+      "192.168.1.20"
+    ],
+    "port": 7710,
+    "serverId": "0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d",
+    "serverName": "Studio Mac",
+    "code": "042917"
+  },
+  "uri": "mobideck://pair?v=1&host=192.168.1.20&port=7710&id=0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d&name=Studio%20Mac&code=042917"
+}

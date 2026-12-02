@@ -1,0 +1,6 @@
+{
+  "type": "showPage",
+  "pageId": "main",
+  "reason": "app",
+  "app": "Music"
+}

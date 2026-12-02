@@ -1,5 +1,8 @@
 package dev.youdroid.mobideck.data.remote
 
+import dev.youdroid.mobideck.protocol.ClientMessage
+import dev.youdroid.mobideck.protocol.ServerMessage
+import dev.youdroid.mobideck.protocol.RemoteProtocol
 import dev.youdroid.mobideck.domain.remote.ClientFeatures
 import dev.youdroid.mobideck.domain.remote.DeckProfileSummary
 import dev.youdroid.mobideck.domain.remote.DeckProfiles
@@ -24,9 +27,11 @@ class RemoteProtocolV14Test {
 
     @Test
     fun `hello and pair list the client features`() {
-        val hello = encoded(ClientMessage.Hello(1, "dev", "Pixel", "tok"))
+        // The protocol default is "none" (as the reference companion reads an absent list); the
+        // phone always passes its own list (WebSocketDeckRemote.clientFeatures).
+        val hello = encoded(ClientMessage.Hello(1, "dev", "Pixel", "tok", ClientFeatures.ALL))
         assertEquals(ClientFeatures.ALL, hello["features"]!!.jsonArray.map { it.jsonPrimitive.content })
-        val pair = encoded(ClientMessage.Pair(1, "dev", "Pixel", "123456"))
+        val pair = encoded(ClientMessage.Pair(1, "dev", "Pixel", "123456", ClientFeatures.ALL))
         assertTrue("keyState" in pair["features"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 

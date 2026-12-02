@@ -1,0 +1,46 @@
+{
+  "type": "strip",
+  "app": {
+    "name": "Music"
+  },
+  "escape": {
+    "kind": "button",
+    "id": "strip:esc",
+    "label": "esc"
+  },
+  "items": [
+    {
+      "kind": "button",
+      "id": "strip:prev",
+      "label": "Prev",
+      "icon": "previous"
+    },
+    {
+      "kind": "slider",
+      "id": "strip:volume",
+      "label": "Volume",
+      "icon": "volume",
+      "value": 0.5,
+      "step": 0.0625
+    },
+    {
+      "kind": "scrubber",
+      "id": "strip:apps",
+      "label": "Apps",
+      "items": [
+        {
+          "id": "strip:app-1",
+          "label": "Mail"
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "kind": "button",
+      "id": "fn:mute",
+      "label": "Mute"
+    }
+  ],
+  "functionKeys": false
+}
