@@ -73,6 +73,7 @@ internal fun ConnectPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
             variant = DeckButtonVariant.Secondary,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (state.computerLimitReached) DeckBanner(stringResource(R.string.computers_limit_reached), tone = DeckBannerTone.Warning)
         (state.connection as? ConnectionState.Failed)?.let { failed ->
             DeckBanner(
                 message = failed.failure.message(failed.endpoint.name),
@@ -207,7 +208,7 @@ internal fun LocalNetworkPermissionScreen(denied: Boolean, onRequest: () -> Unit
 
 /** Readable-width column, centred on wide screens. */
 @Composable
-private fun CenteredColumn(
+internal fun CenteredColumn(
     alignCenter: Boolean = false,
     scrollable: Boolean = false,
     content: @Composable () -> Unit,

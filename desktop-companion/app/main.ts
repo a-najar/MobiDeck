@@ -46,6 +46,9 @@ import type { RemoteInputSetResult } from './remote-input-model.ts';
 import type { DeckExportResult, PreviewOutcome } from './model.ts';
 import { encodeQr, qrRows } from '../src/profiles/qr.ts';
 import { DECK_LIMITS } from '../src/profiles/bundle.ts';
+import { electronNotifier, electronRelayClipboard } from './relay-electron.ts';
+import { isRelayTarget, isTransferId, parseDroppedPaths, parseReceiveInput, relayView, withRelaySettings } from './relay-model.ts';
+import type { RelayResult, RelayView } from './relay-model.ts';
 
 const isMac = process.platform === 'darwin';
 const ACCESSIBILITY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -130,6 +133,8 @@ const deckService = createDeckService({
   platform,
   findApp: (path) => catalog.find(path),
   findPickedPath: (path) => pickedPaths.find(path),
+  // v1.6 "Send to …" keys: a target is chosen from the computers the phone is connected to now.
+  peers: () => companion?.relay.peers() ?? [],
   imageHashes: () => companion?.layout().images.byKey ?? new Map<string, string>(),
 });
 const appIcons = new Map<string, string | null>(); // path → data URL (null: no icon)
@@ -178,6 +183,8 @@ async function startOrRetry(): Promise<void> {
       // The "OBS route": a loopback-only MJPEG stream + page on 127.0.0.1:7720
       // (MOBIDECK_WEBCAM_HTTP_PORT overrides it). If the port is taken, only that route is off.
       ...(isMac ? { webcamHttp: { port: webcamHttpPortFromEnv(), placeholderJpegPath: join(appRoot, 'assets', 'webcam-placeholder.jpg') } } : {}),
+      // v1.6: clipboard (text and images) and files between computers, through the phone.
+      relay: { home: homedir(), clipboard: electronRelayClipboard, notify: electronNotifier((m) => logger.info(m)), pickFiles: pickFilesToSend },
       events: {
         pairingCodeChanged: (code) => {
           state.pairingCode = code;
@@ -212,6 +219,7 @@ async function startOrRetry(): Promise<void> {
           notifyProfilesChanged();
         },
         cameraChanged: () => notifyWebcamChanged(),
+        relayChanged: () => scheduleRelayPush(),
       },
     });
     if (stripPreviewActive) companion.holdStripPreview(true);
@@ -242,6 +250,99 @@ async function startOrRetry(): Promise<void> {
   }
   publish();
   notifyWebcamChanged();
+  notifyRelayChanged();
+}
+
+// ---- v1.6: "Send to another computer" and "Receive" ----
+
+function currentRelayView(): RelayView | undefined {
+  if (!companion) return undefined;
+  return relayView(companion.relay.peers(), companion.relay.transfers(), companion.relaySettings());
+}
+
+function notifyRelayChanged(): void {
+  if (win && !win.isDestroyed()) win.webContents.send('mobideck:relay', currentRelayView());
+}
+
+/** Progress changes with every chunk: the window gets at most ~4 updates a second. */
+let relayPushTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleRelayPush(): void {
+  if (relayPushTimer !== undefined) return;
+  relayPushTimer = setTimeout(() => {
+    relayPushTimer = undefined;
+    notifyRelayChanged();
+  }, 250);
+}
+
+/** The native picker for a `sendFiles` key or the card's "Choose…" button. */
+async function pickFilesToSend(): Promise<string[] | undefined> {
+  const options: Electron.OpenDialogOptions = {
+    title: 'Send to another computer',
+    buttonLabel: 'Send',
+    // Windows (and Linux) can't pick files and folders in one dialog: files there; folders by drag and drop.
+    properties: isMac ? ['openFile', 'openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
+  };
+  if (isMac) app.focus({ steal: true }); // a key press on the phone: bring the dialog to the front
+  const result = win && !win.isDestroyed() && win.isVisible() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return result.canceled || result.filePaths.length === 0 ? undefined : result.filePaths;
+}
+
+const relayNotRunning: RelayResult = { ok: false, message: 'MobiDeck is not running.' };
+
+function registerRelayIpc(): void {
+  ipcMain.handle('mobideck:relay-get', (event) => (fromOurWindow(event) ? currentRelayView() : undefined));
+  ipcMain.handle('mobideck:relay-send-paths', async (event, paths: unknown, to: unknown): Promise<RelayResult> => {
+    if (!fromOurWindow(event) || !companion) return relayNotRunning;
+    const list = parseDroppedPaths(paths);
+    if (!list || !isRelayTarget(to)) return { ok: false, message: 'That could not be sent.' };
+    const outcome = await companion.relay.sendPaths(list, to);
+    return outcome.ok ? { ok: true, ...(outcome.message ? { message: outcome.message } : {}) } : { ok: false, message: outcome.message };
+  });
+  ipcMain.handle('mobideck:relay-pick-send', async (event, to: unknown): Promise<RelayResult> => {
+    if (!fromOurWindow(event) || !companion) return relayNotRunning;
+    if (!isRelayTarget(to)) return { ok: false, message: 'Choose a computer first.' };
+    const paths = await pickFilesToSend();
+    if (!paths || !companion) return { ok: true };
+    const outcome = await companion.relay.sendPaths(paths, to);
+    return outcome.ok ? { ok: true, ...(outcome.message ? { message: outcome.message } : {}) } : { ok: false, message: outcome.message };
+  });
+  ipcMain.handle('mobideck:relay-send-clipboard', async (event, to: unknown): Promise<RelayResult> => {
+    if (!fromOurWindow(event) || !companion) return relayNotRunning;
+    if (!isRelayTarget(to)) return { ok: false, message: 'Choose a computer first.' };
+    const outcome = await companion.relay.sendClipboard(to);
+    return outcome.ok ? { ok: true, ...(outcome.message ? { message: outcome.message } : {}) } : { ok: false, message: outcome.message };
+  });
+  ipcMain.handle('mobideck:relay-cancel', (event, id: unknown) => (fromOurWindow(event) && companion && isTransferId(id) ? companion.relay.cancel(id) : false));
+  ipcMain.handle('mobideck:relay-reveal', (event, id: unknown) => {
+    if (!fromOurWindow(event) || !companion || !isTransferId(id)) return false;
+    // Only a path this process itself sent or saved; never one named by the window.
+    const path = companion.relay.revealPath(id);
+    if (!path) return false;
+    shell.showItemInFolder(path);
+    return true;
+  });
+  ipcMain.handle('mobideck:relay-set-receive', (event, value: unknown) => {
+    const next = parseReceiveInput(value);
+    if (!fromOurWindow(event) || !companion || !next) return currentRelayView();
+    companion.setSettings(withRelaySettings(companion.settings(), next));
+    logger.info(`Receiving from other computers: files ${next.receiveFiles ? 'on' : 'off'}, clipboard ${next.receiveClipboard ? 'on' : 'off'}.`);
+    return currentRelayView();
+  });
+  ipcMain.handle('mobideck:relay-change-dir', async (event) => {
+    if (!fromOurWindow(event) || !companion) return currentRelayView();
+    const options: Electron.OpenDialogOptions = { title: 'Save received files in', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'], defaultPath: companion.relaySettings().downloadDir };
+    const result = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    const dir = result.canceled ? undefined : result.filePaths[0];
+    if (dir && companion) {
+      try {
+        companion.setSettings(withRelaySettings(companion.settings(), { downloadDir: dir }));
+        logger.info(`Received files now go to ${dir}.`);
+      } catch (error) {
+        logger.warn(`Cannot use ${dir} for received files: ${(error as Error).message}`);
+      }
+    }
+    return currentRelayView();
+  });
 }
 
 /** v1.5: the read-only "Webcam" card (its own channel: it updates about once a second while streaming). */
@@ -556,6 +657,7 @@ function registerIpc(): void {
     return true;
   });
   registerProfileIpc();
+  registerRelayIpc();
 }
 
 // ---- v1.4 decks: switch / create / rename / duplicate / delete / export / import (track T6) ----
@@ -803,7 +905,121 @@ if (!app.requestSingleInstanceLock()) {
       await new Promise((r) => setTimeout(r, 1500));
     }
     if (screenshot) await captureForDevelopment(screenshot, process.env['MOBIDECK_DEV_PICKER_SCREENSHOT'], process.env['MOBIDECK_DEV_STRIP_SCREENSHOT']);
+    const captureDir = process.env['MOBIDECK_DEV_CAPTURE_DIR'];
+    if (captureDir && !app.isPackaged) {
+      await captureTabsForDevelopment(captureDir);
+      app.quit();
+    }
   });
+}
+
+/**
+ * Development aid only (never in a packaged app): MOBIDECK_DEV_CAPTURE_DIR=<dir> saves every visible
+ * tab at 720×560, 960×680 and 1440×900 content size (<tab>-<w>x<h>.png), the Deck tab with the
+ * Auto-switch panel and the help open (deck-open-…), the key popover, the key picker (Apps and
+ * Actions), the steps editor and the hold / double-tap dialog, then the caller quits. It only
+ * clicks the window's own controls: nothing is sent to a phone and no key is pressed.
+ */
+async function captureTabsForDevelopment(dir: string): Promise<void> {
+  mkdirSync(dir, { recursive: true });
+  showWindow();
+  const target = win!;
+  await new Promise<void>((resolve) => (target.webContents.isLoading() ? target.webContents.once('did-finish-load', () => resolve()) : resolve()));
+  const js = (code: string): Promise<unknown> => target.webContents.executeJavaScript(code);
+  const settle = (ms = 700): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  const click = (selector: string): Promise<unknown> => js(`document.querySelector(${JSON.stringify(selector)})?.click()`);
+  const save = async (name: string): Promise<void> => {
+    const path = join(dir, `${name}.png`);
+    writeFileSync(path, (await target.webContents.capturePage()).toPNG());
+    logger.info(`Dev: saved ${path}`);
+  };
+  await settle(2500);
+  const tabs = (await js("[...document.querySelectorAll('.app-tab')].filter((b) => !b.hidden).map((b) => b.id.slice(4))")) as string[];
+  for (const [width, height] of [
+    [720, 560],
+    [960, 680],
+    [1440, 900],
+  ] as const) {
+    target.setContentSize(width, height);
+    await settle(900);
+    const size = `${width}x${height}`;
+    for (const tab of tabs) {
+      await click(`#tab-${tab}`);
+      await settle(tab === 'strip' ? 1500 : 700);
+      await save(`${tab}-${size}`);
+      // Long panels: also the bottom, so nothing below the fold goes unchecked.
+      const scrolls = await js(`(() => { const p = document.getElementById('${tab}-view'); if (p.scrollHeight <= p.clientHeight + 1) return false; p.scrollTop = p.scrollHeight; return true; })()`);
+      if (scrolls) {
+        await settle(300);
+        await save(`${tab}-${size}-end`);
+        await js(`document.getElementById('${tab}-view').scrollTop = 0`);
+      }
+    }
+    // Deck with everything expanded: the Auto-switch panel and "How editing works".
+    await click('#tab-deck');
+    await settle(300);
+    await click('#follow-toggle');
+    await js("document.querySelector('.deck-help').open = true");
+    await settle();
+    await save(`deck-open-${size}`);
+    await click('#follow-toggle');
+    await js("document.querySelector('.deck-help').open = false");
+    // The key popover (opening it presses nothing: it is the window's own editor).
+    await click('#grid .slot:not(.empty)');
+    await settle();
+    await save(`popover-${size}`);
+    await js("document.getElementById('popover').hidden = true");
+    // The key picker, both tabs.
+    await click('#add-app');
+    await settle(2000);
+    await save(`picker-apps-${size}`);
+    await click('#picker-tab-actions');
+    await settle(1200);
+    await save(`picker-actions-${size}`);
+    await click('#picker-close');
+    await settle(300);
+    // The steps editor and the hold / double-tap dialog of the first key.
+    for (const [label, name, close] of [
+      ['Steps…', 'steps', '#steps-close'],
+      ['Hold / 2×…', 'gestures', '#gestures-close'],
+    ] as const) {
+      await click('#grid .slot:not(.empty)');
+      await settle(400);
+      await js(`[...document.querySelectorAll('#popover button')].find((b) => b.textContent === ${JSON.stringify(label)})?.click()`);
+      await settle(1000);
+      await save(`${name}-${size}`);
+      await click(close);
+      await settle(300);
+    }
+  }
+  // The transfers list, from a made-up relay view sent straight to the renderer (nothing is sent or
+  // received; the next real relay update replaces it). Checks long names and every row state.
+  const real = (await js('window.mobideckRelay.get()')) as Record<string, unknown> | undefined;
+  const longName = 'Quarterly-report-final-v3-with-the-appendix-and-all-the-scanned-receipts-2026.pdf';
+  const row = (id: string, direction: string, peer: string, name: string, percent: number, status: string, active: boolean, tone: string) =>
+    ({ id, direction, peer, name, size: '48.2 MB', percent, status, active, canCancel: active, canReveal: !active && tone === 'ok' && direction === 'receive', tone });
+  target.webContents.send('mobideck:relay', {
+    peers: [],
+    receive: real?.['receive'] ?? { receiveFiles: true, receiveClipboard: true, downloadDir: '/tmp' },
+    sendBlocked: real?.['sendBlocked'],
+    transfers: [
+      row('t1', 'send', 'To Studio Mac Pro in the back office next to the printer, 2nd f', longName, 42, '42 % · 3.1 MB/s', true, 'ok'),
+      row('t2', 'receive', 'From Gaming PC', longName, 100, 'Saved', false, 'ok'),
+      row('t3', 'send', 'To Gaming PC', 'notes.txt', 0, 'Failed: the other computer went away', false, 'error'),
+    ],
+  });
+  await click('#tab-transfer');
+  for (const [width, height] of [
+    [720, 560],
+    [960, 680],
+    [1440, 900],
+  ] as const) {
+    target.setContentSize(width, height);
+    await settle(700);
+    await js("document.getElementById('transfers-card')?.scrollIntoView({ block: 'start' })");
+    await settle(300);
+    await save(`transfer-rows-${width}x${height}`);
+  }
 }
 
 /**

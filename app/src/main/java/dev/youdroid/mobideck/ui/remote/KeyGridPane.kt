@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
@@ -44,6 +45,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -79,9 +82,8 @@ import dev.youdroid.mobideck.domain.remote.StripPosition
  * right edge in landscape, bottom edge in portrait. Swipe sideways to change pages.
  */
 @Composable
-internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
-    val connection = state.connection
-    val profile = connection.profileOrNull() ?: return
+internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions, relay: RelayUiState = RelayUiState()) {
+    val profile = state.connection.profileOrNull()
     val cutout = WindowInsets.displayCutout
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -89,19 +91,48 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
     // (otherwise dead space beside the keys) holds the rail instead of pushing the keys inward.
     val railOnStart = cutout.getLeft(density, direction) > cutout.getRight(density, direction)
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var relayOpen by rememberSaveable { mutableStateOf(false) }
+    var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     val trackpad = rememberTrackpadMode(state)
     val webcam = rememberWebcamMode(state) // v1.5: one rail mode at a time (opening one closes the other)
+    val modes = RailModes(trackpad, webcam)
+    CloseModesOnSwitch(state.activeComputerId, modes)
+    // v1.6: with two or more computers the tabs get their own strip; with one, "+" sits in the rail.
+    val multiple = state.computers.size > 1
+    val openRelay = {
+        settingsOpen = false
+        relayOpen = true
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth >= maxHeight
-        val rail = @Composable { DeckRail(state, profile.visiblePages.size, actions, landscape, onSettings = { settingsOpen = true }, modes = RailModes(trackpad, webcam)) }
+        val rail = @Composable {
+            DeckRail(state, profile?.visiblePages?.size ?: 0, actions, landscape, onSettings = { settingsOpen = true }, modes = modes, onAddComputer = actions.computers.onAdd.takeUnless { multiple })
+        }
+        val tabs = @Composable {
+            if (multiple) {
+                ComputerTabsStrip(
+                    state.computers,
+                    state.activeComputerId,
+                    vertical = landscape,
+                    actions = actions.computers,
+                    onMenu = { menuFor = it },
+                    onClipboard = openRelay.takeIf { relay.routes.isNotEmpty() },
+                )
+            }
+        }
         val deck = @Composable { modifier: Modifier ->
             Box(modifier) {
-                when {
-                    webcam.isOpen -> WebcamRoute(onClose = webcam::close, modifier = Modifier.fillMaxSize())
-                    trackpad.isOpen -> TrackpadPane(state.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize())
-                    else -> DeckArea(state, profile, actions, Modifier.fillMaxSize())
+                ComputerSwitch(state, Modifier.fillMaxSize()) { shown, isCurrent ->
+                    val shownProfile = shown.connection.profileOrNull()
+                    when {
+                        shownProfile == null -> ComputerStatusPane(shown, actions)
+                        isCurrent && webcam.isOpen -> WebcamRoute(onClose = webcam::close, modifier = Modifier.fillMaxSize())
+                        isCurrent && trackpad.isOpen -> TrackpadPane(shown.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize())
+                        else -> DeckArea(shown, shownProfile, actions, Modifier.fillMaxSize())
+                    }
                 }
+                TransferBanner(relay, actions.relay, onOpen = openRelay, modifier = Modifier.align(Alignment.TopCenter).padding(DeckTheme.spacing.sm))
                 if (settingsOpen) {
                     DeckSettingsPanel(
                         stripPosition = state.stripPosition,
@@ -115,23 +146,88 @@ internal fun KeyGridPane(state: RemoteDeckUiState, actions: RemoteDeckActions) {
                         onFollowFrontmostAppChange = actions.onFollowFrontmostAppChange,
                         profileSwitcher = state.profileSwitcher(),
                         onSelectProfile = actions.onSelectProfile,
+                        onOpenRelay = openRelay.takeIf { relay.routes.isNotEmpty() || relay.transfers.isNotEmpty() },
+                    )
+                }
+                if (relayOpen) RelayPanel(relay, actions.relay, onDismiss = { relayOpen = false })
+                menuFor?.let { id -> state.computers.firstOrNull { it.id == id } }?.let { computer ->
+                    ComputerMenu(
+                        computer,
+                        onDisconnect = {
+                            menuFor = null
+                            actions.computers.onDisconnect(computer.id)
+                        },
+                        onForget = {
+                            menuFor = null
+                            actions.computers.onForget(computer.id)
+                        },
+                        onDismiss = { menuFor = null },
                     )
                 }
             }
         }
+        // The tabs sit on the deck side of the rail: in landscape the rail's middle may be under the
+        // camera cutout, so the tab column stays out of that band.
         if (landscape) {
             val keySide = if (railOnStart) WindowInsetsSides.End else WindowInsetsSides.Start
             Row(Modifier.fillMaxSize()) {
-                if (railOnStart) rail()
+                if (railOnStart) {
+                    rail()
+                    tabs()
+                }
                 deck(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(cutout.only(keySide + WindowInsetsSides.Vertical)))
-                if (!railOnStart) rail()
+                if (!railOnStart) {
+                    tabs()
+                    rail()
+                }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 deck(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(cutout))
+                tabs()
                 rail()
             }
         }
+    }
+}
+
+/**
+ * v1.6: switching computers swaps the deck with a short fade-and-zoom (DeckMotion). The outgoing
+ * deck keeps drawing its own computer's last state while it fades, never the new one's.
+ */
+@Composable
+private fun ComputerSwitch(
+    state: RemoteDeckUiState,
+    modifier: Modifier,
+    content: @Composable (shown: RemoteDeckUiState, isCurrent: Boolean) -> Unit,
+) {
+    val lastStates = remember { HashMap<String?, RemoteDeckUiState>() }
+    SideEffect { lastStates[state.activeComputerId] = state }
+    val contentMs = DeckTheme.motion.contentDurationMs
+    val awayScale = DeckTheme.motion.pageAwayScale
+    AnimatedContent(
+        targetState = state.activeComputerId,
+        transitionSpec = {
+            (fadeIn(tween(contentMs)) + scaleIn(tween(contentMs), initialScale = awayScale))
+                .togetherWith(fadeOut(tween(contentMs / 2)))
+        },
+        modifier = modifier,
+        label = "computerSwitch",
+    ) { id ->
+        val isCurrent = id == state.activeComputerId
+        content(if (isCurrent) state else lastStates[id] ?: state, isCurrent)
+    }
+}
+
+/** A rail mode belongs to the computer it was opened for: switching tabs returns to the keys. */
+@Composable
+private fun CloseModesOnSwitch(activeId: String?, modes: RailModes) {
+    var lastActive by rememberSaveable { mutableStateOf(activeId) }
+    LaunchedEffect(activeId) {
+        if (lastActive == activeId) return@LaunchedEffect // first composition or rotation: keep the mode
+        modes.trackpad.close()
+        modes.webcam.close()
+        lastActive = activeId
     }
 }
 
@@ -327,9 +423,17 @@ internal fun KeyGrid(
 @Stable
 private class RailModes(val trackpad: TrackpadMode, val webcam: WebcamMode)
 
-/** Disconnect + connection status at one end, page navigation in the middle. */
+/** Disconnect + connection status at one end, page navigation in the middle. [onAddComputer]: the single-computer "+". */
 @Composable
-private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDeckActions, vertical: Boolean, onSettings: () -> Unit, modes: RailModes) {
+private fun DeckRail(
+    state: RemoteDeckUiState,
+    pageCount: Int,
+    actions: RemoteDeckActions,
+    vertical: Boolean,
+    onSettings: () -> Unit,
+    modes: RailModes,
+    onAddComputer: (() -> Unit)?,
+) {
     val spacing = DeckTheme.spacing
     val railModifier = Modifier.background(DeckTheme.colors.surface)
     // The spacer comes from the Row/Column scope so it can take the remaining space.
@@ -337,6 +441,7 @@ private fun DeckRail(state: RemoteDeckUiState, pageCount: Int, actions: RemoteDe
         // Ends only: in landscape the middle of the rail may sit under the camera hole.
         DeckIconButton(DeckIcons.Power, stringResource(R.string.remote_disconnect), onClick = actions.onDisconnect)
         ConnectionDot(state.connection)
+        if (onAddComputer != null) AddComputerButton(onAddComputer)
         DeckIconButton(DeckIcons.Settings, stringResource(R.string.remote_settings), onClick = onSettings)
         TrackpadRailButton(modes.trackpad, onOpen = modes.webcam::close)
         WebcamRailButton(modes.webcam, onOpen = modes.trackpad::close)

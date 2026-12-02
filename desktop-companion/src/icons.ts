@@ -123,5 +123,9 @@ export function deriveIcon(action: Action | undefined, platform: Platform = 'uns
       return 'snippet';
     case 'pasteClip':
       return 'clipboard';
+    case 'sendClipboard':
+      return 'clipboard';
+    case 'sendFiles':
+      return 'share';
   }
 }

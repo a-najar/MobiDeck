@@ -53,10 +53,15 @@ import { createCameraService } from './camera/service.ts';
 import type { CameraService, CameraStatus } from './camera/service.ts';
 import { startWebcamHttpServer } from './camera/mjpeg-server.ts';
 import type { WebcamHttpServer } from './camera/mjpeg-server.ts';
+import { createRelayService } from './relay/service.ts';
+import type { RelayService, RelayServiceOptions } from './relay/service.ts';
+import type { Notify, RelayClipboard, RelayFs } from './relay/deps.ts';
+import { resolveRelaySettings } from './settings.ts';
 
 export type { ConnectedDevice, Logger } from './server.ts';
 export type { StripPreview } from './strip/service.ts';
 export type { CameraStatus } from './camera/service.ts';
+export type { RelayService, TransferView, PeerView } from './relay/service.ts';
 
 export interface KeyFailure {
   keyId: string;
@@ -95,6 +100,29 @@ export interface CompanionEvents {
   profilesChanged?(): void;
   /** v1.5 webcam: extension link, demand, streaming phone or frame rate changed (≈1/s while streaming). */
   cameraChanged?(): void;
+  /** v1.6 relay: peers or transfers changed (often while a transfer runs; throttle in the UI). */
+  relayChanged?(): void;
+}
+
+/** v1.6 relay OS access. Each missing piece defaults to the real one; tests inject fakes. */
+export interface CompanionRelayOptions {
+  /**
+   * The clipboard to send from / write to. Default: none (clipboard transfers answer UNSUPPORTED);
+   * the CLI passes createCliRelayClipboard, the app Electron's clipboard, tests a fake.
+   */
+  clipboard?: RelayClipboard;
+  /** Finished-transfer notifications. Default: log only. */
+  notify?: Notify;
+  /** Native picker for `sendFiles` keys (desktop app). Absent: those keys need the app. */
+  pickFiles?: () => Promise<string[] | undefined>;
+  fs?: RelayFs;
+  /**
+   * Home folder for the default download folder (<home>/Downloads/MobiDeck). The entry points pass
+   * the real home; without it the default is <dataDir>/downloads, so tests never touch ~/Downloads.
+   */
+  home?: string;
+  /** Protocol knobs for tests only. */
+  tuning?: Pick<RelayServiceOptions, 'windowBytes' | 'chunkBytes' | 'progressEveryBytes' | 'resumeWindowMs' | 'now' | 'setTimer'>;
 }
 
 export interface CompanionOptions {
@@ -136,6 +164,8 @@ export interface CompanionOptions {
    * Needs `camera`; off unless given. A port that is taken only logs a warning.
    */
   webcamHttp?: { port: number; placeholderJpegPath: string };
+  /** v1.6 clipboard/files between computers (always on; see CompanionRelayOptions). */
+  relay?: CompanionRelayOptions;
 }
 
 export interface CompanionHandle {
@@ -173,6 +203,10 @@ export interface CompanionHandle {
   cameraStatus(): CameraStatus | undefined;
   /** v1.5: the desktop's Webcam window opened/closed (an open window is camera demand). */
   setWebcamWindowOpen(open: boolean): void;
+  /** v1.6: clipboard and files between computers (peers, transfers, send, cancel). */
+  readonly relay: RelayService;
+  /** v1.6: the receive switches and download folder in effect (defaults filled in). */
+  relaySettings(): { receiveFiles: boolean; receiveClipboard: boolean; downloadDir: string };
   stop(): Promise<void>;
 }
 
@@ -277,7 +311,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   });
   const remoteInput = options.remoteInput ?? createRemoteInput({ platform, settings: settings.remoteInput, ...(responsibleApp ? { responsibleApp } : {}), onAccessibilityBlocked: () => events.accessibilityBlocked?.(responsibleApp) });
   const featuresFor = (s: MachineSettings): ServerFeature[] => [
-    ...defaultFeatures({ profiles, ...(camera ? { camera } : {}) }),
+    ...defaultFeatures({ profiles, relay, ...(camera ? { camera } : {}) }),
     ...(s.remoteInput.enabled ? (['pointer', 'keyboard'] as const) : []),
   ];
   // v1.4 decks (track T6): profile.json is the "default" deck; settings.activeProfile picks one.
@@ -328,6 +362,28 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     if (started) events.cameraChanged?.();
   });
 
+  // v1.6: clipboard and files between computers, routed by the phone.
+  const relayOptions = options.relay ?? {};
+  const relayClipboard = relayOptions.clipboard;
+  const relaySettings = (): ReturnType<typeof resolveRelaySettings> => {
+    const resolved = resolveRelaySettings(settings, relayOptions.home ?? dataDir);
+    return relayOptions.home === undefined && settings.relay?.downloadDir === undefined ? { ...resolved, downloadDir: join(dataDir, 'downloads') } : resolved;
+  };
+  const relay: RelayService = createRelayService({
+    selfId: identity.serverId,
+    platform,
+    logger,
+    settings: relaySettings,
+    ...(relayOptions.fs ? { fs: relayOptions.fs } : {}),
+    ...(relayClipboard ? { clipboard: relayClipboard } : {}),
+    notify: relayOptions.notify ?? ((notice) => logger.info(`${notice.title}: ${notice.body}`)),
+    ...(relayOptions.pickFiles ? { pickFiles: relayOptions.pickFiles } : {}),
+    ...relayOptions.tuning,
+  });
+  relay.subscribe(() => {
+    if (started) events.relayChanged?.();
+  });
+
   let server: CompanionServer | undefined;
   let current: { config: ProfileConfig; images: ProfileImages } = { config: loaded.config, images: NO_IMAGES };
   const publisher = createLayoutPublisher({
@@ -361,6 +417,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       remoteInput,
       profiles,
       ...(camera ? { camera } : {}),
+      relay,
       features: featuresFor(settings),
       events: {
         devicePaired: (device) => events.devicePaired?.(device),
@@ -373,6 +430,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     });
   } catch (error) {
     camera?.close();
+    relay.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new CompanionStartError('PORT_IN_USE', `Port ${options.port} is already in use.`);
     }
@@ -408,6 +466,8 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   watchActiveProfile();
   started = true;
   startCameraRelay();
+  // Unfinished transfers older than 24 h (from a crash or a phone that never came back).
+  void relay.cleanup();
   const webcamHttp = camera && options.webcamHttp ? await startWebcamHttp(camera, options.webcamHttp, logger) : undefined;
   let releaseWebcamWindow: (() => void) | undefined;
 
@@ -427,6 +487,8 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     platform,
     responsibleApp,
+    relay,
+    relaySettings,
     cameraStatus: () => camera?.status(),
     setWebcamWindowOpen(open) {
       if (!camera) return;
@@ -487,6 +549,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
         remoteInput.close();
         keyStates.close();
         camera?.close();
+        relay.close();
       })();
       return stopping;
     },

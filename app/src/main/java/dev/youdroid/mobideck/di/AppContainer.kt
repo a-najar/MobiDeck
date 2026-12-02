@@ -8,9 +8,13 @@ import dev.youdroid.mobideck.data.remote.SharedPrefsDeckPreferences
 import dev.youdroid.mobideck.data.remote.SharedPrefsPairingStore
 import dev.youdroid.mobideck.domain.remote.DeckPreferences
 import dev.youdroid.mobideck.data.remote.WebSocketDeckRemote
+import dev.youdroid.mobideck.data.remote.relay.RelayHub
+import dev.youdroid.mobideck.domain.remote.ComputerConnections
+import dev.youdroid.mobideck.domain.remote.ComputerRelay
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.PairingStore
+import dev.youdroid.mobideck.platform.relay.startRelayServiceOnTransfers
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -32,17 +36,35 @@ class AppContainer(context: Context) {
 
     val pairingStore: PairingStore = SharedPrefsPairingStore(context)
 
-    val deckRemote: DeckRemote = WebSocketDeckRemote(
-        client = httpClient,
+    private val keyImageCache = DiskKeyImageCache(File(context.cacheDir, "key-images"))
+
+    /** v1.6: up to three computers at once, each with its own socket and reconnect. */
+    val connections = ComputerConnections(
+        newRemote = {
+            WebSocketDeckRemote(
+                client = httpClient,
+                store = pairingStore,
+                deviceName = Build.MODEL.take(MAX_DEVICE_NAME), // the companion rejects longer names
+                scope = appScope,
+                imageCache = keyImageCache,
+            )
+        },
         store = pairingStore,
-        deviceName = Build.MODEL.take(MAX_DEVICE_NAME), // the companion rejects longer names
-        scope = appScope,
-        imageCache = DiskKeyImageCache(File(context.cacheDir, "key-images")),
     )
+
+    /** The active computer's link: the deck, strip, trackpad, webcam and profiles all act on it. */
+    val deckRemote: DeckRemote get() = connections.active
+
+    /** v1.6: clipboard and file transfers routed between the connected computers. */
+    val relay: ComputerRelay = RelayHub(connections, appScope)
 
     val desktopDiscovery: DesktopDiscovery = NsdDesktopDiscovery(context)
 
     val deckPreferences: DeckPreferences = SharedPrefsDeckPreferences(context)
+
+    init {
+        startRelayServiceOnTransfers(context, relay, appScope)
+    }
 
     private companion object {
         const val CONNECT_TIMEOUT_S = 5L

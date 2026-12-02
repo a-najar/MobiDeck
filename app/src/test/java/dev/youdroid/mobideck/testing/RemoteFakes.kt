@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.testing
 
 import dev.youdroid.mobideck.domain.remote.ClickState
+import dev.youdroid.mobideck.domain.remote.ComputerConnections
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckProfiles
 import dev.youdroid.mobideck.domain.remote.KeyGesture
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.onStart
 class InMemoryPairingStore(override val deviceId: String = "device-1") : PairingStore {
     private val tokens = HashMap<String, String>()
     private val serverIds = HashMap<String, String>()
-    private var last: DesktopEndpoint? = null
+    private val remembered = ArrayList<DesktopEndpoint>()
 
     override fun tokenFor(endpoint: DesktopEndpoint): String? =
         (endpoint.serverId ?: serverIds[endpoint.address])?.let(tokens::get)
@@ -40,15 +41,22 @@ class InMemoryPairingStore(override val deviceId: String = "device-1") : Pairing
 
     override fun rememberServer(endpoint: DesktopEndpoint, serverId: String) {
         serverIds[endpoint.address] = serverId
-        last = endpoint.copy(serverId = serverId)
+        remembered.removeAll { it.serverId == serverId }
+        remembered.add(0, endpoint.copy(serverId = serverId))
     }
 
     override fun forget(endpoint: DesktopEndpoint) {
-        (endpoint.serverId ?: serverIds[endpoint.address])?.let(tokens::remove)
+        val serverId = endpoint.serverId ?: serverIds[endpoint.address] ?: return
+        tokens.remove(serverId)
+        remembered.removeAll { it.serverId == serverId }
     }
 
-    override fun lastEndpoint(): DesktopEndpoint? = last
+    override fun rememberedComputers(): List<DesktopEndpoint> = remembered.toList()
 }
+
+/** The app with one computer slot already open on [remote] (what the single-computer tests drive). */
+fun singleComputer(remote: DeckRemote, store: PairingStore = InMemoryPairingStore()): ComputerConnections =
+    ComputerConnections({ remote }, store).also { it.open() }
 
 /** In-memory [KeyImageCache] that counts reads, so tests can prove the cache was consulted. */
 class InMemoryKeyImageCache : KeyImageCache {

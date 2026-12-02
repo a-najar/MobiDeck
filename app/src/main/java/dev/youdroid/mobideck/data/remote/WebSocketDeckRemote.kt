@@ -24,6 +24,11 @@ import dev.youdroid.mobideck.domain.remote.applying
 import dev.youdroid.mobideck.domain.remote.PairingProblem
 import dev.youdroid.mobideck.domain.remote.PairingStore
 import dev.youdroid.mobideck.domain.remote.PressResult
+import dev.youdroid.mobideck.domain.remote.RelayFrame
+import dev.youdroid.mobideck.domain.remote.RelayLink
+import dev.youdroid.mobideck.domain.remote.RelayListener
+import dev.youdroid.mobideck.data.remote.relay.RelayWire
+import dev.youdroid.mobideck.data.remote.relay.SocketRelayFrame
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
 import dev.youdroid.mobideck.domain.remote.TouchStrip
 import dev.youdroid.mobideck.domain.remote.WebcamRules
@@ -49,6 +54,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
 /**
@@ -57,6 +63,8 @@ import okio.ByteString.Companion.toByteString
  * Threading: [scope] must be single-threaded (the app uses `Dispatchers.Main.immediate`).
  * OkHttp callbacks only push into a channel; all state changes happen in the session
  * coroutine, so cancelling a session from [connect]/[disconnect] can never race with it.
+ * v1.6 relay traffic (JSON and MDX1 binary) takes the same path, so its order is kept and the
+ * [RelayListener] runs on [scope]'s thread.
  */
 class WebSocketDeckRemote(
     private val client: OkHttpClient,
@@ -119,6 +127,41 @@ class WebSocketDeckRemote(
         // Drop rather than queue: a frame that waits behind two others is already stale.
         if (!WebcamRules.canQueue(socket.queueSize(), jpeg.size)) return false
         return socket.send(jpeg.toByteString())
+    }
+
+    // ---- v1.6 relay ----
+    @Volatile private var relayListener: RelayListener? = null
+
+    /** Relay traffic flows only while connected to a desktop that advertises `relay`. */
+    private val canRelay: Boolean
+        get() = mutableState.value is ConnectionState.Connected && ServerFeatures.RELAY in mutableServerFeatures.value
+
+    override val relay: RelayLink = object : RelayLink {
+        override fun setRelayListener(listener: RelayListener?) {
+            relayListener = listener
+        }
+
+        override fun sendRelayText(json: String): Boolean = canRelay && activeSocket?.send(json) == true
+
+        override fun sendRelayFrame(frame: RelayFrame): Boolean {
+            if (!canRelay) return false
+            // A frame received on another connection goes out as the very same bytes.
+            val bytes = (frame as? SocketRelayFrame)?.bytes ?: ByteArray(frame.size) { frame[it] }.toByteString()
+            return activeSocket?.send(bytes) == true
+        }
+
+        override val queuedBytes: Long get() = activeSocket?.queueSize() ?: 0L
+    }
+
+    private fun onRelayText(text: String) {
+        if (canRelay && RelayWire.isRelayMessage(text)) relayListener?.onRelayText(text)
+    }
+
+    /** Server → phone binary is only ever relay data: MDX1 from a `relay` desktop. Anything else is dropped. */
+    private fun onBinary(bytes: ByteString) {
+        if (!canRelay) return
+        val frame = SocketRelayFrame(bytes)
+        if (RelayWire.startsWithMagic(frame)) relayListener?.onRelayFrame(frame)
     }
 
     private var session: Job? = null
@@ -403,8 +446,10 @@ class WebSocketDeckRemote(
                             serverName = message.serverName
                             resolved = endpoint.copy(serverId = message.serverId)
                             val token = message.token
-                            if (token != null) store.saveToken(endpoint, message.serverId, token)
-                            else store.rememberServer(endpoint, message.serverId)
+                            // v1.6: remembered under the desktop's own name, for the rail tab after a relaunch.
+                            val named = endpoint.copy(name = message.serverName)
+                            if (token != null) store.saveToken(named, message.serverId, token)
+                            else store.rememberServer(named, message.serverId)
                         }
                         is ServerMessage.Layout -> {
                             val connected = ConnectionState.Connected(resolved, serverName, message.profile.toDomain())
@@ -441,8 +486,9 @@ class WebSocketDeckRemote(
                         }
                         is ServerMessage.ShowPage -> message.toDomain()?.let(mutableShowPageHints::tryEmit)
                         is ServerMessage.Profiles -> mutableProfiles.value = message.toDomain()
-                        null -> Unit // unknown message from a newer companion: ignore
+                        null -> if (authenticated) onRelayText(event.text) // v1.6 relay, or unknown from a newer companion
                     }
+                    is SocketEvent.Binary -> if (authenticated) onBinary(event.bytes)
                     is SocketEvent.Closed ->
                         return outcomeOf(rejection ?: RemoteProtocol.errorCodeForClose(event.code))
                     SocketEvent.Failed -> return outcomeOf(rejection)
@@ -534,6 +580,7 @@ class WebSocketDeckRemote(
     private sealed interface SocketEvent {
         data object Open : SocketEvent
         data class Text(val text: String) : SocketEvent
+        class Binary(val bytes: ByteString) : SocketEvent
         data class Closed(val code: Int) : SocketEvent
         data object Failed : SocketEvent
     }
@@ -545,6 +592,10 @@ class WebSocketDeckRemote(
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             events.trySend(SocketEvent.Text(text))
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            events.trySend(SocketEvent.Binary(bytes))
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

@@ -1,8 +1,10 @@
-// Wire types and client-message validation for MobiDeck protocol v1 (through v1.5).
+// Wire types and client-message validation for MobiDeck protocol v1 (through v1.6).
 // Normative source: ../protocol/PROTOCOL.md. Pure module: no I/O.
 
 import { KEY_NAMES, MODIFIER_NAMES, isModifier } from './actions/keys.ts';
 import type { Modifier } from './actions/keys.ts';
+import { MAX_RELAY_FRAME_BYTES, isRelayMessageType, parseRelayMessage } from './relay/wire.ts';
+import type { RelayInMessage, RelayOutMessage } from './relay/wire.ts';
 
 export const PROTOCOL_VERSION = 1;
 export const DEFAULT_PORT = 7710;
@@ -54,6 +56,12 @@ export const MAX_BINARY_FRAME_BYTES = 2 * 1024 * 1024;
 /** cameraStatus messages per second (connection stays open; excess dropped). */
 export const MAX_CAMERA_STATUS_PER_SECOND = 10;
 export const CAMERA_FACINGS = ['front', 'back'] as const;
+
+// ---- v1.6 relay (PROTOCOL.md "v1.6"; limits live in relay/wire.ts) ----
+/** ws maxPayload: what the advertised binary features need, never less than the text limit. */
+export function maxPayloadFor(features: { camera: boolean; relay: boolean }): number {
+  return Math.max(MAX_FRAME_BYTES, features.camera ? MAX_BINARY_FRAME_BYTES : 0, features.relay ? MAX_RELAY_FRAME_BYTES : 0);
+}
 export type CameraFacing = (typeof CAMERA_FACINGS)[number];
 
 export const ErrorCodes = {
@@ -132,10 +140,10 @@ export type Gesture = (typeof GESTURES)[number];
 export type ExtraGesture = Exclude<Gesture, 'tap'>;
 
 /** What a server may advertise; gates the client→server messages of v1.4. */
-export const SERVER_FEATURES = ['gestures', 'profiles', 'pointer', 'keyboard', 'camera'] as const;
+export const SERVER_FEATURES = ['gestures', 'profiles', 'pointer', 'keyboard', 'camera', 'relay'] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 /** What a v1.4 client may list on hello/pair (informational). Unknown names are kept but ignored. */
-export const CLIENT_FEATURES = ['keyState', 'gestures', 'folders', 'followApp', 'profiles', 'pointer', 'keyboard', 'camera'] as const;
+export const CLIENT_FEATURES = ['keyState', 'gestures', 'folders', 'followApp', 'profiles', 'pointer', 'keyboard', 'camera', 'relay'] as const;
 
 export const POINTER_BUTTONS = ['left', 'right', 'middle'] as const;
 export type PointerButton = (typeof POINTER_BUTTONS)[number];
@@ -242,7 +250,9 @@ export type ClientMessage =
   | ClickMessage
   | TypeTextMessage
   | TypeKeyMessage
-  | CameraStatusMessage;
+  | CameraStatusMessage
+  // v1.6 (feature `relay`)
+  | RelayInMessage;
 
 /** Client message types that are only valid after authentication. */
 export type AuthenticatedClientMessage = Exclude<ClientMessage, HelloMessage | PairMessage>;
@@ -259,6 +269,14 @@ export const AUTHENTICATED_TYPES: ReadonlySet<string> = new Set<AuthenticatedCli
   'typeText',
   'typeKey',
   'cameraStatus',
+  'peers',
+  'clipRequest',
+  'xferOffer',
+  'xferAccept',
+  'xferProgress',
+  'xferEnd',
+  'xferDone',
+  'xferCancel',
 ]);
 
 /** v1.4: which server feature each client message type needs (absent = always allowed). */
@@ -270,6 +288,14 @@ export const FEATURE_FOR_MESSAGE: Readonly<Partial<Record<ClientMessage['type'],
   typeText: 'keyboard',
   typeKey: 'keyboard',
   cameraStatus: 'camera',
+  peers: 'relay',
+  clipRequest: 'relay',
+  xferOffer: 'relay',
+  xferAccept: 'relay',
+  xferProgress: 'relay',
+  xferEnd: 'relay',
+  xferDone: 'relay',
+  xferCancel: 'relay',
 };
 
 // ---- Server -> client ----
@@ -441,7 +467,9 @@ export type ServerMessage =
   | KeyStateMessage
   | ShowPageMessage
   | ProfilesMessage
-  | CameraDemandMessage;
+  | CameraDemandMessage
+  // v1.6 (feature `relay`)
+  | RelayOutMessage;
 
 // ---- Parsing ----
 
@@ -499,6 +527,10 @@ export function parseClientMessage(raw: string): ParseResult {
     case 'cameraStatus':
       return parseCameraStatus(data);
     default:
+      if (isRelayMessageType(type)) {
+        const relay = parseRelayMessage(type, data);
+        return relay.ok ? relay : bad(relay.reason, type);
+      }
       return bad(`Unknown message type "${type.slice(0, 32)}"`, type);
   }
 }

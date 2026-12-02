@@ -146,7 +146,9 @@ async function fillAppList(): Promise<void> {
 
 function followChip(match: string): HTMLElement {
   const chip = el('span', 'follow-chip');
-  chip.append(el('span', '', match));
+  const name = el('span', '', match);
+  name.title = match;
+  chip.append(name);
   const remove = el('button', 'follow-chip-remove', '✕');
   remove.type = 'button';
   remove.setAttribute('aria-label', `Stop showing this page for ${match}`);
@@ -177,6 +179,7 @@ export function renderFolderAndFollow(): void {
   breadcrumb.hidden = !page.hidden;
   if (page.hidden) {
     breadcrumb.textContent = `Folder · ${folderPath(deck, page.id).join(' › ')} · the phone adds a way back`;
+    breadcrumb.title = breadcrumb.textContent;
     const owner = folderKeyFor(deck, page.id);
     deleteFolderButton.disabled = !owner || page.keys.some((k) => !k.back);
     deleteFolderButton.title = deleteFolderButton.disabled ? 'Move or remove the keys in this folder first' : '';

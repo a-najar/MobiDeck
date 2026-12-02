@@ -45,7 +45,7 @@ designsystem/
                DeckKeyStateDecor (internal: v1.4 gauge / badge / LED layer of DeckKey),
                DeckPageIndicator (page dots), DeckFolderBar (open-folder back + breadcrumb),
                DeckTextField, DeckCodeField,
-               DeckSpinner, DeckBanner
+               DeckSpinner, DeckBanner, DeckProgressBar (v1.6 transfers)
 ui/catalog/    DesignSystemCatalog: living showcase of every component (preview-only now;
                the app starts on ui/remote/RemoteDeckRoute)
 ```

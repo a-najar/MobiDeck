@@ -1,6 +1,11 @@
 package dev.youdroid.mobideck.ui.remote
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
+import dev.youdroid.mobideck.designsystem.component.DeckIconButton
+import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import dev.youdroid.mobideck.domain.remote.Computer
+import dev.youdroid.mobideck.domain.remote.ComputerStatus
 import dev.youdroid.mobideck.designsystem.foundation.rememberDeckHaptics
 import dev.youdroid.mobideck.designsystem.foundation.LocalDeckHaptics
 import dev.youdroid.mobideck.domain.remote.KeyGesture
@@ -62,14 +67,24 @@ class RemoteDeckActions(
     val onDismissPairingLink: () -> Unit = {},
     /** A pairing link read by the in-app QR scanner → the same confirmation screen. */
     val onPairingLink: (String) -> Unit = {},
+    /** v1.6: computer tabs (switch, add, disconnect, forget). */
+    val computers: ComputerActions = ComputerActions.None,
+    /** v1.6: clipboard between computers and transfer cancel. */
+    val relay: RelayActions = RelayActions.None,
 )
 
-/** Stateless: everything comes from [state], everything goes out through [actions]. */
+/** Stateless: everything comes from [state] (and [relay]), everything goes out through [actions]. */
 @Composable
-fun RemoteDeckScreen(state: RemoteDeckUiState, actions: RemoteDeckActions, modifier: Modifier = Modifier) {
+fun RemoteDeckScreen(
+    state: RemoteDeckUiState,
+    actions: RemoteDeckActions,
+    modifier: Modifier = Modifier,
+    relay: RelayUiState = RelayUiState(),
+) {
     state.pairingLink?.let { return PairingLinkScreen(it, actions.onConfirmPairingLink, actions.onDismissPairingLink, modifier) }
     val connection = state.connection
-    if (connection.profileOrNull() != null) {
+    // v1.6: once any computer has a deck, the deck (rail + tabs) stays, whatever the active tab is doing.
+    if (state.showsDeck) {
         // Deck mode: no app chrome at all — the keys are the UI. System bars are hidden while
         // the deck shows (so this padding is usually zero); KeyGridPane handles the camera cutout.
         Box(
@@ -80,8 +95,9 @@ fun RemoteDeckScreen(state: RemoteDeckUiState, actions: RemoteDeckActions, modif
         ) {
             // The mechanical feel: every key, strip button and slider reads this.
             val haptics = rememberDeckHaptics(state.hapticStrength.intensity, state.releaseClick)
-            CompositionLocalProvider(LocalDeckHaptics provides haptics) { KeyGridPane(state, actions) }
+            CompositionLocalProvider(LocalDeckHaptics provides haptics) { KeyGridPane(state, actions, relay) }
         }
+        if (state.addingComputer) AddComputerOverlay(state, actions)
         return
     }
     DeckScaffold(
@@ -96,6 +112,20 @@ fun RemoteDeckScreen(state: RemoteDeckUiState, actions: RemoteDeckActions, modif
     }
 }
 
+/** The rail's "+": the connect screen over the deck. Every connection stays up; Back returns to the deck. */
+@Composable
+private fun AddComputerOverlay(state: RemoteDeckUiState, actions: RemoteDeckActions) {
+    BackHandler(onBack = actions.computers.onCloseAdd)
+    DeckScaffold(
+        topBar = {
+            DeckTopBar(title = stringResource(R.string.computers_add_title)) {
+                deckSymbol("close")?.let { DeckIconButton(it, stringResource(R.string.computers_back_to_deck), onClick = actions.computers.onCloseAdd) }
+            }
+        },
+    ) {
+        ConnectPane(state, actions)
+    }
+}
 
 private val PreviewProfile = RemoteProfile(
     name = "Streaming",
@@ -127,6 +157,7 @@ private fun KeyGridPreview() = DeckTheme {
         RemoteDeckUiState(
             connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile),
             keyFeedback = mapOf("mute" to KeyFeedback.Success),
+            computers = PreviewOneComputer,
         ),
         PreviewActions,
     )
@@ -136,7 +167,43 @@ private fun KeyGridPreview() = DeckTheme {
 @Composable
 private fun KeyGridPortraitPreview() = DeckTheme {
     RemoteDeckScreen(
-        RemoteDeckUiState(connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile), pageIndex = 0),
+        RemoteDeckUiState(connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile), pageIndex = 0, computers = PreviewOneComputer),
+        PreviewActions,
+    )
+}
+
+private val PreviewOneComputer = listOf(Computer("c1", "Studio Mac", "s1", ComputerStatus.Connected, hasDeck = true, canRelay = true))
+private val PreviewThreeComputers = PreviewOneComputer + listOf(
+    Computer("c2", "Gaming PC", "s2", ComputerStatus.Connected, hasDeck = true, canRelay = true),
+    Computer("c3", "Laptop", "s3", ComputerStatus.Offline, hasDeck = false, canRelay = false),
+)
+
+/** v1.6: three computer tabs — check the rail still fits in portrait. */
+@Preview(widthDp = 400, heightDp = 860)
+@Composable
+private fun ThreeComputersPortraitPreview() = DeckTheme {
+    RemoteDeckScreen(
+        RemoteDeckUiState(
+            connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile),
+            computers = PreviewThreeComputers,
+            activeComputerId = "c1",
+            serverFeatures = setOf("pointer", "camera", "relay"),
+        ),
+        PreviewActions,
+    )
+}
+
+/** v1.6: three computer tabs in landscape (phone height). */
+@Preview(widthDp = 860, heightDp = 400)
+@Composable
+private fun ThreeComputersLandscapePreview() = DeckTheme {
+    RemoteDeckScreen(
+        RemoteDeckUiState(
+            connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile.copy(pages = PreviewProfile.pages + PreviewProfile.pages.map { it.copy(id = it.id + "2") })),
+            computers = PreviewThreeComputers,
+            activeComputerId = "c2",
+            serverFeatures = setOf("pointer", "camera", "relay"),
+        ),
         PreviewActions,
     )
 }

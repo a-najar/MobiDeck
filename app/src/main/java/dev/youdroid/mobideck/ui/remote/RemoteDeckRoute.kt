@@ -27,15 +27,18 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.youdroid.mobideck.domain.remote.ConnectionState
 
 /**
  * Entry point for the remote deck: owns the platform concerns (local-network permission,
  * keep-screen-on, Settings intent) so [RemoteDeckScreen] stays a pure function of state.
  */
 @Composable
-fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteDeckViewModel.Factory)) {
+fun RemoteDeckRoute(
+    viewModel: RemoteDeckViewModel = viewModel(factory = RemoteDeckViewModel.Factory),
+    relayViewModel: RelayViewModel = viewModel(factory = RelayViewModel.Factory),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val relay by relayViewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasLocalNetworkAccess(context)) }
     var denied by rememberSaveable { mutableStateOf(false) }
@@ -59,11 +62,10 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
         return
     }
 
-    val connection = state.connection
-    if (connection is ConnectionState.Connected || connection is ConnectionState.Reconnecting) {
-        KeepScreenOn()
-        ImmersiveDeck()
-    }
+    if (state.showsDeck) ImmersiveDeck()
+    // A relayed transfer must not stall because the screen went to sleep.
+    if (state.showsDeck || relay.isTransferring) KeepScreenOn()
+    AskForNotificationsOnTransfer(relay.isTransferring)
 
     RemoteDeckScreen(
         state = state,
@@ -96,8 +98,35 @@ fun RemoteDeckRoute(viewModel: RemoteDeckViewModel = viewModel(factory = RemoteD
             onConfirmPairingLink = viewModel::onConfirmPairingLink,
             onDismissPairingLink = viewModel::onDismissPairingLink,
             onPairingLink = viewModel::onPairingLink,
+            computers = ComputerActions(
+                onSwitch = viewModel::onSwitchComputer,
+                onAdd = viewModel::onAddComputer,
+                onCloseAdd = viewModel::onCloseAddComputer,
+                onDisconnect = viewModel::onDisconnectComputer,
+                onForget = viewModel::onForgetComputer,
+            ),
+            relay = RelayActions(onCopy = relayViewModel::onCopy, onCancelTransfer = relayViewModel::onCancelTransfer),
         ),
+        relay = relay,
     )
+}
+
+/**
+ * Android 13+: the transfer notification needs POST_NOTIFICATIONS. It's asked once, when a transfer
+ * starts (never at launch); declining only hides the notification, routing goes on.
+ */
+@Composable
+private fun AskForNotificationsOnTransfer(transferring: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(transferring) {
+        if (!transferring || asked) return@LaunchedEffect
+        asked = true
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 /**

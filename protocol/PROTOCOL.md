@@ -569,7 +569,9 @@ and only while a Mac app is actually using the camera and the user has Webcam mo
   (at most one such error per second, connection stays open). Binary messages over **2 MiB** close the
   connection with 1009. The 64 KiB limit for **text** frames is unchanged (1009).
 - **Rate:** ≤ **30 frames per second** (sliding one-second window). Excess frames are dropped silently.
-- **Not JPEG** (no `FF D8`): dropped with `BAD_MESSAGE` (at most one per second).
+- **Not JPEG** (no `FF D8`): dropped with `BAD_MESSAGE` (at most one per second). **Changed in v1.6:** a binary
+  frame starting `MDX1` is a relay chunk (§v1.6), and anything that is neither `MDX1` nor `FF D8` is dropped
+  silently, without an error.
 - **Orientation:** frames are upright for how the phone is held (a phone held in landscape sends
   landscape frames), scaled to fit inside the demanded `width × height`. The front camera is **not**
   mirrored: the Mac shows what others see. (Video apps mirror the self-view themselves.)
@@ -608,3 +610,163 @@ Not part of the phone protocol; documented here because both ends live in this r
 
 No new codes: `BAD_MESSAGE` (bad `cameraStatus`, oversized or non-JPEG frame — connection stays open)
 and `FEATURE_DISABLED` (`cameraStatus` without the `camera` feature).
+
+# v1.6 — two computers at once: clipboard and files between them (additive)
+
+The phone connects to several computers at once (up to 3) and **routes** clipboard copies and files
+between them over its existing connections. Computers never talk to each other directly. The handshake
+still says `"v": 1`; everything below is gated by the feature `relay`.
+
+```
+computer A ──(xferOffer, MDX1 chunks, xferEnd)──▶ phone ──(same, `to` → `from`)──▶ computer B
+computer A ◀──(xferAccept, xferProgress, xferDone)── phone ◀────────────────────── computer B
+```
+
+## Features
+
+| side | feature | meaning |
+|---|---|---|
+| server | `relay` | the computer can send and receive transfers. Allows the client to send `peers`, `clipRequest`, the `xfer*` messages and `MDX1` binary frames |
+| client | `relay` | the phone routes transfers. Only such clients get `xfer*` messages from the server and may trigger `sendClipboard`/`sendFiles` keys |
+
+Both ends must list `relay`; otherwise none of the messages below are sent on that connection. A relay
+message from a client without `relay` in its `hello`/`pair` features, or while the server does not
+advertise it → `error` `FEATURE_DISABLED` (connection stays open).
+
+## Identifiers
+
+- A computer: its `serverId` (UUID from `welcome`; compared case-insensitively, sent lowercase) and
+  `serverName`.
+- A transfer: `id`, a **lowercase** UUID (36 chars) chosen by the sending computer.
+
+## Messages (JSON text frames, ≤ 64 KiB as always)
+
+phone → computer:
+
+```jsonc
+{ "type": "peers", "peers": [{ "id": "<serverId>", "name": "<serverName>" }] }   // ≤ 8 entries, name 1..128 chars, no control chars
+{ "type": "clipRequest", "requestId": "<1..128 chars>", "to": "<serverId>" }
+```
+
+- `peers`: the *other* relay-capable computers connected right now. Sent after `welcome`/`layout` and
+  whenever the set changes; each message replaces the previous list; `[]` = none. An entry with the
+  receiving computer's own id is ignored. The list is forgotten when the connection closes.
+- `clipRequest`: send this computer's clipboard to `to`. Answered by a clipboard `xferOffer` carrying the
+  same `requestId`, or by `xferCancel` with a fresh random `id`, a reason and that `requestId`.
+  Rate-limited like `press` (excess dropped, `RATE_LIMITED` at most once per second).
+
+computer ↔ phone ↔ computer (the phone forwards each to the other side; for `xferOffer` it replaces `to`
+with `from`):
+
+```jsonc
+// sender → phone
+{ "type": "xferOffer", "id": "<uuid>", "to": "<serverId>", "purpose": "files" | "clipboard",
+  "files": [{ "path": "Holiday/beach.jpg", "size": 2109497 }], "total": 2109497,
+  "clip": { "kind": "text" | "image" },          // purpose "clipboard" only (required there)
+  "requestId": "<…>" }                            // optional: the clipRequest this answers
+// phone → receiver: the same without "to", with "from": { "id": "<serverId>", "name": "<serverName>" }
+
+{ "type": "xferAccept",   "id": "<uuid>", "resume": [{ "index": 0, "offset": 0 }] }   // receiver → sender
+{ "type": "xferProgress", "id": "<uuid>", "received": 1048576 }                       // receiver → sender
+{ "type": "xferEnd",      "id": "<uuid>", "sha256": ["<64 hex>", …] }                 // sender → receiver
+{ "type": "xferDone",     "id": "<uuid>", "ok": true, "saved": "<file or folder name>" }
+{ "type": "xferDone",     "id": "<uuid>", "ok": false, "reason": "<code>" }           // receiver → sender
+{ "type": "xferCancel",   "id": "<uuid>", "reason": "<code>", "requestId": "<…>" }    // anyone; requestId optional
+```
+
+- `purpose: "clipboard"`: exactly one file, `clipboard.txt` (UTF-8, `clip.kind` `text`) or
+  `clipboard.png` (`clip.kind` `image`). The receiver writes it to its clipboard instead of saving it.
+- `xferAccept.resume`: one entry per file, the bytes already held (0 for new files).
+- `xferProgress.received`: total bytes held over all files; sent at least every **1 MiB** and at the end.
+- `xferEnd.sha256`: one lowercase hex SHA-256 per file, in `files` order, over the whole file.
+- **Before** `xferEnd`, a failure is `xferCancel`; **after** it, `xferDone ok:false`
+  (`HASH_MISMATCH`, `ERROR`, `UNSUPPORTED`).
+- Reason codes (`^[A-Z_]{1,32}$`; unknown codes are accepted and shown generically):
+  `CANCELLED`, `PEER_GONE`, `TOO_LARGE`, `NO_SPACE`, `BAD_PATH`, `HASH_MISMATCH`, `DISABLED`,
+  `EMPTY_CLIPBOARD`, `UNSUPPORTED`, `TIMEOUT`, `ERROR`.
+- The phone answers an `xferOffer` whose `to` isn't connected with `xferCancel PEER_GONE`.
+- Malformed → `BAD_MESSAGE` (stays open). `xferAccept` for an id the computer doesn't know →
+  `xferCancel ERROR`. A repeated `xferOffer` for a transfer the receiver has finished repeats its
+  `xferDone`/`xferCancel`; the same id with different files → `xferCancel ERROR`.
+
+## Data: binary frames `MDX1`
+
+```
+bytes 0..3    ASCII "MDX1"                      magic (camera frames start FF D8: no clash)
+bytes 4..19   transfer id, 16 raw UUID bytes
+bytes 20..23  file index, u32 big-endian
+bytes 24..31  offset in that file, u64 big-endian
+bytes 32..    payload, 1..262144 bytes (256 KiB)
+```
+
+- Both directions, on the existing WebSocket, only after authentication and only while both ends list
+  `relay`. Servers advertising `relay` accept binary messages up to **256 KiB + 32 bytes** (more → close
+  1009, unless the `camera` limit of 2 MiB applies); text frames stay at 64 KiB.
+- Server dispatch of every client binary frame: `MDX1` → transfers; `FF D8` → camera (v1.5); anything
+  else is **dropped silently**.
+- The sender streams files in order from the `xferAccept` offsets. **Flow control is end to end:** the
+  sender keeps at most **4 MiB** sent beyond the receiver's last `xferProgress.received`. The phone
+  forwards chunks as they arrive, unchanged.
+- The receiver writes chunks to `<downloadDir>/.partial/<id>/<index>`. A chunk that leaves a gap, has an
+  unknown index, or ends past the file's declared size → `xferCancel ERROR` and the partial data is
+  deleted. A chunk wholly or partly **below** what is already held is not an error: the held part is
+  skipped (chunks in flight across a resume). A frame for an unknown or finished transfer, or a frame
+  that isn't a valid `MDX1` frame and can't be tied to an active transfer, is dropped.
+
+## Limits and safety (the receiver enforces; the sender pre-checks)
+
+- `total` ≤ **2 GiB**; ≤ **1000** files; each `size` ≥ 0; the sizes sum to `total` (else `ERROR`).
+  Over a limit → `TOO_LARGE`.
+- Paths: relative, `/`-separated; each component 1..255 UTF-8 bytes; whole path ≤ 1024 bytes; no
+  `.`/`..`, empty components, leading `/`, `\`, `:`, C0/C1 control characters or malformed Unicode;
+  no Windows-reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, with or without
+  an extension, any case). Two paths equal after case folding and NFC, or a path that is both a file and
+  a folder → `BAD_PATH`. Files are only written inside the download folder (re-checked after joining).
+  A Windows receiver replaces `<>"|?*` and trailing dots/spaces with `_` when placing files.
+- Free space on the download folder's volume ≥ `total` + **64 MiB**, else `NO_SPACE`.
+- Clipboard text ≤ **16 MiB** and valid UTF-8; image ≤ **64 MiB** and a PNG. The clipboard is written only
+  after the hash checks out. Clipboard data is kept in memory only, never on disk. A receiver that
+  can't write images (the CLI) answers `UNSUPPORTED`.
+- Placement after every hash checks out: one file → `<downloadDir>/<name>`; several files →
+  `<downloadDir>/<from name> <YYYY-MM-DD HH.MM>/<path>`. Nothing is overwritten: ` (2)`, ` (3)`… go
+  before the extension (or after a folder name). `xferDone.saved` is that file or folder name.
+- Settings (machine-only, `settings.json`, never in deck bundles): `relay.receiveFiles` (default true),
+  `relay.receiveClipboard` (default true), `relay.downloadDir` (default `~/Downloads/MobiDeck`). When the
+  matching switch is off → `xferCancel DISABLED`.
+- When a transfer finishes, the receiver shows a notification ("3 files from MacBook Pro",
+  "report.pdf from MacBook Pro", "Clipboard from MacBook Pro: paste with ⌘V"). Notifications never
+  contain file contents or clipboard text.
+
+## Resume
+
+- If a connection to the phone drops mid-transfer, both computers pause the transfer and keep its state
+  for **10 minutes** (the receiver keeps its partial data and a manifest, so this also survives a restart
+  of the receiving computer until the 24 h cleanup).
+- When both are connected again, the phone re-sends the **same `xferOffer`** (same `id`) to the receiver;
+  the receiver answers `xferAccept` with the bytes it holds; the sender continues from those offsets on
+  the connection the accept arrived on. A partial file longer than declared is truncated.
+- After 10 minutes paused, each computer gives up on its own (`PEER_GONE`; the receiver deletes its
+  partial data), and the phone sends `xferCancel PEER_GONE` to whoever is still there. An offer nobody
+  accepts within 10 minutes fails with `xferCancel TIMEOUT`.
+- On startup, a receiver deletes partial transfers whose newest data is older than **24 h**.
+
+## Key actions
+
+```jsonc
+{ "type": "sendClipboard", "to": "other" | "<serverId>", "toName": "Gaming PC" }   // toName optional, ≤ 64 chars
+{ "type": "sendFiles",     "to": "other" | "<serverId>", "toName": "Gaming PC" }
+```
+
+- `"other"` means the only connected peer; with none or several, the press answers `ok:false` with a
+  message saying so. A named peer must be connected now. Never this computer itself.
+- `sendClipboard` sends text if there is any, else an image (PNG). `sendFiles` opens the computer's
+  native picker (desktop app only; the CLI answers `ok:false` "needs the MobiDeck app"); the press is
+  answered `ok:true` at once and the transfer starts after the user picks. Folders are sent as their
+  files with relative paths; symlinks are never followed; unreadable files are skipped.
+- Neither can be a step of a `multi` action.
+
+## Error codes (v1.6)
+
+No new `error` codes: `BAD_MESSAGE` (malformed relay message) and `FEATURE_DISABLED` (relay message
+without `relay` on both ends). Transfer failures use the reason codes above, inside `xferCancel` /
+`xferDone`.

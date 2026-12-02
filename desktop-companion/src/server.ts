@@ -16,13 +16,13 @@ import {
   MAX_MOTION_PER_SECOND,
   MAX_PRESSES_PER_SECOND,
   MAX_SLIDES_PER_SECOND,
-  MAX_BINARY_FRAME_BYTES,
   MAX_CAMERA_FPS,
   MAX_CAMERA_FRAME_BYTES,
   MAX_CAMERA_STATUS_PER_SECOND,
   PROTOCOL_VERSION,
   clampResultMessage,
   isJpeg,
+  maxPayloadFor,
   parseClientMessage,
 } from './protocol.ts';
 import type {
@@ -63,6 +63,10 @@ import type { Action } from './actions/types.ts';
 import type { StripService } from './strip/service.ts';
 import { FN_PREFIX, STRIP_PREFIX } from './strip/builtins.ts';
 import type { CameraService } from './camera/service.ts';
+import type { RelayAction, RelayLink, RelayService } from './relay/service.ts';
+import { isRelayFrame } from './relay/codec.ts';
+import { RELAY_FEATURE, isRelayMessageType } from './relay/wire.ts';
+import type { RelayInMessage, RelayOutMessage } from './relay/wire.ts';
 
 export interface Logger {
   info(message: string): void;
@@ -100,18 +104,28 @@ export interface ServerOptions {
   clipboard?: ClipboardHistory;
   /** v1.5 phone-as-webcam relay (macOS); also advertises `camera` by default. */
   camera?: CameraService;
+  /** v1.6 clipboard/files between computers through the phone; also advertises `relay` by default. */
+  relay?: RelayService;
   /** Initial advertised features (default: what the injected services support, minus remote input). */
   features?: ServerFeature[];
   now?: () => Date;
 }
 
 /** Features a server with these services advertises by default (remote input needs the user's opt-in). */
-export function defaultFeatures(options: Pick<ServerOptions, 'profiles' | 'camera'>): ServerFeature[] {
+export function defaultFeatures(options: Pick<ServerOptions, 'profiles' | 'camera' | 'relay'>): ServerFeature[] {
   return [
     'gestures',
     ...(options.profiles ? (['profiles'] as const) : []),
     ...(options.camera ? (['camera'] as const) : []),
+    ...(options.relay ? (['relay'] as const) : []),
   ];
+}
+
+/** v1.6: the relay action a (prepared) key action runs on this platform, if it is one. */
+export function relayActionFor(action: Action, platform: Platform): RelayAction | undefined {
+  const chosen = action.type === undefined ? (platform === 'mac' ? action.mac : platform === 'windows' ? action.windows : undefined) : action;
+  if (!chosen || (chosen.type !== 'sendClipboard' && chosen.type !== 'sendFiles')) return undefined;
+  return chosen.toName === undefined ? { type: chosen.type, to: chosen.to } : { type: chosen.type, to: chosen.to, toName: chosen.toName };
 }
 
 export interface ConnectedDevice {
@@ -160,6 +174,8 @@ interface Session {
   lastCameraErrorAt: number;
   /** The last cameraDemand sent (serialised), so unchanged demands aren't re-sent. */
   lastCameraDemand?: string;
+  /** v1.6: set while both sides have `relay` (this session is a route to other computers). */
+  relayLink?: RelayLink;
 }
 
 export function startServer(options: ServerOptions): Promise<CompanionServer> {
@@ -171,7 +187,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
   let wireJson = JSON.stringify(options.profiles ? { id: options.profiles.activeId(), ...wireProfile } : wireProfile);
   const sessions = new Set<Session>();
   strip?.setProfile(config.touchStrip, images);
-  const { keyStates, live, follow, profiles, remoteInput, clipboard, camera } = options;
+  const { keyStates, live, follow, profiles, remoteInput, clipboard, camera, relay } = options;
   const now = options.now ?? (() => new Date());
   let features: ServerFeature[] = [...(options.features ?? defaultFeatures(options))];
   live?.setProfile(config);
@@ -196,7 +212,8 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     path: '/',
     // ws closes the connection with 1009 when a frame exceeds this, as the spec requires. With the
     // v1.5 camera on, binary JPEG frames may be bigger; text frames are still held to 64 KiB below.
-    maxPayload: camera ? MAX_BINARY_FRAME_BYTES : MAX_FRAME_BYTES,
+    // v1.6: relay chunks need 256 KiB + header; text frames are still held to 64 KiB below.
+    maxPayload: maxPayloadFor({ camera: camera !== undefined, relay: relay !== undefined }),
   });
 
   const send = (session: Session, message: ServerMessage): void => {
@@ -323,14 +340,48 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     sendError(session, ErrorCodes.BAD_MESSAGE, message);
   };
 
-  /** A binary message: one JPEG frame, accepted only from the streaming phone while a Mac app wants it. */
-  const handleCameraFrame = (session: Session, data: RawData): void => {
+  /** A binary message starting FF D8: one JPEG frame, accepted only from the streaming phone while a Mac app wants it. */
+  const handleCameraFrame = (session: Session, frame: Buffer): void => {
     if (!camera || session !== cameraStreamer || !cameraEnabled() || !camera.demand().want) return; // dropped silently
-    const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
     if (frame.length > MAX_CAMERA_FRAME_BYTES) return cameraFrameError(session, `Camera frames must be at most ${MAX_CAMERA_FRAME_BYTES} bytes`);
     if (!session.cameraFrameLimiter.tryAcquire()) return; // over 30 fps: dropped silently
-    if (!isJpeg(frame)) return cameraFrameError(session, 'Camera frames must be JPEG images');
     camera.frame(frame);
+  };
+
+  // ---- v1.6 relay ----
+
+  const relayEnabled = (): boolean => relay !== undefined && features.includes(RELAY_FEATURE);
+
+  /** Makes the session a relay route when both sides have `relay` (after welcome). */
+  const attachRelay = (session: Session): void => {
+    if (!relay || session.relayLink || !relayEnabled() || !session.device || session.closing || !session.clientFeatures.has(RELAY_FEATURE)) return;
+    const link: RelayLink = {
+      deviceName: session.device.deviceName,
+      send: (message: RelayOutMessage) => send(session, message),
+      sendBinary: (frame: Buffer) => {
+        if (session.closing || session.ws.readyState !== WebSocket.OPEN) return false;
+        session.ws.send(frame, { binary: true });
+        return true;
+      },
+    };
+    session.relayLink = link;
+    relay.attach(link);
+  };
+
+  const detachRelay = (session: Session): void => {
+    const link = session.relayLink;
+    if (!link) return;
+    delete session.relayLink;
+    relay?.detach(link);
+  };
+
+  const handleRelayMessage = (session: Session, msg: RelayInMessage): void => {
+    if (!stillPaired(session)) return;
+    const link = session.relayLink;
+    if (!relay || !link) return sendError(session, ErrorCodes.FEATURE_DISABLED, `"${msg.type}" needs "relay" in the phone's hello features`);
+    // Each clipRequest reads the clipboard: rate-limited like presses.
+    if (msg.type === 'clipRequest' && !session.limiter.tryAcquire()) return rateLimitedQuietly(session, 'clipRequest');
+    relay.onMessage(link, msg);
   };
 
   const handleHello = (session: Session, msg: HelloMessage): void => {
@@ -342,6 +393,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     authenticate(session, device.deviceId, device.deviceName, device.tokenHash, msg.features);
     send(session, { type: 'welcome', v: PROTOCOL_VERSION, serverId: identity.serverId, serverName: identity.serverName, features: [...features] });
     sendInitialState(session);
+    attachRelay(session);
     logger.info(`"${device.deviceName}" connected`);
   };
 
@@ -365,6 +417,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       features: [...features],
     });
     sendInitialState(session);
+    attachRelay(session);
     logger.info(`Paired "${outcome.device.deviceName}" (${outcome.device.deviceId})`);
     events.devicePaired?.({ deviceId: outcome.device.deviceId, deviceName: outcome.device.deviceName });
   };
@@ -416,6 +469,14 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     const prepareContext: PrepareContext = { config, now, platform, ...(clipboard ? { clipboard } : {}) };
     const prepared = await prepareAction(action, prepareContext);
     if (!prepared.ok) return reply(false, prepared.message);
+    // v1.6: "send clipboard / files to another computer" runs in the relay service, not as a process.
+    const relayAction = relayActionFor(prepared.action, platform);
+    if (relayAction) {
+      if (!relay || !relayEnabled()) return reply(false, 'Sending to other computers is not available here');
+      const outcome = await relay.runAction(relayAction, session.relayLink);
+      if (!outcome.ok) events.keyFailed?.({ keyId, message: outcome.message, accessibilityBlocked: false });
+      return reply(outcome.ok, outcome.message);
+    }
     const built = buildCommands(prepared.action, platform);
     if (!built.ok) return reply(false, built.message);
     try {
@@ -554,9 +615,14 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     if (session.closing) return;
     if (isBinary) {
       if (!session.device) return fail(session, ErrorCodes.BAD_MESSAGE, 'Binary frames are not supported', CloseCodes.NOT_AUTHENTICATED);
-      // v1.5: camera frames. Without the camera relay, binary stays unsupported as in v1.4.
-      if (camera) return handleCameraFrame(session, data);
-      return sendError(session, ErrorCodes.BAD_MESSAGE, 'Binary frames are not supported');
+      const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
+      // v1.6 dispatch: "MDX1" → transfers, FF D8 → camera (v1.5), anything else is dropped.
+      if (isRelayFrame(frame)) {
+        if (relay && session.relayLink && relayEnabled()) relay.onBinary(session.relayLink, frame);
+        return;
+      }
+      if (camera && isJpeg(frame)) return handleCameraFrame(session, frame);
+      return;
     }
     const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
     // maxPayload is raised for camera frames; text frames keep the 64 KiB limit (close 1009).
@@ -597,6 +663,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     if (message.type === 'slide') return handleSlide(session, message);
     if (message.type === 'selectProfile') return void handleSelectProfile(session, message.id);
     if (message.type === 'cameraStatus') return handleCameraStatus(session, message);
+    if (isRelayMessageType(message.type)) return handleRelayMessage(session, message as RelayInMessage);
     return void handleRemoteInput(session, message);
   };
 
@@ -631,6 +698,7 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
       // v1.4: never leave a mouse button held down by a phone that went away.
       if (session.usedRemoteInput) remoteInput?.releaseAll();
       if (session === cameraStreamer) stopCameraStream();
+      detachRelay(session);
       if (wasCounted) notifyConnections();
     });
     // Oversized frames and protocol errors surface here; ws then closes the socket itself.
@@ -665,6 +733,11 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
           if (unique.length === features.length && unique.every((f) => features.includes(f))) return;
           features = unique;
           for (const session of authenticatedSessions()) send(session, { type: 'features', features: [...features] });
+          // v1.6: relay routes follow the feature.
+          for (const session of authenticatedSessions()) {
+            if (relayEnabled()) attachRelay(session);
+            else detachRelay(session);
+          }
           // v1.5: switching the camera off ends any stream; switching it on tells phones the demand.
           if (cameraEnabled()) broadcastCameraDemand();
           else {

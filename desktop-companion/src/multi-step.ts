@@ -136,6 +136,10 @@ export function describeAction(action: Action, platform: Platform): ActionSummar
       return summary('Snippet', action.snippet, icon);
     case 'pasteClip':
       return summary('Paste clipboard item', `#${action.index + 1}`, icon);
+    case 'sendClipboard':
+      return summary('Send clipboard', action.toName ?? (action.to === 'other' ? 'Other computer' : undefined), icon);
+    case 'sendFiles':
+      return summary('Send files', action.toName ?? (action.to === 'other' ? 'Other computer' : undefined), icon);
   }
 }
 

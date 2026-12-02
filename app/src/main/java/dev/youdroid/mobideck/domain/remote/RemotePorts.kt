@@ -76,6 +76,11 @@ interface DeckRemote {
     fun sendCameraFrame(jpeg: ByteArray): Boolean
 
     fun disconnect()
+
+    // ---- v1.6 relay (protocol/v1.6-plan.md) ----
+
+    /** The raw relay channel of this connection, or null for links that can't relay (fakes, older builds). */
+    val relay: RelayLink? get() = null
 }
 
 /** Finds companions on the local network. The flow is cold: discovery runs while collected. */
@@ -96,10 +101,18 @@ interface KeyImageCache {
 interface PairingStore {
     val deviceId: String
     fun tokenFor(endpoint: DesktopEndpoint): String?
+
+    /** Stores the token and remembers the computer as the most recently connected one. */
     fun saveToken(endpoint: DesktopEndpoint, serverId: String, token: String)
+
+    /** Remembers the computer (address, name, server id) as the most recently connected one. */
     fun rememberServer(endpoint: DesktopEndpoint, serverId: String)
+
+    /** Drops the token and the remembered entry: the computer won't reconnect on launch. */
     fun forget(endpoint: DesktopEndpoint)
-    fun lastEndpoint(): DesktopEndpoint?
+
+    /** v1.6: every computer this phone was connected to, most recent first (each with its server id). */
+    fun rememberedComputers(): List<DesktopEndpoint>
 }
 
 /** Phone-side display preferences that survive restarts. */

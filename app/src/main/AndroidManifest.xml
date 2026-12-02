@@ -14,6 +14,14 @@
     -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!--
+        v1.6 relay: while the phone routes a clipboard or file transfer between two computers, a
+        dataSync foreground service keeps routing alive in the background. POST_NOTIFICATIONS is
+        asked for (API 33+) only when a transfer starts; the notification shows a name and a %.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".MobiDeckApplication"
@@ -53,6 +61,10 @@
                 <data android:scheme="mobideck" android:host="pair" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".platform.relay.RelayTransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

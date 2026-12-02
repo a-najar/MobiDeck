@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.ui.catalog
 
 import androidx.compose.foundation.background
+import dev.youdroid.mobideck.designsystem.component.DeckProgressBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -125,6 +126,8 @@ private fun CatalogContent() {
             }
             // v1.4: the bar over an open folder (back + breadcrumb).
             DeckFolderBar(path = listOf("Main", "Tools", "Git"), backDescription = "Leave folder", onBack = {}, modifier = Modifier.padding(horizontal = spacing.lg))
+            // v1.6: a relayed transfer's progress.
+            DeckProgressBar(progress = 0.42f, modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm))
         }
         item { DeckSectionHeader(stringResource(R.string.catalog_section_symbols), Modifier.padding(horizontal = spacing.lg)) }
         item { DeckSymbolGrid(Modifier.padding(horizontal = spacing.lg)) }

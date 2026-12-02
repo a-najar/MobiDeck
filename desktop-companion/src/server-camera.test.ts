@@ -163,7 +163,7 @@ describe('companion server v1.5 camera', () => {
     assert.equal(ext.jpegs().length, 0);
   });
 
-  it('drops oversized and non-JPEG frames with at most one error per second; excess fps silently', async () => {
+  it('drops oversized frames with at most one error per second; excess fps and (v1.6) non-JPEG silently', async () => {
     const { client } = await connect(PHONE_A, 'Pixel 9');
     await demandOn(client);
     await startStreaming(client);
@@ -181,8 +181,9 @@ describe('companion server v1.5 camera', () => {
     assert.equal(ext.jpegs().length, 30); // > 30 fps dropped, no error
 
     await new Promise((r) => setTimeout(r, 1100));
+    // v1.6 binary dispatch: neither MDX1 nor FF D8 → dropped without an error.
     client.ws.send(Buffer.from('not a jpeg'));
-    assert.match((await nextOf(client, 'error'))['message'], /JPEG/);
+    assert.equal(await quiet(client, 300), true);
     assert.equal(ext.jpegs().length, 30);
   });
 
@@ -277,7 +278,7 @@ describe('companion server v1.5 camera', () => {
 });
 
 describe('companion server without the camera relay', () => {
-  it('does not advertise camera and keeps binary unsupported', async () => {
+  it('does not advertise camera and drops binary frames (v1.6: silently)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mobideck-nocam-'));
     const pairing = new PairingService({ store: createFileDeviceStore(dir) });
     const server = await startServer({
@@ -300,7 +301,7 @@ describe('companion server without the camera relay', () => {
       client.send({ type: 'cameraStatus', streaming: true, facing: 'back' });
       assert.equal((await client.next())['code'], 'FEATURE_DISABLED');
       client.ws.send(jpeg(100));
-      assert.match((await client.next())['message'], /Binary frames are not supported/);
+      assert.equal(await quiet(client), true);
     } finally {
       client.ws.terminate();
       await server.close();

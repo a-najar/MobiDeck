@@ -74,6 +74,8 @@ describe('action catalogue', () => {
         // v1.4: toggle and live keys are defined by `toggle` / `live`; everything else runs an action.
         assert.ok(key.action || key.toggle || key.live, `${id}: a catalogue key always does something`);
         if (!key.action) continue;
+        // v1.6: sendClipboard / sendFiles run in the relay service, never as processes.
+        if ('type' in key.action && (key.action.type === 'sendClipboard' || key.action.type === 'sendFiles')) continue;
         // snippet / pasteClip become a `text` action at press time (actions/prepare.ts).
         const pressTime = 'type' in key.action && (key.action.type === 'snippet' || key.action.type === 'pasteClip');
         const commands = buildCommands(pressTime ? { type: 'text', text: 'prepared' } : key.action, platform);
@@ -249,7 +251,7 @@ describe('action catalogue', () => {
     const mac = actionCatalogView('mac', 24);
     const all = mac.categories.flatMap((c) => c.entries);
     assert.deepEqual(all.map((e) => e.id).sort(), [...CATALOG_ENTRY_IDS].sort());
-    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced', 'Live & toggles', 'Meetings', 'Clipboard & snippets']);
+    assert.deepEqual(mac.categories.map((c) => c.name), ['Media', 'Sound', 'System', 'Custom', 'Advanced', 'Live & toggles', 'Meetings', 'Clipboard & snippets', 'Other computers']);
     assert.ok(all.every((e) => isIconName(e.icon) && e.available));
     assert.ok(!JSON.stringify(mac).includes('"type"'), 'no actions in the view');
     const win = actionCatalogView('windows', 24).categories.flatMap((c) => c.entries);

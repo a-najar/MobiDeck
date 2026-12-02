@@ -19,6 +19,9 @@ export const MAX_MULTI_TOTAL_DELAY_MS = 60_000;
 /** v1.4 clipboard history size cap (see settings.ts). */
 export const MAX_CLIP_INDEX = 19;
 const SNIPPET_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** v1.6 relay target: "other" or a serverId (UUID). */
+const RELAY_TARGET_RE = /^(other|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
+export const MAX_RELAY_TARGET_NAME = 64;
 
 /** Which platforms an action must be able to run on, given where it sits in the config. */
 type Scope = 'any' | 'mac' | 'windows';
@@ -139,6 +142,21 @@ function validate(value: unknown, path: string, errors: ValidationError[], scope
         return fail(`pasteClip.index must be an integer 0..${MAX_CLIP_INDEX}`);
       }
       return { type: 'pasteClip', index };
+    }
+    case 'sendClipboard':
+    case 'sendFiles': {
+      // A transfer starts in the background and answers right away: it can't be a step of a sequence.
+      if (multiDepth > 0) return fail(`${value['type']} can't be a step of a multi action`);
+      const to = value['to'];
+      if (typeof to !== 'string' || !RELAY_TARGET_RE.test(to)) return fail(`${value['type']}.to must be "other" or a computer id`);
+      const type = value['type'] as 'sendClipboard' | 'sendFiles';
+      const target = to === 'other' ? 'other' : to.toLowerCase();
+      if (value['toName'] === undefined) return { type, to: target };
+      const toName = value['toName'];
+      if (typeof toName !== 'string' || toName.trim().length === 0 || toName.length > MAX_RELAY_TARGET_NAME || CONTROL_CHARS.test(toName)) {
+        return fail(`${value['type']}.toName must be a short name without control characters`);
+      }
+      return { type, to: target, toName };
     }
     default:
       return fail(`unknown action type ${JSON.stringify(value['type'])}`);

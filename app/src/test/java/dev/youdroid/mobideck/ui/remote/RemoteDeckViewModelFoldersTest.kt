@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.ui.remote
 
+import dev.youdroid.mobideck.testing.singleComputer
+
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckNavigation
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
@@ -54,7 +56,7 @@ class RemoteDeckViewModelFoldersTest {
     )
 
     private fun TestScope.connectedViewModel(): RemoteDeckViewModel {
-        val vm = RemoteDeckViewModel(remote, FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), preferences, feedbackHoldMs = 500)
+        val vm = RemoteDeckViewModel(singleComputer(remote, InMemoryPairingStore()), FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), preferences, feedbackHoldMs = 500)
         vm.state.launchIn(backgroundScope)
         remote.mutableState.value = ConnectionState.Connected(mac, "Studio Mac", profile)
         advanceUntilIdle()

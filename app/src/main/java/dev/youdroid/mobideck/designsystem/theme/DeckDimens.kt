@@ -48,6 +48,8 @@ data class DeckSizes(
     /** The selected page dot stretches along the indicator. */
     val pageDotSelected: Dp = 18.dp,
     val statusDot: Dp = 10.dp,
+    /** Determinate progress (relayed transfers). */
+    val progressBar: Dp = 4.dp,
     /** The Touch Bar–style strip under the keys. */
     val touchStrip: Dp = 60.dp,
     /** Below this width (a portrait phone) the touch strip stacks into two rows: app buttons, then controls. */

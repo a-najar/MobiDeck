@@ -1,10 +1,12 @@
-// v1.4 decks (profiles) in the window's sidebar: switch, new, rename, duplicate, delete, export,
-// import. All file access happens in main; this only shows state and asks. Text goes in via
+// v1.4 decks (profiles): the header's deck switcher and Settings › Decks (switch, new, rename,
+// duplicate, delete, export, import). All file access happens in main; this only shows state and asks. Text goes in via
 // textContent (deck names and imported commands come from files other people may have made).
 
 import type { ImportPreviewView, MobiDeckApi, ProfileOutcome, ProfileView, ProfilesView } from '../model.ts';
 
 let api: MobiDeckApi;
+/** Outcomes of the header switcher (Settings › Decks' message line is not visible from there). */
+let notify: (message: string, tone?: 'info' | 'error') => void = () => {};
 let view: ProfilesView | undefined;
 let busy = false;
 const armedDelete = new Map<string, number>();
@@ -37,13 +39,13 @@ function setMessage(text: string, tone: 'info' | 'error' = 'info'): void {
   message.hidden = text.length === 0;
 }
 
-async function run(task: () => Promise<ProfileOutcome | undefined>, success?: string): Promise<void> {
+async function run(task: () => Promise<ProfileOutcome | undefined>, success?: string, say: (text: string, tone?: 'info' | 'error') => void = setMessage): Promise<void> {
   if (busy) return;
   busy = true;
   try {
     const outcome = await task();
-    if (outcome && !outcome.ok) setMessage(outcome.message, 'error');
-    else if (outcome && success) setMessage(success);
+    if (outcome && !outcome.ok) say(outcome.message, 'error');
+    else if (outcome && success) say(success);
   } finally {
     busy = false;
     await refresh();
@@ -76,24 +78,26 @@ function deckRow(profile: ProfileView): HTMLLIElement {
   const li = el('li', profile.active ? 'deck-row active' : 'deck-row');
   const head = el('div', 'deck-head');
   const name = el('div', 'grow');
-  name.append(el('div', 'name', profile.name));
+  const title = el('div', 'name', profile.name);
+  title.title = profile.name;
+  name.append(title);
   if (!profile.valid) name.append(el('div', 'small form-error', 'Has errors — fix the file to use it'));
   else if (profile.isDefault) name.append(el('div', 'muted small', 'profile.json'));
   head.append(name);
   if (profile.active) head.append(el('span', 'pill ok', 'On phones'));
-  else if (profile.valid) head.append(button('Use', 'btn primary', () => void run(() => api.selectProfile(profile.id), `“${profile.name}” is now on your phones.`)));
+  else if (profile.valid) head.append(button('Use', 'btn', () => void run(() => api.selectProfile(profile.id), `“${profile.name}” is now on your phones.`)));
   li.append(head);
 
   const actions = el('div', 'deck-actions');
   actions.append(
-    button('Rename', 'link', () => void rename(profile)),
-    button('Duplicate', 'link', () => void duplicate(profile)),
+    button('Rename', 'btn ghost', () => void rename(profile)),
+    button('Duplicate', 'btn ghost', () => void duplicate(profile)),
   );
-  if (profile.valid) actions.append(button('Export…', 'link', () => void exportDeck(profile)));
+  if (profile.valid) actions.append(button('Export…', 'btn ghost', () => void exportDeck(profile)));
   if (!profile.isDefault) {
     const armed = armedDelete.has(profile.id);
     actions.append(
-      button(armed ? 'Confirm delete' : 'Delete', armed ? 'link danger strong' : 'link danger', () => {
+      button(armed ? 'Confirm delete' : 'Delete', armed ? 'btn ghost danger strong' : 'btn ghost danger', () => {
         if (armedDelete.has(profile.id)) {
           clearTimeout(armedDelete.get(profile.id));
           armedDelete.delete(profile.id);
@@ -115,9 +119,29 @@ function deckRow(profile: ProfileView): HTMLLIElement {
   return li;
 }
 
+/** The header's "Deck [Main ▾]": one option per deck; decks with errors can't be picked. */
+function renderSwitcher(): void {
+  byId('deck-switcher-wrap').hidden = view === undefined;
+  if (!view) return;
+  const select = byId<HTMLSelectElement>('deck-switcher');
+  select.replaceChildren(
+    ...view.profiles.map((profile) => {
+      const option = el('option', undefined, profile.valid ? profile.name : `${profile.name} (has errors)`);
+      option.value = profile.id;
+      option.disabled = !profile.valid;
+      option.selected = profile.active;
+      return option;
+    }),
+  );
+  select.value = view.active;
+  select.title = view.profiles.find((p) => p.active)?.name ?? '';
+  select.disabled = busy;
+}
+
 function render(): void {
   const section = byId('decks');
   section.hidden = view === undefined;
+  renderSwitcher();
   if (!view) return;
   byId('deck-list').replaceChildren(...view.profiles.map(deckRow));
   byId<HTMLButtonElement>('deck-new').disabled = view.profiles.length >= view.max;
@@ -204,8 +228,15 @@ async function commitImport(): Promise<void> {
   await refresh();
 }
 
-export function initProfiles(mobideck: MobiDeckApi): void {
+export function initProfiles(mobideck: MobiDeckApi, toast: (message: string, tone?: 'info' | 'error') => void): void {
   api = mobideck;
+  notify = toast;
+  byId<HTMLSelectElement>('deck-switcher').addEventListener('change', (event) => {
+    const id = (event.target as HTMLSelectElement).value;
+    const profile = view?.profiles.find((p) => p.id === id);
+    if (!profile || profile.active) return;
+    void run(() => api.selectProfile(id), `“${profile.name}” is now on your phones.`, notify);
+  });
   byId('deck-new').addEventListener('click', () => void create());
   byId('deck-import').addEventListener('click', () => void pickImport());
   byId('deck-prompt-form').addEventListener('submit', (event) => {

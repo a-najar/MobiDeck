@@ -31,6 +31,13 @@ export interface SnippetAction { type: 'snippet'; snippet: string }
 
 /** v1.4: pastes the `index`-th most recent clipboard item (0 = newest). Needs clipboard history on. */
 export interface PasteClipAction { type: 'pasteClip'; index: number }
+/**
+ * v1.6 relay: send this computer's clipboard / chosen files to another computer through the phone.
+ * `to` is a serverId or "other" (the only other computer the phone is connected to); `toName` is
+ * the target's name when the key was made (display only).
+ */
+export interface SendClipboardAction { type: 'sendClipboard'; to: string; toName?: string }
+export interface SendFilesAction { type: 'sendFiles'; to: string; toName?: string }
 /** Per-platform variant: a missing side means "not available on this computer". */
 export interface PlatformVariantAction { type?: undefined; mac?: Action; windows?: Action }
 
@@ -46,6 +53,8 @@ export type Action =
   | MeetingAction
   | SnippetAction
   | PasteClipAction
+  | SendClipboardAction
+  | SendFilesAction
   | PlatformVariantAction;
 
 /**

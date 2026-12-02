@@ -323,12 +323,12 @@ export function createMultiStepEditor(deps: MultiStepDeps): MultiStepEditor {
       const row = el('section', 'gesture-row');
       row.dataset['gesture'] = gesture;
       const head = el('div', 'gesture-head');
-      head.append(iconBox(summary?.icon ?? (gesture === 'hold' ? 'timer' : 'grid')));
+      head.append(iconBox(summary?.icon ?? (gesture === 'hold' ? 'timer' : 'hand')));
       const text = el('div', 'step-text');
       text.append(el('span', 'step-title', GESTURE_NAMES[gesture]));
       text.append(el('span', summary ? 'step-detail' : 'step-detail muted', summary ? summaryText(summary) : gesture === 'hold' ? 'Nothing: holding the key is a normal tap.' : 'Nothing: the phone sends every tap right away.'));
       head.append(text);
-      const tools = el('div', 'button-row');
+      const tools = el('div', 'toolbar');
       tools.append(
         button(summary ? 'Change…' : 'Choose action…', () => deps.openGesturePicker(key, gesture)),
         button('Steps…', () => void openForKey(key, gesture)),

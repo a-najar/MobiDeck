@@ -6,7 +6,7 @@
 // defaults are used, so a typo can never silently enable clipboard history or remote input.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { ValidationError } from './actions/validate.ts';
 import { writePrivateFile } from './storage.ts';
 
@@ -33,9 +33,44 @@ export interface RemoteInputSettings {
   pointerSpeed: number;
 }
 
+/**
+ * v1.6 relay: what this computer accepts from the others (through the phone). Absent → defaults:
+ * both on, files into ~/Downloads/MobiDeck.
+ */
+export interface RelaySettings {
+  receiveFiles: boolean;
+  receiveClipboard: boolean;
+  /** Absolute folder for received files; absent → <home>/Downloads/MobiDeck. */
+  downloadDir?: string;
+}
+
+export const DEFAULT_RELAY_SETTINGS: Readonly<RelaySettings> = Object.freeze({ receiveFiles: true, receiveClipboard: true });
+export const MAX_DOWNLOAD_DIR_LENGTH = 1024;
+
+/** The default download folder for a home directory. */
+export function defaultDownloadDir(home: string): string {
+  return join(home, 'Downloads', 'MobiDeck');
+}
+
+/** Relay settings with defaults filled in (`downloadDir` resolved against `home`). */
+export function resolveRelaySettings(settings: MachineSettings, home: string): Required<RelaySettings> {
+  const relay = settings.relay ?? DEFAULT_RELAY_SETTINGS;
+  return { receiveFiles: relay.receiveFiles, receiveClipboard: relay.receiveClipboard, downloadDir: relay.downloadDir ?? defaultDownloadDir(home) };
+}
+
+// eslint-disable-next-line no-control-regex
+const PATH_CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** A download folder the settings may hold: an absolute path without control characters. */
+export function isValidDownloadDir(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_DOWNLOAD_DIR_LENGTH && !PATH_CONTROL.test(value) && (isAbsolute(value) || /^[A-Za-z]:[\\/]/.test(value));
+}
+
 export interface MachineSettings {
   clipboardHistory: ClipboardHistorySettings;
   remoteInput: RemoteInputSettings;
+  /** v1.6 relay (receive switches + download folder); absent → DEFAULT_RELAY_SETTINGS. */
+  relay?: RelaySettings;
   /** v1.4 profiles (track T6): id of the active deck; absent → the default profile.json. */
   activeProfile?: string;
 }
@@ -95,6 +130,26 @@ export function validateSettings(input: unknown): SettingsResult {
     }
   }
 
+  let relay: RelaySettings | undefined;
+  const relayRaw = input['relay'];
+  if (relayRaw !== undefined) {
+    if (!isRecord(relayRaw)) errors.push({ path: 'relay', message: 'must be an object' });
+    else {
+      relay = { ...DEFAULT_RELAY_SETTINGS };
+      for (const field of ['receiveFiles', 'receiveClipboard'] as const) {
+        const value = relayRaw[field];
+        if (value === undefined) continue;
+        if (typeof value !== 'boolean') errors.push({ path: `relay.${field}`, message: 'must be true or false' });
+        else relay[field] = value;
+      }
+      const dir = relayRaw['downloadDir'];
+      if (dir !== undefined) {
+        if (!isValidDownloadDir(dir)) errors.push({ path: 'relay.downloadDir', message: `must be an absolute folder path of at most ${MAX_DOWNLOAD_DIR_LENGTH} chars` });
+        else relay.downloadDir = dir;
+      }
+    }
+  }
+
   const active = input['activeProfile'];
   if (active !== undefined && (typeof active !== 'string' || !PROFILE_ID_RE.test(active))) {
     errors.push({ path: 'activeProfile', message: 'must match [A-Za-z0-9_-]{1,64}' });
@@ -102,6 +157,7 @@ export function validateSettings(input: unknown): SettingsResult {
 
   if (errors.length > 0) return { ok: false, errors };
   const settings: MachineSettings = { clipboardHistory: clipboard, remoteInput: remote };
+  if (relay) settings.relay = relay;
   if (active !== undefined) settings.activeProfile = active as string;
   return { ok: true, settings };
 }

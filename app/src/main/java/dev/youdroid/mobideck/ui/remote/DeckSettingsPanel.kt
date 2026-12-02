@@ -26,7 +26,9 @@ import androidx.compose.ui.res.stringResource
 import dev.youdroid.mobideck.R
 import dev.youdroid.mobideck.designsystem.component.DeckButton
 import dev.youdroid.mobideck.designsystem.component.DeckButtonVariant
+import dev.youdroid.mobideck.designsystem.component.DeckListRow
 import dev.youdroid.mobideck.designsystem.component.DeckSectionHeader
+import dev.youdroid.mobideck.designsystem.icon.deckSymbol
 import dev.youdroid.mobideck.designsystem.component.DeckSurface
 import dev.youdroid.mobideck.designsystem.component.DeckText
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
@@ -50,6 +52,8 @@ internal fun DeckSettingsPanel(
     onFollowFrontmostAppChange: (Boolean) -> Unit = {},
     profileSwitcher: ProfileSwitcherState? = null,
     onSelectProfile: (String) -> Unit = {},
+    /** v1.6: opens the clipboard and files panel; null while there is nothing to share between. */
+    onOpenRelay: (() -> Unit)? = null,
 ) {
     val spacing = DeckTheme.spacing
     val context = LocalContext.current
@@ -110,6 +114,12 @@ internal fun DeckSettingsPanel(
                     onCheckedChange = onFollowFrontmostAppChange,
                 )
                 profileSwitcher?.let { ProfileSwitcherSection(it, onSelectProfile) }
+                if (onOpenRelay != null) {
+                    DeckSectionHeader(stringResource(R.string.settings_relay))
+                    DeckSurface(color = DeckTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
+                        DeckListRow(title = stringResource(R.string.relay_open), leadingIcon = deckSymbol("clipboard"), onClick = onOpenRelay)
+                    }
+                }
                 DeckButton(stringResource(R.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))
             }
         }

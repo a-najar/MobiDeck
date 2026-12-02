@@ -11,6 +11,8 @@ import { defaultDataDir } from './storage.ts';
 import { platformFromNode } from './actions/types.ts';
 import { cameraRelayPortFromEnv } from './camera/relay-client.ts';
 import { webcamHttpPortFromEnv } from './camera/mjpeg-server.ts';
+import { createCliRelayClipboard } from './relay/os-clipboard.ts';
+import { homedir } from 'node:os';
 
 const EXAMPLE_PROFILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'profile.example.json');
 const WEBCAM_PLACEHOLDER = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'webcam-placeholder.jpg');
@@ -51,6 +53,12 @@ async function start(dataDir: string, args: string[]): Promise<void> {
       ...(platformFromNode(process.platform) === 'mac'
         ? { camera: { port: cameraRelayPortFromEnv() }, webcamHttp: { port: webcamHttpPortFromEnv(), placeholderJpegPath: WEBCAM_PLACEHOLDER } }
         : {}),
+      // v1.6: clipboard (text only: pbpaste/pbcopy, PowerShell) and files between computers.
+      // Notifications are log lines; `sendFiles` keys answer that they need the MobiDeck app.
+      relay: (() => {
+        const clipboard = createCliRelayClipboard(platformFromNode(process.platform));
+        return { home: homedir(), ...(clipboard ? { clipboard } : {}) };
+      })(),
     });
   } catch (error) {
     if (error instanceof CompanionStartError) {

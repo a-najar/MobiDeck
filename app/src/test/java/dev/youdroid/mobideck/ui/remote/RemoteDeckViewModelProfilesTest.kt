@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.ui.remote
 
+import dev.youdroid.mobideck.testing.singleComputer
+
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckProfileSummary
 import dev.youdroid.mobideck.domain.remote.DeckProfiles
@@ -46,7 +48,7 @@ class RemoteDeckViewModelProfilesTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.newViewModel(remote: dev.youdroid.mobideck.domain.remote.DeckRemote, flow: PairingLinkFlow = PairingLinkFlow(remote, store)) =
-        RemoteDeckViewModel(remote, FakeDesktopDiscovery(emptyList()), store, InMemoryDeckPreferences(), feedbackHoldMs = 500, pairingLinkFlow = flow)
+        RemoteDeckViewModel(singleComputer(remote, store), FakeDesktopDiscovery(emptyList()), store, InMemoryDeckPreferences(), feedbackHoldMs = 500, pairingLinkFlow = { flow })
             .also { vm -> vm.state.launchIn(backgroundScope) }
 
     @Test

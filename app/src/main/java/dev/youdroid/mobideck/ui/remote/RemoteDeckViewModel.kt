@@ -8,6 +8,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.youdroid.mobideck.MobiDeckApplication
 import dev.youdroid.mobideck.domain.remote.ClickState
+import dev.youdroid.mobideck.domain.remote.Computer
+import dev.youdroid.mobideck.domain.remote.ComputerConnections
+import dev.youdroid.mobideck.domain.remote.ComputerSession
+import dev.youdroid.mobideck.domain.remote.ConnectOutcome
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DeckLocation
 import dev.youdroid.mobideck.domain.remote.DeckNavigation
@@ -75,28 +79,46 @@ data class RemoteDeckUiState(
     val folderStack: List<String> = emptyList(),
     /** v1.4 (T6): a scanned pairing link waiting for the user's confirmation, or being paired. */
     val pairingLink: PairingLinkUi? = null,
-)
+    // ---- v1.6: several computers ----
+    /** One rail tab per computer, in the order they were added. */
+    val computers: List<Computer> = emptyList(),
+    /** The computer whose deck is showing; keys, strip, trackpad and webcam act on it. */
+    val activeComputerId: String? = null,
+    /** The "+" overlay (nearby list, address, QR) is open over the deck. */
+    val addingComputer: Boolean = false,
+    /** The last connect attempt was refused because three computers are already connected. */
+    val computerLimitReached: Boolean = false,
+) {
+    /** The deck (rail + keys) shows once any computer has a deck; otherwise the connect flow does. */
+    val showsDeck: Boolean get() = computers.any { it.hasDeck }
+}
 
 class RemoteDeckViewModel(
-    private val remote: DeckRemote,
+    private val connections: ComputerConnections,
     private val discovery: DesktopDiscovery,
     private val store: PairingStore,
     private val preferences: DeckPreferences,
     private val feedbackHoldMs: Long = FEEDBACK_HOLD_MS,
-    private val pairingLinkFlow: PairingLinkFlow = PairingLinkFlow(remote, store),
+    private val pairingLinkFlow: (DeckRemote) -> PairingLinkFlow = { PairingLinkFlow(it, store) },
 ) : ViewModel() {
 
+    /** The active computer's remote: everything the deck does goes to the computer showing. */
+    private val remote: DeckRemote = connections.active
     private val local = MutableStateFlow(RemoteDeckUiState())
+    /** Each computer's page, so switching tabs comes back to where you were. */
+    private val pageByComputer = HashMap<String, Int>()
     private var discoveryJob: Job? = null
     private var localNetworkReady = false
     private var deckTouched = false
 
-    val state: StateFlow<RemoteDeckUiState> = combine(baseState(), v14State()) { ui, extra ->
+    val state: StateFlow<RemoteDeckUiState> = combine(baseState(), v14State(), computerState()) { ui, extra, computers ->
         ui.copy(
             serverFeatures = extra.serverFeatures,
             keyStates = extra.keyStates,
             profiles = extra.profiles,
             followFrontmostApp = extra.followFrontmostApp,
+            computers = computers.first,
+            activeComputerId = computers.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), local.value.copy(
         stripPosition = preferences.stripPosition.value,
@@ -130,6 +152,8 @@ class RemoteDeckViewModel(
 
     private fun v14State() = combine(remote.serverFeatures, remote.keyStates, remote.profiles, preferences.followFrontmostApp, ::V14Snapshot)
 
+    private fun computerState() = combine(connections.computers, connections.activeSession.map { it?.id }, ::Pair)
+
     init {
         viewModelScope.launch { remote.pressResults.collect(::onPressResult) }
         viewModelScope.launch { remote.showPageHints.collect(::onShowPageHint) }
@@ -140,9 +164,9 @@ class RemoteDeckViewModel(
             }
         }
         viewModelScope.launch {
-            remote.state.map { it.wantsDiscovery() }.distinctUntilChanged().collect { wanted ->
-                if (wanted && localNetworkReady) startDiscovery() else stopDiscovery()
-            }
+            combine(remote.state.map { it.wantsDiscovery() }, local.map { it.addingComputer }) { idle, adding -> idle || adding }
+                .distinctUntilChanged()
+                .collect { wanted -> if (wanted && localNetworkReady) startDiscovery() else stopDiscovery() }
         }
     }
 
@@ -150,23 +174,69 @@ class RemoteDeckViewModel(
     fun onLocalNetworkReady() {
         if (localNetworkReady) return
         localNetworkReady = true
-        if (remote.state.value.wantsDiscovery()) startDiscovery()
-        if (remote.state.value is ConnectionState.Idle) {
-            store.lastEndpoint()?.takeIf { store.tokenFor(it) != null }?.let(remote::connect)
-        }
+        if (remote.state.value.wantsDiscovery() || local.value.addingComputer) startDiscovery()
+        // v1.6: every remembered computer reconnects (up to three); the most recent one shows.
+        if (connections.isEmpty) changeActive(connections::reconnectRemembered)
     }
 
     fun onRefreshDiscovery() {
         if (localNetworkReady) startDiscovery()
     }
 
-    fun onConnect(endpoint: DesktopEndpoint) = remote.connect(endpoint)
+    /** Connects (or switches) to [endpoint] without dropping the other computers. */
+    fun onConnect(endpoint: DesktopEndpoint) {
+        var outcome: ConnectOutcome = ConnectOutcome.Full
+        changeActive { outcome = connections.connect(endpoint) }
+        local.update {
+            if (outcome == ConnectOutcome.Full) it.copy(computerLimitReached = true)
+            else it.copy(computerLimitReached = false, addingComputer = false)
+        }
+    }
 
     fun onManualAddressChange(text: String) = local.update { it.copy(manualAddress = text, manualAddressInvalid = false) }
 
     fun onConnectManual() {
         val endpoint = parseManualAddress(local.value.manualAddress)
-        if (endpoint == null) local.update { it.copy(manualAddressInvalid = true) } else remote.connect(endpoint)
+        if (endpoint == null) local.update { it.copy(manualAddressInvalid = true) } else onConnect(endpoint)
+    }
+
+    // ---- v1.6 computer tabs ----
+
+    fun onSwitchComputer(id: String) = changeActive { connections.switchTo(id) }
+
+    /** Long-press → Disconnect: the tab goes away; the pairing stays, so it reconnects on next launch. */
+    fun onDisconnectComputer(id: String) {
+        pageByComputer.remove(id)
+        changeActive { connections.disconnect(id) }
+    }
+
+    /** Long-press → Forget: the tab goes away and the token is deleted. Pairing again needs a code. */
+    fun onForgetComputer(id: String) {
+        pageByComputer.remove(id)
+        changeActive { connections.forget(id) }
+    }
+
+    /** The rail's "+": the connect screen over the deck, keeping every connection. */
+    fun onAddComputer() = local.update { it.copy(addingComputer = true, computerLimitReached = false, manualAddressInvalid = false) }
+
+    fun onCloseAddComputer() = local.update { it.copy(addingComputer = false, computerLimitReached = false) }
+
+    /** Runs [change] and, if the active computer changed, restores that computer's page. */
+    private fun changeActive(change: () -> Unit) {
+        val before = connections.activeSession.value?.id
+        before?.let { pageByComputer[it] = local.value.pageIndex }
+        change()
+        val after = connections.activeSession.value?.id
+        if (after == before) return
+        local.update {
+            it.copy(
+                pageIndex = after?.let(pageByComputer::get) ?: 0,
+                folderStack = emptyList(),
+                keyFeedback = emptyMap(),
+                pressError = null,
+                pairingCode = "",
+            )
+        }
     }
 
     fun onPairingCodeChange(text: String) {
@@ -182,10 +252,10 @@ class RemoteDeckViewModel(
         remote.pair(code)
     }
 
-    /** Leave the current desktop (or cancel pairing) and go back to the picker. */
+    /** Leave the active computer (or cancel connecting / pairing to it); another tab takes over if there is one. */
     fun onDisconnect() {
-        local.update { it.copy(pairingCode = "", keyFeedback = emptyMap(), pressError = null, pageIndex = 0) }
-        remote.disconnect()
+        local.update { it.copy(pairingCode = "", keyFeedback = emptyMap(), pressError = null) }
+        connections.activeSession.value?.id?.let(::onDisconnectComputer)
     }
 
     fun onPageSelected(index: Int) = local.update { it.copy(pageIndex = index) }
@@ -257,16 +327,28 @@ class RemoteDeckViewModel(
     fun onPairingLink(uri: String) {
         val link = parsePairingLink(uri) ?: return
         pairingLinkJob?.cancel()
-        local.update { it.copy(pairingLink = PairingLinkUi(link, PairingLinkStep.Confirm)) }
+        local.update { it.copy(pairingLink = PairingLinkUi(link, PairingLinkStep.Confirm), addingComputer = false) }
     }
 
-    /** The user confirmed the desktop's name and addresses. */
+    /** The user confirmed the desktop's name and addresses. Pairs on a new tab; the others stay connected. */
     fun onConfirmPairingLink() {
         val pending = local.value.pairingLink ?: return
         if (pending.step == PairingLinkStep.Pairing) return
+        var opened: ComputerSession? = null
+        changeActive { opened = connections.open() }
+        val session = opened ?: return local.update {
+            it.copy(pairingLink = pending.copy(error = PairingLinkResult.TooManyComputers))
+        }
+        pairingSessionId = session.id
         local.update { it.copy(pairingLink = pending.copy(step = PairingLinkStep.Pairing, error = null)) }
         pairingLinkJob = viewModelScope.launch {
-            val result = pairingLinkFlow.pair(pending.link)
+            val result = pairingLinkFlow(session.remote).pair(pending.link)
+            pairingSessionId = null
+            if (result == PairingLinkResult.Paired) {
+                connections.dropDuplicatesOf(session.id, pending.link.serverId)
+            } else {
+                changeActive { connections.disconnect(session.id) }
+            }
             local.update { ui ->
                 when {
                     ui.pairingLink?.link != pending.link -> ui // replaced or dismissed meanwhile
@@ -278,12 +360,16 @@ class RemoteDeckViewModel(
     }
 
     fun onDismissPairingLink() {
-        val pending = local.value.pairingLink ?: return
+        local.value.pairingLink ?: return
         pairingLinkJob?.cancel()
         pairingLinkJob = null
         local.update { it.copy(pairingLink = null) }
-        if (pending.step == PairingLinkStep.Pairing) remote.disconnect()
+        pairingSessionId?.let { id -> changeActive { connections.disconnect(id) } }
+        pairingSessionId = null
     }
+
+    /** The tab a running QR pairing uses; removed again if the pairing is dismissed or fails. */
+    private var pairingSessionId: String? = null
 
     // v1.4 trackpad & keyboard mode (T5). Thin pass-throughs; the remote gates them on the features.
     fun onPointerMove(dx: Float, dy: Float) = remote.movePointer(dx, dy)
@@ -351,7 +437,7 @@ class RemoteDeckViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as MobiDeckApplication).container
-                RemoteDeckViewModel(container.deckRemote, container.desktopDiscovery, container.pairingStore, container.deckPreferences)
+                RemoteDeckViewModel(container.connections, container.desktopDiscovery, container.pairingStore, container.deckPreferences)
             }
         }
     }

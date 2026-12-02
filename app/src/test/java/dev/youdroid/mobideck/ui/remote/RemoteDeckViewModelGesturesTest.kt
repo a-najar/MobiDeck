@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.ui.remote
 
+import dev.youdroid.mobideck.testing.singleComputer
+
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
 import dev.youdroid.mobideck.domain.remote.KeyGesture
@@ -45,7 +47,7 @@ class RemoteDeckViewModelGesturesTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.newViewModel() =
-        RemoteDeckViewModel(remote, FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), InMemoryDeckPreferences(), feedbackHoldMs = 500)
+        RemoteDeckViewModel(singleComputer(remote, InMemoryPairingStore()), FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), InMemoryDeckPreferences(), feedbackHoldMs = 500)
             .also { vm -> vm.state.launchIn(backgroundScope) }
 
     private fun connect() {

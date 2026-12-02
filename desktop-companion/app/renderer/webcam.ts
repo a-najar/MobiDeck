@@ -1,4 +1,4 @@
-// v1.5: the sidebar's "Webcam" card. Shows whether the macOS Camera Extension is connected and
+// v1.5: the Webcam tab's card. Shows whether the macOS Camera Extension is connected and
 // whether a Mac app wants the camera, the Webcam window and stream viewers (the OBS route), which
 // phone streams and the frame rate; opens the "MobiDeck Webcam" window and copies the stream URL.
 // Hidden when the camera is off (not macOS). Data comes from `window.mobideckWebcam` (preload.cts).

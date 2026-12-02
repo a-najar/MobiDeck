@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.6: several computers (rail tabs) -->
+    <string name="computers_add">Add a computer</string>
+    <string name="computers_add_title">Add a computer</string>
+    <string name="computers_back_to_deck">Back to the deck</string>
+    <string name="computers_tab_description">%1$s, %2$s</string>
+    <string name="computers_status_connected">connected</string>
+    <string name="computers_status_reconnecting">reconnecting</string>
+    <string name="computers_status_offline">offline</string>
+    <string name="computers_tab_options">Disconnect or forget</string>
+    <string name="computers_menu_disconnect">Disconnect</string>
+    <string name="computers_menu_forget">Forget</string>
+    <string name="computers_menu_hint">Disconnect closes the connection; MobiDeck reconnects next time it starts. Forget also removes the pairing, so you\'ll need the code on the computer again.</string>
+    <string name="computers_limit_reached">MobiDeck stays connected to 3 computers at most. Disconnect one first: long-press its tab.</string>
+    <string name="computers_offline_title">%1$s is offline</string>
+    <string name="computers_offline_body">MobiDeck can\'t reach it right now. Check that MobiDeck is running on the computer and that both are on the same Wi-Fi.</string>
+
+    <!-- v1.6: clipboard and files between computers -->
+    <string name="relay_open">Clipboard and files</string>
+    <string name="relay_panel_title">Clipboard and files</string>
+    <string name="relay_section_clipboard">Clipboard</string>
+    <string name="relay_section_transfers">Transfers</string>
+    <string name="relay_copy_route">Copy from %1$s → paste on %2$s</string>
+    <string name="relay_clipboard_none">Connect two computers that run MobiDeck 1.6 or later to copy between them.</string>
+    <string name="relay_transfers_none">Files you send from one computer\'s MobiDeck window to another show up here.</string>
+    <string name="relay_clip_sending">Sending…</string>
+    <string name="relay_clip_pasted">Pasted on %1$s. Press ⌘V or Ctrl+V there.</string>
+    <string name="relay_reason_empty_clipboard">The clipboard on %1$s is empty.</string>
+    <string name="relay_reason_disabled">%1$s has clipboard and file sharing turned off in its MobiDeck settings.</string>
+    <string name="relay_reason_disabled_unnamed">Clipboard and file sharing is turned off on one of the computers.</string>
+    <string name="relay_reason_unsupported">%1$s can\'t share what\'s on its clipboard. Text and pictures work.</string>
+    <string name="relay_reason_peer_gone">A computer disconnected before it finished. Try again when both are connected.</string>
+    <string name="relay_reason_too_large">Too large to send: 2 GB at most.</string>
+    <string name="relay_reason_no_space">Not enough free space on the receiving computer.</string>
+    <string name="relay_reason_bad_path">A file name isn\'t allowed on the receiving computer.</string>
+    <string name="relay_reason_hash_mismatch">The data arrived damaged. Try again.</string>
+    <string name="relay_reason_timeout">It took too long. Try again.</string>
+    <string name="relay_reason_other">Something went wrong. Try again.</string>
+    <string name="relay_route">%1$s → %2$s</string>
+    <string name="relay_percent">%1$d %%</string>
+    <string name="relay_phase_offered">Waiting for %1$s</string>
+    <string name="relay_phase_paused">Paused until both computers are back</string>
+    <string name="relay_phase_verifying">Checking…</string>
+    <string name="relay_phase_saved">Saved on %1$s</string>
+    <string name="relay_phase_pasted">Pasted on %1$s</string>
+    <string name="relay_phase_cancelled">Cancelled</string>
+    <string name="relay_cancel_transfer">Cancel transfer</string>
+    <plurals name="relay_banner_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
+    <string name="relay_clipboard_label">Clipboard</string>
+    <plurals name="relay_file_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="relay_transfer_count">
+        <item quantity="one">%d transfer</item>
+        <item quantity="other">%d transfers</item>
+    </plurals>
+    <string name="relay_notification_channel">Transfers between computers</string>
+    <string name="relay_notification_percent">%1$d %%</string>
+    <string name="settings_relay">Between computers</string>
+</resources>

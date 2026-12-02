@@ -28,8 +28,12 @@ import { decorateTab, dropOnFolder, folderPopoverActions, initFolders, navigatio
 import { clipboardActionFields, initClipboardPanel, renderSnippetLibrary } from './clipboard.ts';
 import { initRemoteInput } from './remote-input.ts';
 import { initWebcam } from './webcam.ts';
+import { initRelay, peerActionFields } from './relay.ts';
 import { initProfiles } from './profiles.ts';
 import { renderPairingQr } from './pairing-qr.ts';
+import { initAppTabs } from './app-tabs.ts';
+import { adjacentTab, landingTab } from './app-tabs-model.ts';
+import type { TabName } from './app-tabs-model.ts';
 
 declare global {
   interface Window {
@@ -98,7 +102,9 @@ function deviceRow(device: DeviceView): HTMLLIElement {
   const dot = el('span', device.connected ? 'dot on' : 'dot');
   dot.title = device.connected ? 'Connected' : 'Not connected';
   const text = el('div', 'grow');
-  text.append(el('div', 'name', device.deviceName || 'Unnamed phone'), el('div', 'muted small', device.connected ? 'Connected' : `Last seen ${timeAgo(device.lastSeenAt)}`));
+  const name = el('div', 'name', device.deviceName || 'Unnamed phone');
+  name.title = device.deviceName || 'Unnamed phone';
+  text.append(name, el('div', 'muted small', device.connected ? 'Connected' : `Last seen ${timeAgo(device.lastSeenAt)}`));
   const isArmed = armed.has(device.deviceId);
   const remove = el('button', isArmed ? 'btn danger' : 'btn', isArmed ? 'Confirm' : 'Remove');
   remove.type = 'button';
@@ -133,7 +139,9 @@ function failureRow(failure: FailureView): HTMLLIElement {
 }
 
 function render(state: AppState): void {
-  byId('server-name').textContent = state.serverName ? `“${state.serverName}”` : state.status === 'starting' ? 'Starting…' : 'Not running';
+  const serverName = byId('server-name');
+  serverName.textContent = state.serverName ? `“${state.serverName}”` : state.status === 'starting' ? 'Starting…' : 'Not running';
+  serverName.title = state.serverName ?? '';
   const pill = statusPill(state);
   const status = byId('status');
   status.textContent = pill.text;
@@ -168,7 +176,16 @@ function render(state: AppState): void {
 
   const failures = byId('failures');
   failures.replaceChildren(...(state.failures.length > 0 ? state.failures.map(failureRow) : [el('li', 'empty', 'None.')]));
+
+  // The first time the device list is known: Phones while nothing is paired, else Deck.
+  const landing = landed ? undefined : landingTab(state.status, state.devices.length);
+  if (landing) {
+    landed = true;
+    if (!appTabs.chosen()) appTabs.show(landing); // state arrives over IPC, after appTabs exists
+  }
 }
+
+let landed = false;
 
 byId('retry').addEventListener('click', () => void api.retry());
 byId('a11y-grant').addEventListener('click', () => void api.grantAccessibility());
@@ -176,7 +193,8 @@ api.onState(render);
 void api.getState().then(render);
 initRemoteInput(api);
 initWebcam();
-initProfiles(api);
+initRelay();
+initProfiles(api, (message, tone) => toast(message, tone));
 
 // =============================================================================================
 // Deck editor
@@ -419,12 +437,27 @@ function renderDeck(): void {
     ...deck.pages.map((p) => {
       const tab = el('button', p.id === page.id ? 'tab active' : 'tab', p.name);
       tab.type = 'button';
+      tab.title = p.name;
+      tab.dataset['page'] = p.id;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(p.id === page.id));
+      tab.setAttribute('aria-controls', 'grid');
+      tab.tabIndex = p.id === page.id ? 0 : -1;
       tab.addEventListener('click', () => {
         currentPageId = p.id;
         closePopover();
         renderDeck();
+      });
+      tab.addEventListener('focus', () => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !deck) return;
+        event.preventDefault();
+        const ids = deck.pages.map((x) => x.id);
+        const next = adjacentTab(p.id, ids, event.key as 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End');
+        currentPageId = next;
+        closePopover();
+        renderDeck();
+        tabs.querySelector<HTMLElement>(`[data-page="${CSS.escape(next)}"]`)?.focus();
       });
       tab.addEventListener('dblclick', () => renamePage(p.id, p.name));
       decorateTab(tab, p);
@@ -448,6 +481,8 @@ function renderDeck(): void {
     }),
   );
 
+  updateTabsFade();
+
   const slots = deck.columns * deck.rows;
   byId('page-info').textContent = `${page.keys.length} of ${slots} keys · ${deck.columns} × ${deck.rows}`;
   (byId('delete-page') as HTMLButtonElement).disabled = page.keys.length > 0 || deck.pages.length <= 1;
@@ -455,6 +490,7 @@ function renderDeck(): void {
 
   grid.style.setProperty('--cols', String(deck.columns));
   grid.style.setProperty('--rows', String(deck.rows));
+  grid.parentElement?.style.setProperty('--rows', String(deck.rows)); // .grid-wrap's minimum height
   const bySlot = new Map(page.keys.map((k) => [k.slot, k]));
   const cells: HTMLElement[] = [];
   for (let slot = 0; slot < slots; slot++) cells.push(slotButton(page.id, slot, bySlot.get(slot)));
@@ -463,6 +499,15 @@ function renderDeck(): void {
   const needAppIcons = page.keys.some((k) => !k.imageHash && k.app);
   if (needAppIcons && !apps) void ensureApps().then(() => renderDeck());
 }
+
+/** The page tabs fade out at the right edge while more of them are scrolled out of view. */
+function updateTabsFade(): void {
+  const tabs = byId('tabs');
+  const overflowing = tabs.scrollWidth > tabs.clientWidth + 1;
+  tabs.classList.toggle('overflowing', overflowing);
+  tabs.classList.toggle('at-end', !overflowing || tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1);
+}
+byId('tabs').addEventListener('scroll', updateTabsFade, { passive: true });
 
 // ---- key popover --------------------------------------------------------------------------
 
@@ -520,6 +565,13 @@ function openKeyPopover(anchor: HTMLElement, key: DeckKeyView): void {
   pop.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - pop.offsetHeight - 6)}px`;
   (pop.querySelector('button') as HTMLButtonElement | null)?.focus();
 }
+
+// The popover is placed once from its key: close it when the layout moves under it.
+window.addEventListener('resize', () => {
+  closePopover();
+  updateTabsFade();
+});
+byId('deck-view').addEventListener('scroll', closePopover, { capture: true, passive: true });
 
 document.addEventListener('mousedown', (event) => {
   const pop = byId('popover');
@@ -691,6 +743,7 @@ async function showPickerTab(tab: PickerTab): Promise<void> {
     const button = byId(`picker-tab-${t}`);
     button.classList.toggle('active', t === tab);
     button.setAttribute('aria-selected', String(t === tab));
+    button.tabIndex = t === tab ? 0 : -1;
     byId(`picker-${t}`).hidden = t !== tab;
   }
   byId('action-form').hidden = true;
@@ -770,6 +823,15 @@ byId('add-app').addEventListener('click', () => {
 
 byId('picker-tab-apps').addEventListener('click', () => void showPickerTab('apps'));
 byId('picker-tab-actions').addEventListener('click', () => void showPickerTab('actions'));
+for (const t of ['apps', 'actions'] as const) {
+  byId(`picker-tab-${t}`).addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = adjacentTab<PickerTab>(t, ['apps', 'actions'], event.key as 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End');
+    void showPickerTab(next).then(() => byId(`picker-tab-${next}`).focus());
+    byId(`picker-tab-${next}`).focus();
+  });
+}
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
@@ -832,6 +894,7 @@ function renderActionList(): void {
       li.append(actionIcon(entry.icon), el('span', 'app-name', entry.name));
       const hint = entry.available ? entry.hint : `Not available on ${PLATFORM_NAME[actionCatalog.platform]}`;
       if (hint) li.append(el('span', 'hint', hint));
+      li.title = hint ? `${entry.name} — ${hint}` : entry.name;
       li.addEventListener('mousedown', (event) => event.preventDefault()); // keep focus in search
       if (entry.available) li.addEventListener('click', () => openActionForm(entry));
       ul.append(li);
@@ -999,7 +1062,7 @@ function openActionForm(entry: ActionEntryView): void {
       recorder.append(shown);
       const message = el('p', 'form-error small');
       message.hidden = true;
-      const clear = el('button', 'link', 'Clear');
+      const clear = el('button', 'btn ghost', 'Clear');
       clear.type = 'button';
       clear.hidden = true;
       const show = (): void => {
@@ -1084,7 +1147,7 @@ function openActionForm(entry: ActionEntryView): void {
     }
     case 'path': {
       const chosen = el('p', 'path-display muted small', 'Nothing chosen yet.');
-      const buttons = el('div', 'button-row');
+      const buttons = el('div', 'toolbar');
       for (const kind of ['file', 'folder'] as const) {
         const b = el('button', 'btn', kind === 'file' ? 'Choose file…' : 'Choose folder…');
         b.type = 'button';
@@ -1120,6 +1183,13 @@ function openActionForm(entry: ActionEntryView): void {
         return word.split(/[\\/]/).pop() || entry.defaultLabel;
       };
       focus = area;
+      break;
+    }
+    case 'peer': {
+      const extra = peerActionFields(entry.defaultLabel, refreshSuggestedLabel); // v1.6
+      fields.push(...extra.fields);
+      Object.assign(state, { read: extra.read, suggest: extra.suggest });
+      focus = extra.focus;
       break;
     }
     case 'snippet':
@@ -1268,8 +1338,7 @@ byId('icon-chooser').addEventListener('mousedown', (event) => {
 // Touch strip tab
 // =============================================================================================
 
-type View = 'deck' | 'strip';
-let view: View = 'deck';
+let view: TabName = 'deck';
 let strip: StripPreview | undefined;
 
 const CONTROL_NAMES: Record<string, { name: string; icon: string }> = {
@@ -1293,17 +1362,13 @@ function syncPreviewHold(): void {
   void api.setStripPreview(view === 'strip' && document.visibilityState === 'visible');
 }
 
-function showView(next: View): void {
+/** Runs after app-tabs.ts switched panels (`#${view}-view`). */
+function onViewChanged(next: TabName): void {
   view = next;
-  for (const v of ['deck', 'strip'] as const) {
-    const tab = byId(`tab-${v}`);
-    tab.classList.toggle('active', v === next);
-    tab.setAttribute('aria-selected', String(v === next));
-    byId(`${v}-view`).hidden = v !== next;
-  }
   closePopover();
   syncPreviewHold();
   if (next === 'strip') void loadStrip();
+  if (next === 'deck') updateTabsFade();
 }
 
 async function loadStrip(): Promise<void> {
@@ -1352,6 +1417,7 @@ function renderStripPreview(): void {
   if (!strip) {
     bar.replaceChildren(el('span', 'empty-strip', 'MobiDeck is not running.'));
     appLabel.replaceChildren();
+    appLabel.title = '';
     status.textContent = '';
     return;
   }
@@ -1366,8 +1432,10 @@ function renderStripPreview(): void {
     img.alt = '';
     appParts.push(img);
   }
-  appParts.push(document.createTextNode(app ? `${app.name} — ${SOURCE_TEXT[strip.source]}` : `No app detected yet — ${SOURCE_TEXT[strip.source]}`));
+  const appText = app ? `${app.name} — ${SOURCE_TEXT[strip.source]}` : `No app detected yet — ${SOURCE_TEXT[strip.source]}`;
+  appParts.push(el('span', 'strip-app-text', appText));
   appLabel.replaceChildren(...appParts);
+  appLabel.title = appText;
 
   if (strip.source === 'disabled') {
     bar.replaceChildren(el('span', 'empty-strip', 'The Touch strip is off: phones show no strip.'));
@@ -1458,8 +1526,6 @@ for (const [id, field] of [
   });
 }
 
-byId('tab-deck').addEventListener('click', () => showView('deck'));
-byId('tab-strip').addEventListener('click', () => showView('strip'));
 byId('strip-open-profile').addEventListener('click', () => void api.openProfile());
 document.addEventListener('visibilitychange', syncPreviewHold);
 api.onStripChanged(() => {
@@ -1495,3 +1561,11 @@ const multiStep = createMultiStepEditor({
 
 // v1.4 (T4): clipboard history switch and snippet library (app/renderer/clipboard.ts).
 initClipboardPanel({ api, getDeck: () => deck, edit, toast });
+
+// The window's top-level tabs (app-tabs.ts). Last, so everything they call exists.
+const appTabs = initAppTabs({
+  isMac: navigator.userAgent.includes('Macintosh'),
+  icon: (name) => iconSvg(name),
+  onChange: onViewChanged,
+  blocked: () => !byId('popover').hidden || [...document.querySelectorAll<HTMLElement>('.overlay')].some((o) => !o.hidden),
+});

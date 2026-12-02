@@ -168,11 +168,13 @@ function build(action: Action, platform: 'mac' | 'windows'): BuildResult {
   // `snippet` / `pasteClip` are turned into plain actions by actions/prepare.ts before this.
   if (action.type === 'meeting') return buildMeetingCommands(action, platform);
   if (action.type === 'snippet' || action.type === 'pasteClip') return { ok: false, message: NOT_IMPLEMENTED };
+  // v1.6: run by the relay service (server.ts), never as a process.
+  if (action.type === 'sendClipboard' || action.type === 'sendFiles') return { ok: false, message: NOT_AVAILABLE };
   const single = platform === 'mac' ? buildMac(action) : buildWindows(action);
   return typeof single === 'string' ? { ok: false, message: single } : { ok: true, commands: [single] };
 }
 
-type LeafAction = Exclude<Action, { type: 'multi' | 'delay' | 'meeting' | 'snippet' | 'pasteClip' } | { type?: undefined }>;
+type LeafAction = Exclude<Action, { type: 'multi' | 'delay' | 'meeting' | 'snippet' | 'pasteClip' | 'sendClipboard' | 'sendFiles' } | { type?: undefined }>;
 
 function osascript(lines: string[], env: Record<string, string> = {}): Command {
   return { file: OSASCRIPT, args: lines.flatMap((line) => ['-e', line]), env };

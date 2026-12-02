@@ -94,6 +94,7 @@ private fun PairingLinkResult.message(name: String): String = when (this) {
     PairingLinkResult.Paired -> ""
     PairingLinkResult.ServerMismatch -> stringResource(R.string.pair_link_mismatch, name)
     PairingLinkResult.Unreachable -> stringResource(R.string.remote_failed_unreachable, name)
+    PairingLinkResult.TooManyComputers -> stringResource(R.string.computers_limit_reached)
     is PairingLinkResult.Refused -> when (problem) {
         PairingProblem.WrongCode -> stringResource(R.string.pair_link_code_used)
         PairingProblem.TooManyAttempts -> stringResource(R.string.remote_pair_too_many)

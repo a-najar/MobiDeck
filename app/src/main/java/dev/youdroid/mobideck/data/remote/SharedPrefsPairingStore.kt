@@ -6,6 +6,10 @@ import androidx.core.content.edit
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
 import dev.youdroid.mobideck.domain.remote.PairingStore
 import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /**
  * Pairing data in private app storage. The file is excluded from backup and device transfer
@@ -13,11 +17,13 @@ import java.util.UUID
  *
  * Tokens are keyed by the desktop's `serverId` (stable), with an address → serverId index so a
  * manually typed address still finds its token. IP addresses can change; serverIds don't.
+ *
+ * v1.6: every computer the phone was connected to is remembered (most recent first) so all of them
+ * reconnect on launch. Older builds kept only one, under `last.*`; that entry is migrated on first use.
  */
-class SharedPrefsPairingStore(context: Context) : PairingStore {
+class SharedPrefsPairingStore internal constructor(private val prefs: SharedPreferences) : PairingStore {
 
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE))
 
     override val deviceId: String by lazy {
         prefs.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also { id ->
@@ -25,55 +31,77 @@ class SharedPrefsPairingStore(context: Context) : PairingStore {
         }
     }
 
+    private var migrationChecked = false
+
     override fun tokenFor(endpoint: DesktopEndpoint): String? =
         serverIdFor(endpoint)?.let { prefs.getString(tokenKey(it), null) }
 
     override fun saveToken(endpoint: DesktopEndpoint, serverId: String, token: String) {
+        val computers = remembering(endpoint, serverId)
         prefs.edit {
             putString(tokenKey(serverId), token)
-            putServer(endpoint, serverId)
+            putServer(endpoint, serverId, computers)
         }
     }
 
     override fun rememberServer(endpoint: DesktopEndpoint, serverId: String) {
-        prefs.edit { putServer(endpoint, serverId) }
+        val computers = remembering(endpoint, serverId)
+        prefs.edit { putServer(endpoint, serverId, computers) }
     }
 
     override fun forget(endpoint: DesktopEndpoint) {
         val serverId = serverIdFor(endpoint) ?: return
+        val computers = readComputers().filterNot { it.serverId == serverId }
         prefs.edit {
             remove(tokenKey(serverId))
-            if (prefs.getString(KEY_LAST_SERVER_ID, null) == serverId) clearLast()
+            putString(KEY_COMPUTERS, encode(computers))
         }
     }
 
-    override fun lastEndpoint(): DesktopEndpoint? {
-        val host = prefs.getString(KEY_LAST_HOST, null) ?: return null
-        val port = prefs.getInt(KEY_LAST_PORT, 0).takeIf { it > 0 } ?: return null
-        return DesktopEndpoint(
-            host = host,
-            port = port,
-            name = prefs.getString(KEY_LAST_NAME, null) ?: "$host:$port",
-            serverId = prefs.getString(KEY_LAST_SERVER_ID, null),
-        )
-    }
+    override fun rememberedComputers(): List<DesktopEndpoint> = readComputers().map { it.toEndpoint() }
 
     private fun serverIdFor(endpoint: DesktopEndpoint): String? =
         endpoint.serverId ?: prefs.getString(addressKey(endpoint), null)
 
-    private fun SharedPreferences.Editor.putServer(endpoint: DesktopEndpoint, serverId: String) {
-        putString(addressKey(endpoint), serverId)
-        putString(KEY_LAST_HOST, endpoint.host)
-        putInt(KEY_LAST_PORT, endpoint.port)
-        putString(KEY_LAST_NAME, endpoint.name)
-        putString(KEY_LAST_SERVER_ID, serverId)
+    /** The list with this computer moved (or added) to the front. */
+    private fun remembering(endpoint: DesktopEndpoint, serverId: String): List<RememberedComputer> {
+        val entry = RememberedComputer(serverId, endpoint.host, endpoint.port, endpoint.name)
+        return (listOf(entry) + readComputers().filterNot { it.serverId == serverId }).take(MAX_REMEMBERED)
     }
 
-    private fun SharedPreferences.Editor.clearLast() {
-        remove(KEY_LAST_HOST)
-        remove(KEY_LAST_PORT)
-        remove(KEY_LAST_NAME)
-        remove(KEY_LAST_SERVER_ID)
+    private fun SharedPreferences.Editor.putServer(endpoint: DesktopEndpoint, serverId: String, computers: List<RememberedComputer>) {
+        putString(addressKey(endpoint), serverId)
+        putString(KEY_COMPUTERS, encode(computers))
+    }
+
+    private fun readComputers(): List<RememberedComputer> {
+        if (!migrationChecked) {
+            migrateLastComputer()
+            migrationChecked = true
+        }
+        return decode(prefs.getString(KEY_COMPUTERS, null))
+    }
+
+    /** Moves the pre-v1.6 single `last.*` computer into the list, then drops the old keys. Idempotent. */
+    private fun migrateLastComputer() {
+        if (!prefs.contains(KEY_LAST_HOST) && !prefs.contains(KEY_LAST_SERVER_ID)) return
+        val host = prefs.getString(KEY_LAST_HOST, null)
+        val port = prefs.getInt(KEY_LAST_PORT, 0)
+        val serverId = prefs.getString(KEY_LAST_SERVER_ID, null)
+        val existing = decode(prefs.getString(KEY_COMPUTERS, null))
+        val legacy = if (host != null && port > 0 && serverId != null) {
+            RememberedComputer(serverId, host, port, prefs.getString(KEY_LAST_NAME, null) ?: "$host:$port")
+        } else {
+            null
+        }
+        val computers = if (legacy == null || existing.any { it.serverId == legacy.serverId }) existing else listOf(legacy) + existing
+        prefs.edit {
+            putString(KEY_COMPUTERS, encode(computers))
+            remove(KEY_LAST_HOST)
+            remove(KEY_LAST_PORT)
+            remove(KEY_LAST_NAME)
+            remove(KEY_LAST_SERVER_ID)
+        }
     }
 
     private fun tokenKey(serverId: String) = "token.$serverId"
@@ -83,9 +111,36 @@ class SharedPrefsPairingStore(context: Context) : PairingStore {
         /** Must match the exclusions in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val FILE_NAME = "mobideck_pairing"
         private const val KEY_DEVICE_ID = "deviceId"
+        private const val KEY_COMPUTERS = "computers"
+        /** Enough history for "every computer I use"; only the first three reconnect. */
+        private const val MAX_REMEMBERED = 10
+
+        // Pre-v1.6 (single computer). Read once by the migration, then removed.
         private const val KEY_LAST_HOST = "last.host"
         private const val KEY_LAST_PORT = "last.port"
         private const val KEY_LAST_NAME = "last.name"
         private const val KEY_LAST_SERVER_ID = "last.serverId"
+    }
+}
+
+@Serializable
+internal data class RememberedComputer(val serverId: String, val host: String, val port: Int, val name: String) {
+    fun toEndpoint() = DesktopEndpoint(host = host, port = port, name = name, serverId = serverId)
+}
+
+private val rememberedJson = Json { ignoreUnknownKeys = true }
+private val rememberedListSerializer = ListSerializer(RememberedComputer.serializer())
+
+private fun encode(computers: List<RememberedComputer>): String = rememberedJson.encodeToString(rememberedListSerializer, computers)
+
+/** A damaged value reads as "nothing remembered" rather than crashing the launch. */
+private fun decode(text: String?): List<RememberedComputer> {
+    if (text.isNullOrEmpty()) return emptyList()
+    return try {
+        rememberedJson.decodeFromString(rememberedListSerializer, text)
+    } catch (_: SerializationException) {
+        emptyList()
+    } catch (_: IllegalArgumentException) {
+        emptyList()
     }
 }

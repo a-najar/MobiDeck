@@ -124,6 +124,8 @@ export interface DeckServiceOptions {
    * (and only for a short while). Absent: that action can't be added.
    */
   findPickedPath?(path: string): PickedPath | undefined;
+  /** v1.6: the other computers the phone is connected to (for "Send to …" keys). */
+  peers?(): ReadonlyArray<{ id: string; name: string }>;
   fs?: WriterFs;
 }
 
@@ -225,6 +227,7 @@ export function createDeckService(options: DeckServiceOptions): DeckService {
     platform: p,
     findPickedPath: (path) => options.findPickedPath?.(path),
     findApp: (path) => options.findApp(path),
+    peers: () => options.peers?.() ?? [],
   });
 
   const read = (): { ok: true; snapshot: ProfileSnapshot } | { ok: false; message: string } => {
@@ -268,6 +271,7 @@ export function createDeckService(options: DeckServiceOptions): DeckService {
         const built = buildCatalogKey(request.entryId, request.params, {
           platform,
           findPickedPath: (path) => options.findPickedPath?.(path),
+          peers: () => options.peers?.() ?? [],
         });
         if (!built.ok) return { ok: false, message: built.message };
         edit = request.kind === 'addAction'

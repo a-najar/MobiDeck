@@ -1,4 +1,4 @@
-// v1.4 T5: the sidebar's "Remote input" card — an off-by-default switch that lets paired phones
+// v1.4 T5: Settings › "Remote input" card — an off-by-default switch that lets paired phones
 // use trackpad & keyboard mode, and the pointer speed. Saves through `window.mobideckRemoteInput`
 // (preload.cts) into settings.json; the companion then advertises `pointer` / `keyboard`.
 

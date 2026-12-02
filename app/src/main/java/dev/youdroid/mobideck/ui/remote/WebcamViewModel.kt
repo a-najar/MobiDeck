@@ -36,6 +36,8 @@ data class WebcamUiState(
     val framesPerSecond: Int = 0,
     /** The camera couldn't be opened (in use by another app, no such lens…). */
     val cameraFailed: Boolean = false,
+    /** v1.6: which computer the stream goes to (its address); a tab switch moves the stream. */
+    val targetAddress: String? = null,
 ) {
     val isStreaming: Boolean get() = phase is WebcamPhase.Streaming && !cameraFailed
 }
@@ -79,6 +81,7 @@ class WebcamViewModel(
                 serverName = connected?.serverName,
                 framesPerSecond = fps,
                 cameraFailed = ui.cameraFailed,
+                targetAddress = connected?.endpoint?.address,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, WebcamUiState())
 
@@ -108,10 +111,13 @@ class WebcamViewModel(
     fun frameGate(demand: CameraDemand): WebcamFrameGate =
         WebcamFrameGate(remote::sendCameraFrame, demand.fps, meter, nowMs, onAttempt = ::refreshFrameRate)
 
-    /** `cameraStatus` on every change of (streaming, facing); nothing before the first start. */
+    /**
+     * `cameraStatus` on every change of (streaming, facing, target computer); nothing before the
+     * first start. After a tab switch the new computer hears "streaming" (the old one was told to stop).
+     */
     private suspend fun announceStreaming() {
         var announced = false
-        state.map { it.isStreaming to it.facing }.distinctUntilChanged().collect { (streaming, facing) ->
+        state.map { Triple(it.isStreaming, it.facing, it.targetAddress) }.distinctUntilChanged().collect { (streaming, facing, _) ->
             if (streaming || announced) remote.setCameraStreaming(streaming, facing)
             announced = streaming
         }
@@ -144,7 +150,7 @@ class WebcamViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as MobiDeckApplication).container
-                WebcamViewModel(container.deckRemote)
+                WebcamViewModel(container.deckRemote) // the active computer's link
             }
         }
     }

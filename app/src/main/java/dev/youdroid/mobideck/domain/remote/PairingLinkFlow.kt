@@ -19,6 +19,9 @@ sealed interface PairingLinkResult {
     data object Unreachable : PairingLinkResult
 
     data class Failed(val failure: ConnectionFailure) : PairingLinkResult
+
+    /** v1.6: three computers are already connected; one must be disconnected first. */
+    data object TooManyComputers : PairingLinkResult
 }
 
 /**

@@ -49,6 +49,10 @@ object DeckIcons {
     val ChevronRight: ImageVector by lazy {
         strokeIcon("ChevronRight", "M9 5 L16 12 L9 19")
     }
+    /** Add (the rail's "+ computer"). */
+    val Plus: ImageVector by lazy {
+        strokeIcon("Plus", "M12 5 V19 M5 12 H19")
+    }
 }
 
 private fun strokeIcon(name: String, pathData: String): ImageVector =

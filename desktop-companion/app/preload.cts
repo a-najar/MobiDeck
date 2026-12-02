@@ -4,10 +4,11 @@
 import type { IpcRendererEvent } from 'electron';
 import type { RemoteInputApi } from './remote-input-model.ts';
 import type { WebcamApi, WebcamView, WebcamWindowResult } from './webcam-model.ts';
+import type { RelayApi, RelayResult, RelayView } from './relay-model.ts';
 import type { ActionCatalogView, AppEntry, AppState, ApplyResponse, ClipboardSettingsView, DeckResult, KeyStepsResult, MobiDeckApi, PickedPathView, StepDescription, StripPreview } from './model.ts';
 import type { DeckExportResult, PreviewOutcome, ProfileOutcome, ProfilesView } from './model.ts';
 
-const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron') as typeof import('electron');
 
 const api: MobiDeckApi = {
   getState: () => ipcRenderer.invoke('mobideck:get-state') as Promise<AppState>,
@@ -93,3 +94,32 @@ const webcamApi: WebcamApi = {
   copyUrl: () => ipcRenderer.invoke('mobideck:webcam-copy-url') as Promise<boolean>,
 };
 contextBridge.exposeInMainWorld('mobideckWebcam', webcamApi);
+
+// v1.6: "Send to another computer" (drop zone, picker, transfers) and the "Receive" switches.
+const relayApi: RelayApi = {
+  get: () => ipcRenderer.invoke('mobideck:relay-get') as Promise<RelayView | undefined>,
+  onChange(listener) {
+    const handler = (_event: IpcRendererEvent, view: RelayView | undefined): void => listener(view);
+    ipcRenderer.on('mobideck:relay', handler);
+    return () => {
+      ipcRenderer.off('mobideck:relay', handler);
+    };
+  },
+  sendPaths: (paths, to) => ipcRenderer.invoke('mobideck:relay-send-paths', Array.isArray(paths) ? paths.map(String) : [], String(to)) as Promise<RelayResult>,
+  pickAndSend: (to) => ipcRenderer.invoke('mobideck:relay-pick-send', String(to)) as Promise<RelayResult>,
+  sendClipboard: (to) => ipcRenderer.invoke('mobideck:relay-send-clipboard', String(to)) as Promise<RelayResult>,
+  cancel: (id) => ipcRenderer.invoke('mobideck:relay-cancel', String(id)) as Promise<boolean>,
+  reveal: (id) => ipcRenderer.invoke('mobideck:relay-reveal', String(id)) as Promise<boolean>,
+  setReceive: (next) =>
+    ipcRenderer.invoke('mobideck:relay-set-receive', { receiveFiles: next.receiveFiles === true, receiveClipboard: next.receiveClipboard === true }) as Promise<RelayView | undefined>,
+  changeDownloadDir: () => ipcRenderer.invoke('mobideck:relay-change-dir') as Promise<RelayView | undefined>,
+  // Dropped files carry no path in a sandboxed page; Electron gives it to the preload only.
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
+};
+contextBridge.exposeInMainWorld('mobideckRelay', relayApi);

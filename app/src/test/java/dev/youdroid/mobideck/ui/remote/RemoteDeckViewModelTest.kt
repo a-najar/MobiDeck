@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.ui.remote
 
+import dev.youdroid.mobideck.testing.singleComputer
+
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
 import dev.youdroid.mobideck.domain.remote.PressResult
@@ -38,7 +40,7 @@ class RemoteDeckViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.newViewModel() = RemoteDeckViewModel(remote, discovery, store, preferences, feedbackHoldMs = 500)
+    private fun TestScope.newViewModel() = RemoteDeckViewModel(singleComputer(remote, store), discovery, store, preferences, feedbackHoldMs = 500)
         .also { vm -> vm.state.launchIn(backgroundScope) } // keep the WhileSubscribed state hot
 
     @Test

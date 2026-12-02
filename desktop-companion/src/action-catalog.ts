@@ -18,9 +18,9 @@ import type { IconName } from './icons.ts';
 import { slugify } from './profile-editor.ts';
 import type { PlatformKey } from './profile-editor.ts';
 
-export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced' | 'live' | 'meeting' | 'clipboard';
+export type CategoryId = 'media' | 'sound' | 'system' | 'custom' | 'advanced' | 'live' | 'meeting' | 'clipboard' | 'relay';
 /** Which form the window shows before adding (every form also has a label field). */
-export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell' | 'snippet' | 'clip';
+export type ActionForm = 'none' | 'media' | 'shortcut' | 'text' | 'url' | 'path' | 'shell' | 'snippet' | 'clip' | 'peer';
 
 export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
   { id: 'media', name: 'Media' },
@@ -32,6 +32,8 @@ export const CATEGORIES: ReadonlyArray<{ id: CategoryId; name: string }> = [
   { id: 'live', name: 'Live & toggles' },
   { id: 'meeting', name: 'Meetings' },
   { id: 'clipboard', name: 'Clipboard & snippets' },
+  // v1.6
+  { id: 'relay', name: 'Other computers' },
 ];
 
 /** macOS players the media keys can target (Windows media keys go to whichever player is active). */
@@ -55,6 +57,8 @@ export interface ActionParams {
   snippet?: string;
   /** v1.4 (T4): which recent clipboard item to paste, 1-based ("1" = newest). */
   clip?: string;
+  /** v1.6: target computer, a serverId from the current peers list, or "other". */
+  peer?: string;
 }
 
 export interface PickedPath {
@@ -66,6 +70,8 @@ export interface BuildContext {
   platform: PlatformKey;
   /** Only paths the main process got from its own dialog (short-lived allow-list). */
   findPickedPath(path: string): PickedPath | undefined;
+  /** v1.6: the other computers the phone is connected to right now (for "Send to …" keys). */
+  peers?(): ReadonlyArray<{ id: string; name: string }>;
 }
 
 /** A key ready for the profile editor: it picks the final unique id and slot. */
@@ -309,6 +315,22 @@ function buildPasteClip(params: ActionParams): BuildResult {
   return key('clip', labelOr(params, `Clip ${n}`), 'clip', 'clipboard', { type: 'pasteClip', index: n - 1 });
 }
 
+// v1.6: send to another computer through the phone. The target is "other" (the only other
+// computer) or one picked from the CURRENT peers list; its id and name are stored in the action.
+const SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function relay(type: 'sendClipboard' | 'sendFiles', kind: string, icon: IconName, defaultLabel: string) {
+  return (params: ActionParams, ctx: BuildContext): BuildResult => {
+    const choice = params.peer === undefined || params.peer === '' ? 'other' : params.peer;
+    if (choice === 'other') return key(kind, labelOr(params, defaultLabel), kind, icon, { type, to: 'other' });
+    if (!SERVER_ID.test(choice)) return fail('Choose a computer from the list.');
+    const peer = ctx.peers?.().find((p) => p.id.toLowerCase() === choice.toLowerCase());
+    if (!peer) return fail('That computer is no longer connected to your phone. Choose another, or “Other computer”.');
+    const toName = peer.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 64) || 'Computer';
+    return key(kind, labelOr(params, `${defaultLabel.split(' ')[0]} → ${toName}`.slice(0, 24)), kind, icon, { type, to: peer.id.toLowerCase(), toName });
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // The catalogue
 
@@ -468,6 +490,9 @@ const ENTRIES: readonly Entry[] = [
   // v1.4 (T4) Clipboard & snippets
   { id: 'snippet', category: 'clipboard', name: 'Snippet…', icon: 'snippet', defaultLabel: 'Snippet', form: 'snippet', kind: 'snippet', platforms: BOTH, hints: { mac: 'Types a saved text', windows: 'Types a saved text' }, build: buildSnippet },
   { id: 'paste-clip', category: 'clipboard', name: 'Paste recent clipboard item…', icon: 'clipboard', defaultLabel: 'Clip 1', form: 'clip', kind: 'clip', platforms: BOTH, hints: { mac: 'Needs clipboard history', windows: 'Needs clipboard history' }, build: buildPasteClip },
+  // v1.6 Other computers (through the phone)
+  { id: 'send-clipboard', category: 'relay', name: 'Send clipboard to…', icon: 'clipboard', defaultLabel: 'Send clip', form: 'peer', kind: 'send', platforms: BOTH, hints: { mac: 'Copy here, paste there', windows: 'Copy here, paste there' }, build: relay('sendClipboard', 'send', 'clipboard', 'Send clip') },
+  { id: 'send-files', category: 'relay', name: 'Send files to…', icon: 'share', defaultLabel: 'Send files', form: 'peer', kind: 'send', platforms: BOTH, hints: { mac: 'Opens a file picker here', windows: 'Opens a file picker here' }, build: relay('sendFiles', 'send', 'share', 'Send files') },
 ];
 
 const BY_ID: ReadonlyMap<string, Entry> = new Map(ENTRIES.map((e) => [e.id, e]));
@@ -558,8 +583,9 @@ const PARAM_LIMITS: Readonly<Record<Exclude<keyof ActionParams, 'keys'>, number>
   player: 32,
   snippet: 64,
   clip: 2,
+  peer: 36,
 };
-const SINGLE_LINE = new Set(['label', 'url', 'path', 'player']);
+const SINGLE_LINE = new Set(['label', 'url', 'path', 'player', 'peer']);
 
 /** Returns the params, or undefined for anything malformed or any field that isn't a known param. */
 export function parseActionParams(input: unknown): ActionParams | undefined {

@@ -11,243 +11,185 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="top">
-      <img class="logo" src="logo.png" alt="" width="28" height="28" />
-      <div class="titles">
-        <h1>MobiDeck</h1>
-        <p id="server-name" class="muted">Starting…</p>
-      </div>
+    <header class="app-header">
+      <img class="app-logo" src="logo.png" alt="" width="24" height="24" />
+      <h1 class="app-title">MobiDeck</h1>
+      <p id="server-name" class="app-server">Starting…</p>
       <span id="status" class="pill">Starting…</span>
+      <div id="deck-switcher-wrap" class="app-deck" hidden>
+        <label class="field-label" for="deck-switcher">Deck</label>
+        <select id="deck-switcher" class="search"></select>
+        <button id="deck-manage" class="btn ghost icon" type="button" aria-label="Manage decks" title="Manage decks" data-goto-tab="settings" data-goto-section="decks">
+          <span class="btn-icon" data-icon="settings"></span>
+        </button>
+      </div>
     </header>
 
-    <div class="layout">
-      <aside class="sidebar" aria-label="Connection">
-        <section id="problem" class="banner danger" hidden>
-          <p id="problem-text"></p>
-          <button id="retry" class="btn primary" type="button">Retry</button>
-        </section>
+    <nav class="app-tabs" role="tablist" aria-label="Sections">
+      <button id="tab-deck" class="app-tab" type="button" role="tab" aria-selected="true" aria-controls="deck-view">
+        <span class="app-tab-icon" data-icon="grid"></span><span class="app-tab-label">Deck</span>
+        <span class="app-tab-badge danger deck-error-badge"><span aria-hidden="true">!</span><span class="sr-only">, profile.json has an error</span></span>
+        <span class="app-tab-badge warn deck-warn-badge"><span aria-hidden="true">!</span><span class="sr-only">, last edit was ignored</span></span>
+      </button>
+      <button id="tab-strip" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="strip-view" tabindex="-1">
+        <span class="app-tab-icon" data-icon="fn"></span><span class="app-tab-label">Touch strip</span>
+        <span class="app-tab-badge danger"><span aria-hidden="true">!</span><span class="sr-only">, profile.json has an error</span></span>
+      </button>
+      <button id="tab-phones" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="phones-view" tabindex="-1">
+        <span class="app-tab-icon" data-icon="phone"></span><span class="app-tab-label">Phones</span>
+      </button>
+      <button id="tab-transfer" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="transfer-view" tabindex="-1">
+        <span class="app-tab-icon" data-icon="share"></span><span class="app-tab-label">Transfer</span>
+        <span class="app-tab-badge busy"><span class="sr-only">, transfer running</span></span>
+      </button>
+      <button id="tab-webcam" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="webcam-view" tabindex="-1">
+        <span class="app-tab-icon" data-icon="camera"></span><span class="app-tab-label">Webcam</span>
+        <span class="app-tab-badge busy"><span class="sr-only">, streaming</span></span>
+      </button>
+      <button id="tab-settings" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view" tabindex="-1">
+        <span class="app-tab-icon" data-icon="settings"></span><span class="app-tab-label">Settings</span>
+        <span class="app-tab-badge warn"><span aria-hidden="true">!</span><span class="sr-only">, needs attention</span></span>
+      </button>
+    </nav>
 
-        <section id="config-warning" class="banner warn" hidden>
-          <p><strong>Your last edit to profile.json was ignored.</strong> The previous version is still active.</p>
-          <pre id="config-warning-text"></pre>
-        </section>
+    <section id="problem" class="banner danger app-banner" role="alert" hidden>
+      <p id="problem-text" class="selectable"></p>
+      <button id="retry" class="btn primary" type="button">Retry</button>
+    </section>
 
-        <section class="card" id="pairing">
-          <h2>Pair a phone</h2>
-          <p class="muted small">In the MobiDeck app, pick this computer and enter:</p>
-          <p id="code" class="code" aria-label="Pairing code">––– –––</p>
-          <div id="pairing-qr" class="qr" role="img" aria-label="Pairing QR code" hidden></div>
-          <p id="pairing-qr-hint" class="muted small" hidden>Or scan this with the phone’s camera, then confirm in MobiDeck.</p>
-          <p class="muted small">Or connect manually:</p>
-          <ul id="addresses" class="addresses"></ul>
-        </section>
-
-        <section class="card" id="accessibility" hidden>
-          <div class="row">
-            <div>
-              <h2>Accessibility</h2>
-              <p class="muted small">Needed for hotkey and text keys.</p>
-            </div>
-            <span id="a11y-ok" class="pill ok" hidden>Allowed</span>
-            <button id="a11y-grant" class="btn primary" type="button" hidden>Grant access…</button>
+    <main class="app-panels">
+      <!-- ============================== Deck ============================== -->
+      <section id="deck-view" class="panel deck-panel" role="tabpanel" aria-labelledby="tab-deck" tabindex="-1">
+        <div class="panel-inner deck-inner">
+          <div class="deck-toolbar">
+            <div id="tabs" class="tabs" role="tablist" aria-label="Pages"></div>
+            <button id="add-page" class="btn ghost icon" type="button" title="Add page" aria-label="Add page">+</button>
+            <span class="spacer"></span>
+            <button id="add-folder" class="btn" type="button" title="A key that opens a folder of more keys on the phone">New folder</button>
+            <button id="add-app" class="btn primary" type="button">Add key</button>
           </div>
-          <p id="a11y-help" class="muted small" hidden></p>
-        </section>
 
-        <section class="card" id="remote-input" hidden>
-          <div class="row">
-            <div>
-              <h2>Remote input</h2>
-              <p class="muted small">Trackpad &amp; keyboard mode on your phone.</p>
-            </div>
-            <label class="ri-switch">
-              <input id="ri-enabled" type="checkbox" role="switch" />
-              <span id="ri-enabled-text">Off</span>
-            </label>
+          <div class="toolbar deck-pagebar">
+            <p id="folder-path" class="deck-meta folder-path" hidden></p>
+            <span id="page-info" class="deck-meta"></span>
+            <span class="spacer"></span>
+            <button id="rename-page" class="btn ghost" type="button">Rename page</button>
+            <button id="delete-page" class="btn ghost danger" type="button">Delete page</button>
+            <button id="delete-folder" class="btn ghost danger" type="button" hidden>Delete folder</button>
+            <button id="follow-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="follow-panel">
+              Auto-switch <span class="chevron" aria-hidden="true"></span>
+            </button>
           </div>
-          <label class="ri-speed" for="ri-speed">Pointer speed <output id="ri-speed-value" for="ri-speed">1×</output></label>
-          <input id="ri-speed" type="range" min="0.25" max="4" step="0.25" value="1" />
-          <p class="muted small">
-            Off by default. While on, every paired phone can move this computer's pointer, click and type. On macOS it needs
-            the same Accessibility permission as hotkeys.
+
+          <section id="config-warning" class="banner warn" hidden>
+            <p><strong>Your last edit to profile.json was ignored.</strong> The previous version is still active.</p>
+            <pre id="config-warning-text" class="selectable"></pre>
+          </section>
+
+          <div id="follow-panel" class="card follow-panel" hidden>
+            <section id="follow-row" class="follow-row" aria-label="Follow the app in front" hidden>
+              <label class="toggle-row">
+                <span class="toggle-text"><span class="toggle-title">Switch pages with the app in front</span></span>
+                <input id="follow-enabled" class="switch" type="checkbox" role="switch" />
+              </label>
+              <div class="follow-line">
+                <span class="follow-when">Show “<span id="follow-page-name"></span>” when</span>
+                <span id="follow-chips" class="follow-chips"></span>
+                <input id="follow-app-input" class="search follow-input" type="text" list="follow-app-list" placeholder="App…" maxlength="256" autocomplete="off" spellcheck="false" aria-label="App that brings up this page" />
+                <datalist id="follow-app-list"></datalist>
+                <button id="follow-app-add" class="btn" type="button">is in front</button>
+              </div>
+              <label class="follow-line">
+                <span class="follow-when">Other apps:</span>
+                <select id="follow-default" class="search follow-select" aria-label="Page for other apps"></select>
+              </label>
+            </section>
+          </div>
+
+          <section id="deck-error" class="banner danger" hidden>
+            <p id="deck-error-text" class="selectable"></p>
+            <button id="deck-error-open" class="btn" type="button">Open profile.json</button>
+          </section>
+
+          <p id="deck-no-phone" class="inline-hint">
+            <span>No phone paired yet.</span>
+            <button class="btn ghost" type="button" data-goto-tab="phones" data-goto-section="pairing">Pair a phone</button>
           </p>
-          <p id="ri-error" class="small ri-error" role="alert" hidden></p>
-        </section>
 
-        <!-- v1.5: "use the phone as this Mac's webcam" (macOS only): status, Webcam window, OBS stream. -->
-        <section class="card" id="webcam" hidden>
-          <div class="row">
-            <div>
-              <h2>Webcam</h2>
-              <p class="muted small">Your phone as this Mac's camera.</p>
-            </div>
-            <span id="wc-pill" class="pill">Idle</span>
-          </div>
-          <dl id="wc-rows" class="wc-rows"></dl>
-          <div class="wc-actions">
-            <button id="wc-window" class="btn" type="button">Webcam window</button>
-          </div>
-          <div id="wc-stream" class="wc-stream" hidden>
-            <label class="muted small" for="wc-url">Stream page (this Mac only)</label>
-            <div class="wc-url-row">
-              <input id="wc-url" class="search mono wc-url" type="text" readonly spellcheck="false" />
-              <button id="wc-copy" class="btn" type="button">Copy</button>
+          <div class="grid-wrap">
+            <div id="grid" class="grid" role="tabpanel" aria-label="Keys"></div>
+            <div id="deck-loading" class="empty-state">
+              <span class="empty-icon" data-icon="grid"></span>
+              <p class="empty-title">Loading the deck…</p>
             </div>
           </div>
-          <p id="wc-message" class="muted small" role="status" hidden></p>
-          <details class="wc-howto">
-            <summary class="small">Use in Zoom/Meet with OBS</summary>
-            <ol class="muted small">
-              <li>In OBS, add a <strong>Browser Source</strong> with the URL above at 1280×720 (or a
-                <strong>Window Capture</strong> of “MobiDeck Webcam” after opening the Webcam window).</li>
-              <li>Click <strong>Start Virtual Camera</strong> in OBS.</li>
-              <li>In Zoom, Meet or FaceTime, pick <strong>OBS Virtual Camera</strong>.</li>
-              <li>On the phone, open Webcam mode from the deck rail.</li>
-            </ol>
+
+          <details class="help deck-help">
+            <summary>How editing works</summary>
+            <p>
+              Click an empty key to add an app or an action, a key to rename it, change it, pick its icon or remove it, or drag keys to
+              rearrange them (drop on a page tab to move them there). A key's <b>Steps…</b> runs several actions in a row, and
+              <b>Hold / 2×…</b> adds actions for press-and-hold and double-tap. Changes reach your phone right away. Everything else is in
+              <button id="open-profile" class="link" type="button">profile.json</button>.
+            </p>
           </details>
-          <p class="muted small">
-            Frames go from the phone to this Mac only, over your local network; the stream is served on
-            127.0.0.1 only. With the MobiDeck camera extension installed, “MobiDeck Camera” works directly too.
-          </p>
-        </section>
-
-        <section class="card" id="decks" hidden>
-          <h2>Decks</h2>
-          <ul id="deck-list" class="list deck-list" aria-label="Decks"></ul>
-          <div class="deck-buttons">
-            <button id="deck-new" class="btn" type="button">New deck</button>
-            <button id="deck-import" class="btn" type="button">Import…</button>
-          </div>
-          <p id="deck-message" class="muted small" role="status" hidden></p>
-          <p class="muted small">One deck is on your phones at a time; phones can switch it too.</p>
-        </section>
-
-        <section class="card">
-          <h2>Paired phones</h2>
-          <ul id="devices" class="list"></ul>
-        </section>
-
-        <section class="card">
-          <h2>Recent key failures</h2>
-          <ul id="failures" class="list"></ul>
-        </section>
-
-        <!-- v1.4 (T4) clipboard history: OFF by default, only this window can turn it on. -->
-        <section class="card" id="clipboard-card">
-          <div class="row">
-            <h2>Clipboard history</h2>
-            <span id="clip-state" class="pill">Off</span>
-          </div>
-          <label class="check"><input id="clip-enabled" type="checkbox" /> <span>Show my recent copies on my phones</span></label>
-          <p class="warn-line small">
-            When on, a short preview (up to 24 characters) of each text you copy is sent to your paired phones over
-            your network, <strong>without encryption</strong>. Copies stay in memory only and are never saved;
-            password-manager copies are skipped. Pressing a clipboard key types that copy here.
-          </p>
-          <label class="clip-max-row muted small" for="clip-max">Keep the last <select id="clip-max" class="search compact"></select> copies</label>
-          <button id="clip-add-page" class="link" type="button">Add a Clipboard page to the deck</button>
-        </section>
-
-        <!-- v1.4 (T4) snippet library (saved in profile.json). -->
-        <section class="card" id="snippets-card">
-          <div class="row">
-            <h2>Snippets</h2>
-            <button id="snippet-add" class="btn" type="button">Add</button>
-          </div>
-          <p class="muted small">Saved texts to put on keys (Add key › Actions › Snippet…). They can include {date}, {time}, {datetime} and {clipboard}.</p>
-          <ul id="snippet-list" class="list"></ul>
-        </section>
-      </aside>
-
-      <main class="editor" aria-label="Editor">
-        <div class="view-switch" role="tablist" aria-label="Edit">
-          <button id="tab-deck" class="seg active" type="button" role="tab" aria-selected="true" aria-controls="deck-view">Deck</button>
-          <button id="tab-strip" class="seg" type="button" role="tab" aria-selected="false" aria-controls="strip-view">Touch strip</button>
         </div>
+      </section>
 
-        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
-        <div id="deck-view" class="view" role="tabpanel" aria-labelledby="tab-deck">
-        <div class="editor-bar">
-          <div id="tabs" class="tabs" role="tablist" aria-label="Pages"></div>
-          <button id="add-page" class="btn icon" type="button" title="Add page" aria-label="Add page">＋</button>
-          <div class="spacer"></div>
-          <button id="add-folder" class="btn" type="button" title="A key that opens a folder of more keys on the phone">New folder</button>
-          <button id="add-app" class="btn primary" type="button">Add key</button>
-        </div>
-        <div class="page-actions">
-          <span id="page-info" class="muted small"></span>
-          <button id="rename-page" class="link" type="button">Rename page</button>
-          <button id="delete-page" class="link danger" type="button">Delete page</button>
-          <button id="delete-folder" class="link danger" type="button" hidden>Delete folder</button>
-        </div>
-        <p id="folder-path" class="folder-path muted small" hidden></p>
-        <section id="follow-row" class="follow-row" aria-label="Follow the app in front" hidden>
-          <label class="check"><input id="follow-enabled" type="checkbox" /> <span>Switch pages with the app in front</span></label>
-          <div class="follow-line">
-            <span class="muted small">Show “<span id="follow-page-name"></span>” when</span>
-            <span id="follow-chips" class="follow-chips"></span>
-            <input id="follow-app-input" class="follow-input" type="text" list="follow-app-list" placeholder="App…" maxlength="256" autocomplete="off" spellcheck="false" aria-label="App that brings up this page" />
-            <datalist id="follow-app-list"></datalist>
-            <button id="follow-app-add" class="btn" type="button">is in front</button>
-          </div>
-          <label class="follow-line muted small">Other apps: <select id="follow-default" class="follow-select" aria-label="Page for other apps"></select></label>
-        </section>
-
-        <section id="deck-error" class="banner danger" hidden>
-          <p id="deck-error-text"></p>
-          <button id="deck-error-open" class="btn" type="button">Open profile.json</button>
-        </section>
-
-        <div class="grid-wrap">
-          <div id="grid" class="grid" aria-label="Keys"></div>
-        </div>
-
-        <p class="editor-foot muted small">
-          Click an empty key to add an app or an action, a key to rename it, change it, pick its icon or remove it, or drag keys to rearrange them
-          (drop on a page tab to move them there). A key's <b>Steps…</b> runs several actions in a row, and <b>Hold / 2×…</b> adds
-          actions for press-and-hold and double-tap. Changes reach your phone right away. Everything else is in
-          <button id="open-profile" class="link" type="button">profile.json</button>.
-        </p>
-        </div>
-
-        <div id="strip-view" class="view strip-view" role="tabpanel" aria-labelledby="tab-strip" hidden>
-          <section class="strip-preview-card">
-            <div class="row">
-              <h2>Preview</h2>
+      <!-- ============================== Touch strip ============================== -->
+      <section id="strip-view" class="panel" role="tabpanel" aria-labelledby="tab-strip" tabindex="-1" hidden>
+        <div class="panel-inner wide">
+          <section class="card strip-preview-card">
+            <div class="card-head">
+              <h2 class="card-title">Preview</h2>
               <span id="strip-app" class="strip-app"></span>
             </div>
             <div id="strip-preview" class="touchbar" aria-label="Touch strip preview"></div>
-            <p id="strip-status" class="muted small"></p>
+            <p id="strip-status" class="caption"></p>
           </section>
 
           <section id="strip-error" class="banner danger" hidden>
-            <p id="strip-error-text"></p>
+            <p id="strip-error-text" class="selectable"></p>
           </section>
 
-          <div class="strip-settings">
+          <div class="panel-grid strip-settings">
             <section class="card">
-              <h2>Strip</h2>
-              <label class="check"><input id="strip-enabled" type="checkbox" /> <span>Show the Touch strip on phones</span></label>
-              <label class="check"><input id="strip-escape" type="checkbox" /> <span>Esc key on the left</span></label>
-              <label class="check"><input id="strip-fn" type="checkbox" /> <span>Function keys F1–F12 (the phone's <b>fn</b> button)</span></label>
+              <div class="card-head"><h2 class="card-title">Strip</h2></div>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <span class="toggle-text"><span class="toggle-title">Show the Touch strip on phones</span></span>
+                  <input id="strip-enabled" class="switch" type="checkbox" role="switch" />
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-text"><span class="toggle-title">Esc key on the left</span></span>
+                  <input id="strip-escape" class="switch" type="checkbox" role="switch" />
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <span class="toggle-title">Function keys F1–F12</span>
+                    <span class="toggle-desc">The phone's <b>fn</b> button</span>
+                  </span>
+                  <input id="strip-fn" class="switch" type="checkbox" role="switch" />
+                </label>
+              </div>
             </section>
 
             <section class="card">
-              <h2>Control strip</h2>
-              <p class="muted small">The controls on the right. Tick to show, use the arrows to order them.</p>
+              <div class="card-head"><h2 class="card-title">Control strip</h2></div>
+              <p class="card-desc">The controls on the right. Tick to show, use the arrows to order them.</p>
               <ul id="strip-controls" class="control-list" aria-label="Controls"></ul>
             </section>
+          </div>
 
-            <section class="card strip-help">
-              <h2>App buttons</h2>
-              <p class="muted small">
-                The middle of the strip follows the app in front on this computer: browsers get Back, Forward and
-                Reload; Finder, terminals, code editors, Messages, Music and Notes get their own buttons; other apps get
-                media buttons. To choose your own buttons for an app, add them to <code>touchStrip.apps</code> in
-                profile.json (by app name, bundle id or Windows exe name):
-              </p>
-              <pre class="snippet">"touchStrip": {
+          <details class="help strip-help">
+            <summary>Custom app buttons (profile.json)</summary>
+            <p>
+              The middle of the strip follows the app in front on this computer: browsers get Back, Forward and Reload; Finder,
+              terminals, code editors, Messages, Music and Notes get their own buttons; other apps get media buttons. To choose your
+              own buttons for an app, add them to <code>touchStrip.apps</code> in profile.json (by app name, bundle id or Windows exe
+              name):
+            </p>
+            <pre class="snippet">"touchStrip": {
   "apps": {
     "Safari": [
       { "id": "reader", "label": "Reader", "icon": "file",
@@ -256,57 +198,289 @@
     ]
   }
 }</pre>
-              <p class="muted small"><code>"items"</code> sets the buttons for every other app. <button id="strip-open-profile" class="link" type="button">Open profile.json</button></p>
+            <p><code>"items"</code> sets the buttons for every other app. <button id="strip-open-profile" class="link" type="button">Open profile.json</button></p>
+          </details>
+        </div>
+      </section>
+
+      <!-- ============================== Phones ============================== -->
+      <section id="phones-view" class="panel" role="tabpanel" aria-labelledby="tab-phones" tabindex="-1" hidden>
+        <div class="panel-inner max">
+          <div class="panel-grid phones-grid">
+            <section class="card" id="pairing">
+              <div class="card-head"><h2 class="card-title" tabindex="-1">Pair a phone</h2></div>
+              <p class="card-desc">In the MobiDeck app, pick this computer, then scan the code or type the pairing code.</p>
+              <div class="pair-body">
+                <div id="pairing-qr" class="qr" role="img" aria-label="Pairing QR code" hidden></div>
+                <div class="pair-text">
+                  <p id="pairing-qr-hint" class="caption qr-hint" hidden>Scan with the phone’s camera, then confirm in MobiDeck.</p>
+                  <div class="field">
+                    <span id="code-label" class="field-label">Pairing code</span>
+                    <p id="code" class="code" aria-labelledby="code-label">––– –––</p>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label">Or connect manually</span>
+                <ul id="addresses" class="addresses"></ul>
+              </div>
             </section>
+            <div class="empty-state phones-unavailable">
+              <span class="empty-icon" data-icon="phone"></span>
+              <p class="empty-title">Pairing is not available</p>
+              <p class="caption">Pairing starts when MobiDeck is running.</p>
+            </div>
+
+            <div class="panel-stack">
+              <section class="card" id="devices-card">
+                <div class="card-head"><h2 class="card-title">Paired phones</h2></div>
+                <ul id="devices" class="list"></ul>
+              </section>
+
+              <section class="card" id="failures-card">
+                <div class="card-head"><h2 class="card-title">Recent key failures</h2></div>
+                <ul id="failures" class="list failures"></ul>
+              </section>
+            </div>
           </div>
         </div>
-      </main>
-    </div>
+      </section>
+
+      <!-- ============================== Transfer ============================== -->
+      <section id="transfer-view" class="panel" role="tabpanel" aria-labelledby="tab-transfer" tabindex="-1" hidden>
+        <div class="panel-inner max">
+          <div class="panel-grid transfer-grid">
+            <!-- v1.6: clipboard and files to another computer, through the phone. -->
+            <section class="card" id="relay-card" hidden>
+              <div class="card-head"><h2 class="card-title">Send to another computer</h2></div>
+              <p class="card-desc">Through your phone, to another computer it is connected to.</p>
+              <div class="field">
+                <label class="field-label" for="relay-peer">To</label>
+                <select id="relay-peer" class="search"></select>
+              </div>
+              <p id="relay-no-peers" class="inline-hint">Connect your phone to another computer running MobiDeck, then pick it here.</p>
+              <p id="relay-blocked" class="caption muted" hidden></p>
+              <div id="relay-drop" class="relay-drop" tabindex="0" role="button" aria-label="Drop files or folders here, or press to choose them">
+                <span>Drop files or folders here</span>
+                <span class="caption">or click to choose</span>
+              </div>
+              <div class="toolbar">
+                <button id="relay-clip" class="btn" type="button">Send clipboard</button>
+              </div>
+              <p id="relay-message" class="muted small" role="status" hidden></p>
+            </section>
+
+            <section class="card" id="relay-receive-card" hidden>
+              <div class="card-head"><h2 class="card-title">Receive from other computers</h2></div>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <span class="toggle-text"><span class="toggle-title">Files</span></span>
+                  <input id="relay-recv-files" class="switch" type="checkbox" role="switch" />
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-text"><span class="toggle-title">Clipboard</span><span class="toggle-desc">Paste right away</span></span>
+                  <input id="relay-recv-clip" class="switch" type="checkbox" role="switch" />
+                </label>
+              </div>
+              <div class="field">
+                <span class="field-label">Save files to</span>
+                <div class="relay-dir-row">
+                  <span id="relay-dir" class="relay-dir-path selectable"></span>
+                  <button id="relay-dir-change" class="btn ghost" type="button">Change…</button>
+                </div>
+              </div>
+              <p class="card-foot">Only from computers your phone is paired with. Files never overwrite: a second copy gets “(2)”.</p>
+            </section>
+
+            <section class="card" id="transfers-card">
+              <div class="card-head"><h2 class="card-title">Transfers</h2></div>
+              <ul id="relay-transfers" class="relay-transfers" aria-label="Transfers" hidden></ul>
+            </section>
+
+            <div class="empty-state relay-unavailable">
+              <span class="empty-icon" data-icon="share"></span>
+              <p class="empty-title">Transfer is not available</p>
+              <p class="caption">Sending between computers is available while MobiDeck is running.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== Webcam ============================== -->
+      <section id="webcam-view" class="panel" role="tabpanel" aria-labelledby="tab-webcam" tabindex="-1" hidden>
+        <div class="panel-inner narrow">
+          <!-- v1.5: "use the phone as this Mac's webcam" (macOS only): status, Webcam window, OBS stream. -->
+          <section class="card" id="webcam" hidden>
+            <div class="card-head">
+              <h2 class="card-title">Webcam</h2>
+              <span id="wc-pill" class="pill">Idle</span>
+            </div>
+            <p class="card-desc">Your phone as this Mac's camera.</p>
+            <dl id="wc-rows" class="wc-rows"></dl>
+            <div class="toolbar">
+              <button id="wc-window" class="btn primary" type="button">Open webcam window</button>
+            </div>
+            <div id="wc-stream" class="field" hidden>
+              <label class="field-label" for="wc-url">Stream page (this Mac only)</label>
+              <div class="wc-url-row">
+                <input id="wc-url" class="search mono wc-url" type="text" readonly spellcheck="false" />
+                <button id="wc-copy" class="btn" type="button">Copy</button>
+              </div>
+            </div>
+            <p id="wc-message" class="muted small" role="status" hidden></p>
+            <details class="help wc-howto">
+              <summary>Use in Zoom/Meet with OBS</summary>
+              <ol>
+                <li>In OBS, add a <strong>Browser Source</strong> with the URL above at 1280×720 (or a <strong>Window Capture</strong> of
+                  “MobiDeck Webcam” after opening the Webcam window).</li>
+                <li>Click <strong>Start Virtual Camera</strong> in OBS.</li>
+                <li>In Zoom, Meet or FaceTime, pick <strong>OBS Virtual Camera</strong>.</li>
+                <li>On the phone, open Webcam mode from the deck rail.</li>
+              </ol>
+            </details>
+            <p class="card-foot">
+              Frames go from the phone to this Mac only, over your local network; the stream is served on 127.0.0.1 only. With the
+              MobiDeck camera extension installed, “MobiDeck Camera” works directly too.
+            </p>
+          </section>
+          <div class="empty-state webcam-unavailable">
+            <span class="empty-icon" data-icon="camera"></span>
+            <p class="empty-title">Webcam is not available</p>
+            <p class="caption">The webcam is available while MobiDeck is running.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== Settings ============================== -->
+      <section id="settings-view" class="panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="-1" hidden>
+        <div class="panel-inner form">
+          <h2 class="section-label settings-this">This computer</h2>
+
+          <section class="card" id="accessibility" hidden>
+            <div class="card-head">
+              <h3 class="card-title">Accessibility</h3>
+              <span id="a11y-ok" class="pill ok" hidden>Allowed</span>
+              <button id="a11y-grant" class="btn primary" type="button" hidden>Grant access…</button>
+            </div>
+            <p class="card-desc">Needed for hotkey and text keys.</p>
+            <p id="a11y-help" class="caption" hidden></p>
+          </section>
+
+          <section class="card" id="remote-input" hidden>
+            <div class="card-head">
+              <h3 class="card-title" id="ri-title">Remote input</h3>
+              <span id="ri-enabled-text" class="switch-state" aria-hidden="true">Off</span>
+              <input id="ri-enabled" class="switch" type="checkbox" role="switch" aria-labelledby="ri-title" />
+            </div>
+            <p class="card-desc">Trackpad &amp; keyboard mode on your phone.</p>
+            <div class="field">
+              <label class="field-label range-label" for="ri-speed">Pointer speed <output id="ri-speed-value" for="ri-speed">1×</output></label>
+              <input id="ri-speed" class="range" type="range" min="0.25" max="4" step="0.25" value="1" />
+            </div>
+            <p class="card-foot">
+              Off by default. While on, every paired phone can move this computer's pointer, click and type. On macOS it needs the same
+              Accessibility permission as hotkeys.
+            </p>
+            <p id="ri-error" class="small form-error" role="alert" hidden></p>
+          </section>
+
+          <h2 class="section-label">Deck content</h2>
+
+          <section class="card" id="decks" hidden>
+            <div class="card-head">
+              <h3 class="card-title" tabindex="-1">Decks</h3>
+              <button id="deck-new" class="btn" type="button">New deck</button>
+              <button id="deck-import" class="btn" type="button">Import…</button>
+            </div>
+            <ul id="deck-list" class="list deck-list" aria-label="Decks"></ul>
+            <p id="deck-message" class="muted small" role="status" hidden></p>
+            <p class="card-foot">One deck is on your phones at a time; phones can switch it too.</p>
+          </section>
+          <p class="inline-hint decks-unavailable">Decks can be managed while MobiDeck is running.</p>
+
+          <!-- v1.4 (T4) snippet library (saved in profile.json). -->
+          <section class="card" id="snippets-card">
+            <div class="card-head">
+              <h3 class="card-title">Snippets</h3>
+              <button id="snippet-add" class="btn" type="button">Add</button>
+            </div>
+            <p class="card-desc">Saved texts to put on keys (Add key › Actions › Snippet…). They can include {date}, {time}, {datetime} and {clipboard}.</p>
+            <ul id="snippet-list" class="list"></ul>
+          </section>
+
+          <!-- v1.4 (T4) clipboard history: OFF by default, only this window can turn it on. -->
+          <section class="card" id="clipboard-card">
+            <div class="card-head">
+              <h3 class="card-title">Clipboard history</h3>
+              <span id="clip-state" class="pill">Off</span>
+            </div>
+            <label class="toggle-row">
+              <span class="toggle-text"><span class="toggle-title">Show my recent copies on my phones</span></span>
+              <input id="clip-enabled" class="switch" type="checkbox" role="switch" />
+            </label>
+            <p class="warn-line small">
+              When on, a short preview (up to 24 characters) of each text you copy is sent to your paired phones over your network,
+              <strong>without encryption</strong>. Copies stay in memory only and are never saved; password-manager copies are skipped.
+              Pressing a clipboard key types that copy here.
+            </p>
+            <div class="toolbar">
+              <label class="clip-max-row" for="clip-max">Keep the last <select id="clip-max" class="search compact"></select> copies</label>
+              <span class="spacer"></span>
+              <button id="clip-add-page" class="btn ghost" type="button">Add a Clipboard page to the deck</button>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
 
     <div id="popover" class="popover" role="dialog" aria-label="Key" hidden></div>
 
-    <!-- v1.4 (T2): hold / double-tap and the multi-step editor. Before the picker so it opens on top. -->
+    <!-- v1.4 (T2): hold / double-tap and the multi-step editor. Layers are explicit in styles.css (z-index per id). -->
     <div id="gestures" class="overlay" hidden>
       <div class="dialog gestures-dialog" role="dialog" aria-modal="true" aria-labelledby="gestures-title">
         <div class="dialog-head">
-          <h2 id="gestures-title">Hold and double-tap</h2>
-          <button id="gestures-close" class="btn icon" type="button" aria-label="Close">✕</button>
+          <h2 id="gestures-title" class="dialog-title">Hold and double-tap</h2>
+          <button id="gestures-close" class="btn ghost icon" type="button" aria-label="Close">✕</button>
         </div>
-        <p class="muted small">
-          Give the key a second action for a press-and-hold (half a second) and a third for a double-tap. The phone
-          only waits for a second tap on keys that have a double-tap action, so their taps answer about 0.3 s later.
-        </p>
-        <div id="gestures-rows" class="gesture-rows"></div>
+        <div class="dialog-body">
+          <p class="muted small">
+            Give the key a second action for a press-and-hold (half a second) and a third for a double-tap. The phone only waits for a
+            second tap on keys that have a double-tap action, so their taps answer about 0.3 s later.
+          </p>
+          <div id="gestures-rows" class="gesture-rows"></div>
+        </div>
       </div>
     </div>
 
     <div id="steps-editor" class="overlay" hidden>
       <form id="steps-form" class="dialog steps-dialog" role="dialog" aria-modal="true" aria-labelledby="steps-title" novalidate>
         <div class="dialog-head">
-          <h2 id="steps-title">Steps</h2>
-          <button id="steps-close" class="btn icon" type="button" aria-label="Close">✕</button>
+          <h2 id="steps-title" class="dialog-title">Steps</h2>
+          <button id="steps-close" class="btn ghost icon" type="button" aria-label="Close">✕</button>
         </div>
-        <p id="steps-hint" class="muted small"></p>
-        <ol id="steps-list" class="steps-list" aria-label="Steps"></ol>
-        <p id="steps-empty" class="muted small pad">No steps yet. Add one from the same list of actions as a key.</p>
-        <div class="button-row">
-          <button id="steps-add" class="btn" type="button">Add step…</button>
-          <button id="steps-add-pause" class="btn" type="button">Add pause</button>
-        </div>
-        <div class="steps-settings">
-          <div class="field">
-            <label class="field-label" for="steps-delay">Pause between steps (ms)</label>
-            <input id="steps-delay" class="search" type="number" min="0" step="50" />
+        <div class="dialog-body">
+          <p id="steps-hint" class="muted small"></p>
+          <ol id="steps-list" class="steps-list" aria-label="Steps"></ol>
+          <p id="steps-empty" class="muted small pad">No steps yet. Add one from the same list of actions as a key.</p>
+          <div class="toolbar">
+            <button id="steps-add" class="btn" type="button">Add step…</button>
+            <button id="steps-add-pause" class="btn" type="button">Add pause</button>
           </div>
-          <div id="steps-label-field" class="field">
-            <label class="field-label" for="steps-label">Label</label>
-            <input id="steps-label" class="search" type="text" autocomplete="off" spellcheck="false" />
+          <div class="steps-settings">
+            <div class="field">
+              <label class="field-label" for="steps-delay">Pause between steps (ms)</label>
+              <input id="steps-delay" class="search" type="number" min="0" step="50" />
+            </div>
+            <div id="steps-label-field" class="field">
+              <label class="field-label" for="steps-label">Label</label>
+              <input id="steps-label" class="search" type="text" autocomplete="off" spellcheck="false" />
+            </div>
           </div>
+          <p id="steps-total" class="muted small"></p>
+          <p id="steps-error" class="form-error" role="alert" hidden></p>
         </div>
-        <p id="steps-total" class="muted small"></p>
-        <p id="steps-error" class="form-error" role="alert" hidden></p>
         <div class="dialog-actions">
-          <button id="steps-cancel" class="btn" type="button">Cancel</button>
+          <button id="steps-cancel" class="btn ghost" type="button">Cancel</button>
           <button id="steps-save" class="btn primary" type="submit">Save</button>
         </div>
       </form>
@@ -315,13 +489,13 @@
     <div id="picker" class="overlay" hidden>
       <div class="dialog picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
         <div class="dialog-head">
-          <h2 id="picker-title">Add a key</h2>
-          <button id="picker-refresh" class="btn" type="button">Refresh</button>
-          <button id="picker-close" class="btn icon" type="button" aria-label="Close">✕</button>
+          <h2 id="picker-title" class="dialog-title">Add a key</h2>
+          <button id="picker-refresh" class="btn ghost" type="button">Refresh</button>
+          <button id="picker-close" class="btn ghost icon" type="button" aria-label="Close">✕</button>
         </div>
-        <div class="view-switch picker-tabs" role="tablist" aria-label="Key type">
+        <div class="picker-tabs" role="tablist" aria-label="Key type">
           <button id="picker-tab-apps" class="seg active" type="button" role="tab" aria-selected="true" aria-controls="picker-apps">Apps</button>
-          <button id="picker-tab-actions" class="seg" type="button" role="tab" aria-selected="false" aria-controls="picker-actions">Actions</button>
+          <button id="picker-tab-actions" class="seg" type="button" role="tab" aria-selected="false" aria-controls="picker-actions" tabindex="-1">Actions</button>
         </div>
 
         <div id="picker-apps" class="picker-pane" role="tabpanel" aria-labelledby="picker-tab-apps">
@@ -337,14 +511,14 @@
 
         <form id="action-form" class="picker-pane action-form" hidden novalidate>
           <div class="form-head">
-            <button id="action-back" class="btn" type="button" aria-label="Back to the list">‹ Back</button>
+            <button id="action-back" class="btn ghost" type="button" aria-label="Back to the list">‹ Back</button>
             <span id="action-form-icon" class="action-icon" aria-hidden="true"></span>
             <h3 id="action-form-title"></h3>
           </div>
           <div id="action-fields" class="fields"></div>
           <p id="action-error" class="form-error" role="alert" hidden></p>
           <div class="dialog-actions">
-            <button id="action-cancel" class="btn" type="button">Cancel</button>
+            <button id="action-cancel" class="btn ghost" type="button">Cancel</button>
             <button id="action-submit" class="btn primary" type="submit">Add</button>
           </div>
         </form>
@@ -354,8 +528,8 @@
     <div id="icon-chooser" class="overlay" hidden>
       <div class="dialog icons-dialog" role="dialog" aria-modal="true" aria-labelledby="icon-title">
         <div class="dialog-head">
-          <h2 id="icon-title">Choose an icon</h2>
-          <button id="icon-close" class="btn icon" type="button" aria-label="Close">✕</button>
+          <h2 id="icon-title" class="dialog-title">Choose an icon</h2>
+          <button id="icon-close" class="btn ghost icon" type="button" aria-label="Close">✕</button>
         </div>
         <input id="icon-search" class="search" type="search" placeholder="Search icons" autocomplete="off" spellcheck="false" aria-controls="icon-grid" />
         <div id="icon-grid" class="icon-grid" role="listbox" aria-label="Icons"></div>
@@ -367,23 +541,27 @@
     </div>
 
     <div id="snippet-dialog" class="overlay" hidden>
-      <form id="snippet-form" class="dialog prompt snippet-dialog" role="dialog" aria-modal="true" aria-labelledby="snippet-title" novalidate>
-        <h2 id="snippet-title">New snippet</h2>
-        <div class="field">
-          <label class="field-label" for="snippet-name">Name</label>
-          <input id="snippet-name" class="search" type="text" autocomplete="off" spellcheck="false" />
+      <form id="snippet-form" class="dialog snippet-dialog" role="dialog" aria-modal="true" aria-labelledby="snippet-title" novalidate>
+        <div class="dialog-head">
+          <h2 id="snippet-title" class="dialog-title">New snippet</h2>
         </div>
-        <div class="field">
-          <label class="field-label" for="snippet-text">Text</label>
-          <textarea id="snippet-text" class="search area" rows="6" spellcheck="false"></textarea>
-          <div id="snippet-chips" class="snippet-chips" aria-label="Insert a placeholder"></div>
-          <p class="muted small">Filled in when the key is pressed. Write {{ and }} for literal braces.</p>
+        <div class="dialog-body">
+          <div class="field">
+            <label class="field-label" for="snippet-name">Name</label>
+            <input id="snippet-name" class="search" type="text" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="snippet-text">Text</label>
+            <textarea id="snippet-text" class="search area" rows="6" spellcheck="false"></textarea>
+            <div id="snippet-chips" class="snippet-chips" aria-label="Insert a placeholder"></div>
+            <p class="muted small">Filled in when the key is pressed. Write {{ and }} for literal braces.</p>
+          </div>
+          <p id="snippet-error" class="form-error" role="alert" hidden></p>
         </div>
-        <p id="snippet-error" class="form-error" role="alert" hidden></p>
         <div class="dialog-actions">
           <button id="snippet-delete" class="btn" type="button" hidden>Delete</button>
           <span class="spacer"></span>
-          <button id="snippet-cancel" class="btn" type="button">Cancel</button>
+          <button id="snippet-cancel" class="btn ghost" type="button">Cancel</button>
           <button class="btn primary" type="submit">Save</button>
         </div>
       </form>
@@ -391,11 +569,15 @@
 
     <div id="prompt" class="overlay" hidden>
       <form id="prompt-form" class="dialog prompt" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
-        <h2 id="prompt-title"></h2>
-        <input id="prompt-input" class="search" type="text" autocomplete="off" spellcheck="false" />
-        <p id="prompt-hint" class="muted small"></p>
+        <div class="dialog-head">
+          <h2 id="prompt-title" class="dialog-title"></h2>
+        </div>
+        <div class="dialog-body">
+          <input id="prompt-input" class="search" type="text" autocomplete="off" spellcheck="false" aria-labelledby="prompt-title" />
+          <p id="prompt-hint" class="muted small"></p>
+        </div>
         <div class="dialog-actions">
-          <button id="prompt-cancel" class="btn" type="button">Cancel</button>
+          <button id="prompt-cancel" class="btn ghost" type="button">Cancel</button>
           <button class="btn primary" type="submit">Save</button>
         </div>
       </form>
@@ -403,11 +585,15 @@
 
     <div id="deck-prompt" class="overlay" hidden>
       <form id="deck-prompt-form" class="dialog prompt" role="dialog" aria-modal="true" aria-labelledby="deck-prompt-title">
-        <h2 id="deck-prompt-title"></h2>
-        <input id="deck-prompt-input" class="search" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
-        <p class="muted small">Up to 64 characters.</p>
+        <div class="dialog-head">
+          <h2 id="deck-prompt-title" class="dialog-title"></h2>
+        </div>
+        <div class="dialog-body">
+          <input id="deck-prompt-input" class="search" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-labelledby="deck-prompt-title" />
+          <p class="muted small">Up to 64 characters.</p>
+        </div>
         <div class="dialog-actions">
-          <button id="deck-prompt-cancel" class="btn" type="button">Cancel</button>
+          <button id="deck-prompt-cancel" class="btn ghost" type="button">Cancel</button>
           <button class="btn primary" type="submit">Save</button>
         </div>
       </form>
@@ -415,23 +601,31 @@
 
     <div id="deck-import-dialog" class="overlay" hidden>
       <div class="dialog deck-import" role="dialog" aria-modal="true" aria-labelledby="deck-import-title">
-        <h2 id="deck-import-title">Import deck</h2>
-        <p><strong id="deck-import-name"></strong></p>
-        <p id="deck-import-summary" class="muted small"></p>
-        <div id="deck-import-risky" class="banner warn" hidden>
-          <p><strong>This deck runs commands or opens apps on this computer.</strong> Check every one. Nothing runs now —
-            only when you press the key later.</p>
-          <ul id="deck-import-risky-list" class="risky-list"></ul>
-          <label class="check"><input id="deck-import-confirm" type="checkbox" /> <span>I checked these and trust this deck</span></label>
+        <div class="dialog-head">
+          <h2 id="deck-import-title" class="dialog-title">Import deck</h2>
         </div>
-        <p id="deck-import-error" class="form-error" role="alert" hidden></p>
-        <p class="muted small">The deck is added to your list; your phones keep the current deck until you press Use.</p>
+        <div class="dialog-body">
+          <p class="deck-import-name"><strong id="deck-import-name"></strong></p>
+          <p id="deck-import-summary" class="muted small"></p>
+          <div id="deck-import-risky" class="banner warn" hidden>
+            <p>
+              <strong>This deck runs commands or opens apps on this computer.</strong> Check every one. Nothing runs now — only when you
+              press the key later.
+            </p>
+            <ul id="deck-import-risky-list" class="risky-list"></ul>
+            <label class="check"><input id="deck-import-confirm" type="checkbox" /> <span>I checked these and trust this deck</span></label>
+          </div>
+          <p class="muted small">The deck is added to your list; your phones keep the current deck until you press Use.</p>
+          <p id="deck-import-error" class="form-error" role="alert" hidden></p>
+        </div>
         <div class="dialog-actions">
-          <button id="deck-import-cancel" class="btn" type="button">Cancel</button>
+          <button id="deck-import-cancel" class="btn ghost" type="button">Cancel</button>
           <button id="deck-import-save" class="btn primary" type="button">Import</button>
         </div>
       </div>
     </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="renderer.js"></script>
   </body>

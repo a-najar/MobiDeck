@@ -58,8 +58,10 @@ function renderClipboardSettings(): void {
     for (let n = view.minItems; n <= view.maxItemsLimit; n++) max.append(Object.assign(el('option', undefined, String(n)), { value: String(n) }));
   }
   if (view) max.value = String(view.maxItems);
-  byId('clip-state').textContent = !view?.available ? 'MobiDeck is not running.' : view.enabled ? `On · last ${view.maxItems} copies, in memory only` : 'Off';
-  byId('clip-state').className = view?.enabled ? 'pill ok' : 'pill';
+  const state = byId('clip-state');
+  state.textContent = !view?.available ? 'MobiDeck is not running.' : view.enabled ? `On · last ${view.maxItems} copies, in memory only` : 'Off';
+  state.title = state.textContent;
+  state.className = view?.enabled ? 'pill ok' : 'pill';
 }
 
 async function saveClipboardSettings(next: { enabled: boolean; maxItems: number }): Promise<void> {
@@ -96,7 +98,11 @@ export function renderSnippetLibrary(deck: DeckView | undefined): void {
       const li = el('li', 'snippet-row');
       const text = el('div', 'grow');
       const preview = snippet.text.replace(/\s+/g, ' ').trim();
-      text.append(el('div', 'name', snippet.name), el('div', 'muted small snippet-text', preview.length > 60 ? `${preview.slice(0, 59)}…` : preview));
+      const name = el('div', 'name', snippet.name);
+      name.title = snippet.name;
+      const shown = el('div', 'muted small snippet-text', preview.length > 60 ? `${preview.slice(0, 59)}…` : preview);
+      shown.title = preview;
+      text.append(name, shown);
       const change = el('button', 'btn', 'Edit');
       change.type = 'button';
       change.addEventListener('click', () => openSnippetDialog(snippet));
@@ -210,7 +216,7 @@ export function clipboardActionFields(form: ActionForm, deck: DeckView | undefin
     select.addEventListener('change', onChange);
     const fields: HTMLElement[] = [];
     if (items.length === 0) {
-      fields.push(el('p', 'warn-line small', 'You have no snippets yet. Add one under Snippets on the left first.'));
+      fields.push(el('p', 'warn-line small', 'You have no snippets yet. Add one in Settings › Snippets first.'));
     } else {
       fields.push(field('Snippet', select, 'Typed into the app in front when the key is pressed, with {date}, {time} and {clipboard} filled in.'));
     }
@@ -219,7 +225,7 @@ export function clipboardActionFields(form: ActionForm, deck: DeckView | undefin
       read: () => (select.value ? { snippet: select.value } : {}),
       suggest: () => items.find((s) => s.id === select.value)?.name ?? 'Snippet',
       ...(items.length > 0 ? { focus: select } : {}),
-      missing: () => (select.value ? undefined : 'Add a snippet first (Snippets, on the left).'),
+      missing: () => (select.value ? undefined : 'Add a snippet first (Settings › Snippets).'),
     };
   }
   if (form === 'clip') {
@@ -228,7 +234,7 @@ export function clipboardActionFields(form: ActionForm, deck: DeckView | undefin
     for (let n = 1; n <= 20; n++) select.append(Object.assign(el('option', undefined, n === 1 ? '1 (newest)' : String(n)), { value: String(n) }));
     select.addEventListener('change', onChange);
     const fields: HTMLElement[] = [field('Clipboard item', select, 'The key shows a short preview of that copy and types it when pressed.')];
-    if (!settings?.enabled) fields.push(el('p', 'warn-line small', 'Clipboard history is off. Turn it on under Clipboard history on the left, or the key does nothing.'));
+    if (!settings?.enabled) fields.push(el('p', 'warn-line small', 'Clipboard history is off. Turn it on in Settings › Clipboard history, or the key does nothing.'));
     return {
       fields,
       read: () => ({ clip: select.value }),
