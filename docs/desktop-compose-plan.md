@@ -211,5 +211,6 @@ Owns:
     constants exported byte for byte; re-export them when the TypeScript constants change.
   - Deferred: editor parts of `multi-step.ts` (`assembleSteps`, `describeAction`, IPC parsing —
     need the action catalogue, phase 2); meeting state / toggle backends (live keys, phase 3).
-- [ ] DESKTOP-UI: tray, main window, view models + tests
+- [x] DESKTOP-UI: tray, main window, view models + tests (integration: `createCompanionApi()` now
+  returns the in-process `DesktopCompanion`; `PreviewCompanionApi` removed)
 - [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key

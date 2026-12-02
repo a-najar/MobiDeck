@@ -1,16 +1,9 @@
 package dev.youdroid.mobideck.desktop.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -23,53 +16,67 @@ import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import dev.youdroid.mobideck.designsystem.component.DeckText
+import androidx.compose.runtime.collectAsState
+import dev.youdroid.mobideck.desktop.app.companion.CompanionActions
+import dev.youdroid.mobideck.desktop.app.companion.CompanionScreen
+import dev.youdroid.mobideck.desktop.app.companion.CompanionViewModel
 import dev.youdroid.mobideck.designsystem.theme.DeckColors
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Phase-1 shell: a tray icon and one window themed with [DeckTheme]. The DESKTOP-UI agent adds the
- * pairing-code panel, paired phones and server status (view models over `CompanionApi`).
+ * Tray app: the companion starts with the app, the window shows status, pairing code and paired
+ * phones; closing the window keeps the companion running in the tray (like the Electron app).
  */
-fun main() = application {
-    var windowVisible by remember { mutableStateOf(true) }
-    val trayIcon = remember { DeckTrayIcon(DeckColors.Dark.accent) }
+fun main() {
+    val api = createCompanionApi()
+    val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val viewModel = CompanionViewModel(api, uiScope)
+    val actions = CompanionActions.of(viewModel)
+    viewModel.start()
 
-    Tray(
-        icon = trayIcon,
-        tooltip = "MobiDeck",
-        onAction = { windowVisible = true },
-        menu = {
-            Item("Show MobiDeck…", onClick = { windowVisible = true })
-            Separator()
-            Item("Quit MobiDeck", onClick = ::exitApplication)
-        },
-    )
+    application {
+        var windowVisible by remember { mutableStateOf(true) }
+        val state by viewModel.state.collectAsState()
+        val trayIcon = remember { DeckTrayIcon(DeckColors.Dark.accent) }
+        val quit: () -> Unit = {
+            uiScope.launch {
+                api.stop()
+                exitApplication()
+            }
+        }
 
-    if (windowVisible) {
-        Window(
-            onCloseRequest = { windowVisible = false }, // closing the window keeps the companion in the tray
-            title = "MobiDeck",
-            state = rememberWindowState(size = DpSize(480.dp, 640.dp)),
-        ) {
-            DeckTheme { CompanionShell() }
+        Tray(
+            icon = trayIcon,
+            tooltip = "MobiDeck · ${state.tray.statusLine}",
+            onAction = { windowVisible = true },
+            menu = {
+                Item(state.tray.statusLine, enabled = false, onClick = {})
+                Separator()
+                Item(state.tray.showWindowLabel, onClick = { windowVisible = true })
+                Item(state.tray.serverToggleLabel, enabled = !state.busy, onClick = viewModel::toggleServer)
+                Separator()
+                Item("Quit MobiDeck", onClick = quit)
+            },
+        )
+
+        if (windowVisible) {
+            Window(
+                onCloseRequest = { windowVisible = false },
+                title = "MobiDeck",
+                state = rememberWindowState(size = DpSize(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)),
+            ) {
+                DeckTheme { CompanionScreen(state, actions) }
+            }
         }
     }
 }
 
-@Composable
-private fun CompanionShell() {
-    Box(Modifier.fillMaxSize().background(DeckTheme.colors.background).padding(DeckTheme.spacing.xl)) {
-        Column {
-            DeckText("MobiDeck", style = DeckTheme.typography.title)
-            DeckText(
-                "Desktop companion (Compose preview build).",
-                style = DeckTheme.typography.body,
-                color = DeckTheme.colors.textSecondary,
-            )
-        }
-    }
-}
+private const val WINDOW_WIDTH = 520
+private const val WINDOW_HEIGHT = 680
 
 /** A rounded key in the accent colour; template-image tray icons come with packaging (phase 6). */
 private class DeckTrayIcon(private val color: Color) : Painter() {
