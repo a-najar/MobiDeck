@@ -42,10 +42,13 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 
 ## P1 — should fix before wider release
 
-- [ ] **F5. "Nearby computers" stays empty on both platforms.** `dns-sd -B _mobideck._tcp` on the
-  Mac found nothing while the desktop app was running, so the desktop isn't advertising. Likely a
-  desktop-companion issue (check `MOBIDECK_NO_MDNS`, `src/discovery.ts`, firewall), not the
-  migration — but verify Android NSD and iOS Bonjour once it advertises.
+- [x] **F5. "Nearby computers" stays empty on both platforms.** Root cause: macOS Local Network
+  privacy refused every multicast send of the packaged app (`send EHOSTUNREACH 224.0.0.251:5353`
+  in main.log; prompt never answered) — the app now declares `NSLocalNetworkUsageDescription` +
+  `NSBonjourServices` and logs one actionable warning; the user must allow MobiDeck under Privacy &
+  Security > Local Network. Also fixed: the SRV/A records claimed the Mac's own host name, which
+  made macOS rename the computer (`…-N.local`) — now `mobideck-<id>.local`. Phone side (type,
+  TXT `id`/`name`, SRV port) already matched; no change.
 - [x] **F6. Bonjour on iOS on Network.framework** — `BonjourDesktopDiscovery` browses with
   `nw_browser` (TXT included) and resolves each service with an IPv4-only `nw_connection`, reading
   the path's remote endpoint (5 s timeout, then cancelled); same `DiscoveredDesktops` endpoints and

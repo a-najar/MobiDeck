@@ -873,7 +873,9 @@ The server runs (useful for development), but every key press answers "Unsupport
 
 - **The phone doesn't find the computer.** mDNS is often blocked on corporate/guest Wi-Fi and
   some routers. Enter one of the printed `IP:port` addresses on the phone instead. Phone and
-  computer must be on the same network.
+  computer must be on the same network. On macOS 15+, MobiDeck also needs **System Settings >
+  Privacy & Security > Local Network** switched on; until then macOS refuses every mDNS packet
+  and the log says *macOS is blocking MobiDeck from the local network*.
 - **"Port 7710 is already in use"** — another companion is running (the desktop app *and*
   `npm start` both use 7710); quit one of them, or use `--port` / `MOBIDECK_PORT`.
 - **A key shows its glyph instead of the app icon** — the log says why (e.g. *Application not
