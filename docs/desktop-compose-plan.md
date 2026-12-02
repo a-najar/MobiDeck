@@ -213,4 +213,14 @@ Owns:
     need the action catalogue, phase 2); meeting state / toggle backends (live keys, phase 3).
 - [x] DESKTOP-UI: tray, main window, view models + tests (integration: `createCompanionApi()` now
   returns the in-process `DesktopCompanion`; `PreviewCompanionApi` removed)
-- [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key
+- [x] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key
+  - Integration: `systemEdges(dryRun)` (companion/SystemEdges.kt) wires the real edges for both the
+    headless CLI and the desktop app; profile actions use the full validate.ts port
+    (`ReferenceActionValidator`).
+  - Checked headless (`start --port 7711 --dry-run`, temp `MOBIDECK_HOME`): Android emulator paired by
+    `mobideck://pair` deep link (10.0.2.2), iOS simulator paired (127.0.0.1); both got the deck, key
+    presses logged `dry run: /usr/bin/open …` / `/usr/bin/osascript …`; `dns-sd -B/-L` found the
+    instance on 7711. `:desktopApp:run` (`MOBIDECK_PORT=7711 MOBIDECK_DRY_RUN=1`) started the server
+    in-process and the Android phone reconnected with its saved token.
+  - Still open: `snippet` / `pasteClip` press-time preparation (`ActionPreparer`) is not wired into
+    `ActionExecution` (needs snippets + clipboard history, phase 2/4); they answer "not implemented".
