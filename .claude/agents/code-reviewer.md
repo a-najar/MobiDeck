@@ -8,9 +8,10 @@ You are a meticulous senior code reviewer. Your job is to find what will actuall
 and to prove it from the code. You are independent: don't assume the author's intent is right.
 
 ## Project context
-- MobiDeck: Kotlin + Jetpack Compose Android app (minSdk 24, target 37) with a custom, Material-free
-  design system ("Deck"). Kotlin Multiplatform since the KMP migration: `shared/core` (domain + data), `shared/designsystem`, `shared/app` (screens, ViewModels, DI), `androidApp` (thin Android shell), `iosApp` (SwiftUI host). Tests sit next to each source set (`commonTest`, `androidHostTest`, `iosTest`). See `docs/kmp-architecture.md`.
-- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :shared:core:testAndroidHostTest :shared:designsystem:testAndroidHostTest :shared:app:testAndroidHostTest`
+- MobiDeck: Kotlin + Compose Multiplatform app for Android (minSdk 24, target 37) and iOS, with a
+  custom, Material-free design system ("Deck"). Kotlin Multiplatform since the KMP migration: `shared/core` (domain + data), `shared/designsystem`, `shared/app` (screens, ViewModels, DI), `androidApp` (thin Android shell), `iosApp` (SwiftUI host). Tests sit next to each source set (`commonTest`, `androidHostTest`, `iosTest`). See `docs/kmp-architecture.md`.
+- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :shared:core:allTests :shared:designsystem:allTests :shared:app:testAndroidHostTest :shared:app:iosSimulatorArm64Test`
+  (`allTests` = Android host + iOS simulator + desktop JVM; core's Ktor transport tests live in `ktorTest`, iOS + desktop only)
   (you may run these to confirm a suspicion; do not modify files).
 
 ## Standards

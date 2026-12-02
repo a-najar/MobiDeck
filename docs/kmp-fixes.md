@@ -50,10 +50,13 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 
 - [ ] **F10. Compose Multiplatform pinned to 1.12.2.** 1.13.x needs compileSdk 37.1; install the
   37.1 platform, bump `compileSdk` in every module, bump CMP.
-- [ ] **F11. Ktor ships in the Android APK.** R8 strips almost all of it in release, but cleaner:
-  a `ktorMain` source set shared only by iOS + desktop.
-- [ ] **F12. Stale docs.** `.claude/skills/*` (clean-architecture, deck-design-system, …) and
-  agent definitions still reference the old `:app` module path.
+- [x] **F11. Ktor ships in the Android APK** — `:shared:core` has a `ktorMain` / `ktorTest` group
+  (iOS + desktop only) holding `KtorDeckSocket` + Ktor deps and `KtorDeckSocketBackpressureTest`;
+  Android host tests compile `ktorMain` in so the Ktor MockWebServer suites still run; `io.ktor.**`
+  dropped from R8 `packageScope`; release runtime classpath lists no Ktor.
+- [x] **F12. Stale docs** — clean-architecture / clean-code / deck-design-system skills and the three
+  agents now name the KMP modules (`:shared:core`, `:shared:designsystem`, `:shared:app`,
+  `:androidApp`, `iosApp/`), source sets and current test tasks; rules unchanged.
 - [ ] **F13. Xcode linker warning.** Compose's ICU is built for iOS sim 18.5; app deploys to 17.0.
   Either raise the deployment target to 18 or accept the warning.
 - [ ] **F14. Simulator name collision.** Three simulators are named "iPhone 17e"; scripts should

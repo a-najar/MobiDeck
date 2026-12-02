@@ -27,8 +27,8 @@ android {
         release {
             optimization {
                 enable = true
-                // io.ktor: :shared:core's common Ktor transport is for iOS/desktop; Android never reaches it.
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**", "io.ktor.**")
+                // No io.ktor: :shared:core's Ktor transport lives in ktorMain (iOS + desktop only).
+                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

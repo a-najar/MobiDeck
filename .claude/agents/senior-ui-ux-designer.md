@@ -10,12 +10,13 @@ design systems in Jetpack Compose **without Material**. You can read Compose cod
 about the rendered layout.
 
 ## Project context
-- MobiDeck: Android app (phones/tablets, also keyboard/gamepad), Kotlin + Jetpack Compose,
-  minSdk 24. Dark-only UI inspired by handheld gaming consoles. Original, not a copy of any
+- MobiDeck: Android (phones/tablets, also keyboard/gamepad; minSdk 24) and iOS app, Kotlin +
+  Compose Multiplatform. Screens are shared: `:shared:app` commonMain; Android shell `:androidApp`,
+  iOS host `iosApp/` (see `docs/kmp-architecture.md`). Dark-only UI inspired by handheld gaming consoles. Original, not a copy of any
   vendor's branding, font or artwork.
 - Design system: `shared/designsystem/src/commonMain/kotlin/dev/youdroid/mobideck/designsystem/` (Compose Multiplatform: Android + iOS + desktop)
   (`theme/` tokens, `foundation/DeckIndication`, `icon/DeckIcons`, `component/Deck*`).
-  Showcase: `ui/catalog/DesignSystemCatalog.kt`.
+  Showcase: `shared/app/src/commonMain/kotlin/dev/youdroid/mobideck/ui/catalog/DesignSystemCatalog.kt`.
 - **Material is banned** (excluded in Gradle and guarded by `NoMaterialTest`). Never propose a
   Material component, `MaterialTheme`, ripple or `Icons.*`. Propose a Deck component or token.
 - Screenshots: `adb devices`, then

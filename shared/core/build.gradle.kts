@@ -1,8 +1,11 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // MobiDeck core: domain (pure models, ports, rules) + data (wire protocol, transports, relay).
 // commonMain must stay free of platform APIs: it is shared by the Android app, the iOS app and a
 // future Compose Desktop companion (the `desktop` JVM target).
+// ktorMain / ktorTest sit between common and the iOS + desktop targets only: the common Ktor
+// transport (KtorDeckSocketFactory) never reaches Android, which ships OkHttpDeckSocketFactory.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kotlin.multiplatform.library)
@@ -23,6 +26,16 @@ kotlin {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
     }
 
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("ktor") {
+                group("ios")
+                withJvm() // the desktop target
+            }
+        }
+    }
+
     compilerOptions {
         optIn.add("kotlin.uuid.ExperimentalUuidApi")
         optIn.add("kotlin.concurrent.atomics.ExperimentalAtomicApi")
@@ -35,6 +48,8 @@ kotlin {
             implementation(libs.kotlinx.atomicfu)
             implementation(libs.kotlinx.serialization.json)
             api(libs.okio)
+        }
+        getByName("ktorMain").dependencies {
             api(libs.ktor.client.core) // KtorDeckSocketFactory / deckHttpClient take Ktor types
             implementation(libs.ktor.client.websockets)
         }
@@ -52,8 +67,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
-            // Android ships OkHttpDeckSocketFactory; Ktor's OkHttp engine is only for the host tests
-            // that run every transport suite on KtorDeckSocketFactory as well.
+            // Android ships OkHttpDeckSocketFactory and no Ktor at all (see ktorMain).
             implementation(libs.okhttp)
         }
         iosMain.dependencies {
@@ -62,11 +76,19 @@ kotlin {
         getByName("desktopMain").dependencies {
             implementation(libs.ktor.client.okhttp)
         }
-        getByName("androidHostTest").dependencies {
-            implementation(libs.junit)
-            implementation(libs.okhttp)
-            implementation(libs.okhttp.mockwebserver)
-            implementation(libs.ktor.client.okhttp)
+        getByName("androidHostTest") {
+            // The MockWebServer suites also run on KtorDeckSocketFactory over Ktor's OkHttp engine
+            // (the code path iOS takes above its engine). ktorMain is compiled into these host tests
+            // only, never into the Android library.
+            kotlin.srcDir("src/ktorMain/kotlin")
+            dependencies {
+                implementation(libs.junit)
+                implementation(libs.okhttp)
+                implementation(libs.okhttp.mockwebserver)
+                implementation(libs.ktor.client.core)
+                implementation(libs.ktor.client.websockets)
+                implementation(libs.ktor.client.okhttp)
+            }
         }
     }
 }

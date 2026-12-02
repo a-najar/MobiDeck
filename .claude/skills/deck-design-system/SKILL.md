@@ -1,6 +1,6 @@
 ---
 name: deck-design-system
-description: MobiDeck's custom, Material-free Compose design system (DeckTheme) with a handheld-gaming-console look. Use whenever building or changing any UI in MobiDeck — screens, components, colours, typography, spacing, icons, focus/press feedback — or reviewing UI code. Covers the token model, the component catalogue, how to add a component, and the hard "no Material" rule.
+description: MobiDeck's custom, Material-free Compose Multiplatform design system (DeckTheme, module :shared:designsystem, Android + iOS + desktop) with a handheld-gaming-console look. Use whenever building or changing any UI in MobiDeck — screens, components, colours, typography, spacing, icons, focus/press feedback — or reviewing UI code. Covers the token model, the component catalogue, how to add a component, and the hard "no Material" rule.
 ---
 
 # Deck design system — MobiDeck
@@ -21,7 +21,7 @@ with blue glow plus a slight scale-up, shoulder-button tabs (L1/R1) and a button
 | Rule | Enforced by |
 |---|---|
 | No `androidx.compose.material*` artifact on any classpath | `configurations.configureEach { exclude(...) }` in the root `build.gradle.kts` (every subproject, every target). Imports fail to compile |
-| No Material imports, no `Theme.Material*` XML parent | `NoMaterialTest` (unit test) |
+| No Material imports, no `Theme.Material*` XML parent | `NoMaterialTest` (`:shared:designsystem` androidHostTest; scans every `*Main` source set) |
 | Text/surface colour roles meet WCAG AA | `DeckColorsContrastTest`. **Fix the token, never lower the threshold** |
 
 Consequences: no `MaterialTheme`, `Scaffold`, `Text`, `Button`, `Icon`, `Switch`, `Card`,
@@ -31,8 +31,13 @@ equivalents below. If you need something that doesn't exist, **build a Deck comp
 
 ## 2. Where things live
 
+The design system is its own Compose Multiplatform module, `:shared:designsystem`
+(android, iOS, desktop JVM), under
+`shared/designsystem/src/commonMain/kotlin/dev/youdroid/mobideck/designsystem/`. The catalog and
+every screen live in `:shared:app` (`shared/app/src/commonMain/kotlin/dev/youdroid/mobideck/ui/`).
+
 ```
-designsystem/
+designsystem/                                  (:shared:designsystem, commonMain)
   theme/       DeckColors, DeckTypography, DeckShapes, DeckDimens (spacing/sizes/motion),
                DeckTheme (CompositionLocals + `object DeckTheme` accessors)
   foundation/  DeckIndication: press / hover / focus feedback, replaces the ripple
@@ -46,11 +51,12 @@ designsystem/
                DeckPageIndicator (page dots), DeckFolderBar (open-folder back + breadcrumb),
                DeckTextField, DeckCodeField,
                DeckSpinner, DeckBanner, DeckProgressBar (v1.6 transfers)
-ui/catalog/    DesignSystemCatalog: living showcase of every component (preview-only now;
+ui/catalog/    (:shared:app, commonMain) DesignSystemCatalog: living showcase of every component (preview-only now;
                the app starts on ui/remote/RemoteDeckRoute)
 ```
 
-`designsystem/` must never import from `ui/` or any feature package. It's a leaf library.
+`designsystem/` must never import from `ui/` or any feature package. It's a leaf library, and it
+stays free of Android-only APIs (it must compile for iOS and the desktop JVM target).
 
 ## 3. Tokens: always read through `DeckTheme`
 
@@ -150,7 +156,7 @@ add `material-icons-*`. Draw the icon or bring an SVG converted to path data.
   (play, pause, stop, skip, seek) and the record / run dots, which are filled *and* stroked so
   their corners round like the lines. Keep each icon optically centred in the 24 grid.
 - Review the whole set in `DeckSymbolsPreview` / the catalog's "Key icons" grid
-  (`android preview render "?:app" --fqn=…DeckSymbolsKt.DeckSymbolsPreview`) after any change.
+  (`android preview render "?:shared:designsystem" --fqn=…DeckSymbolsKt.DeckSymbolsPreview`) after any change.
 - **No emoji in built-in UI.** Emoji render differently per device and clash with the
   monochrome line style. Emoji survive only as a user-authored `glyph` fallback.
 
@@ -179,10 +185,12 @@ override image → override icon → layout art; override label replaces the lay
 
 ## 7. Window / platform
 
-- `themes.xml` uses `android:Theme.NoTitleBar` (not `Theme.Material*`) with
+- Android (`:androidApp`): `androidApp/src/main/res/values/themes.xml` uses `android:Theme.NoTitleBar` (not `Theme.Material*`) with
   `windowDrawsSystemBarBackgrounds=true` and transparent bars. Without that flag the
   old base theme blocks edge-to-edge.
-- `MainActivity` calls `enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), …)`; `DeckScaffold`
+- iOS (`iosApp/`): the SwiftUI host shows `:shared:app`'s `MainViewController()`; the same
+  `DeckScaffold` insets handling applies, and there is no Material on that side either.
+- `:androidApp`'s `MainActivity` calls `enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), …)`; `DeckScaffold`
   paints the bars and pads by `WindowInsets.safeDrawing`.
 - The `edge-to-edge` skill's Material-component advice does **not** apply here. Use its
   insets guidance with `DeckScaffold` / `windowInsetsPadding`.
@@ -203,7 +211,7 @@ the pager and the rail use `profile.visiblePages`. An open folder replaces the p
 open, zoom out on leave, `DeckTheme.motion.contentDurationMs` / `pageAwayScale`) under a
 `DeckFolderBar` whose back button is always there, so a folder is never a dead end; a folder page
 without a Back key also gets one drawn in slot 0 when that slot is free. System Back leaves the
-innermost folder. Navigation logic lives in `domain/remote/DeckNavigation.kt` (pure, JVM-tested),
+innermost folder. Navigation logic lives in `:shared:core`'s `domain/remote/DeckNavigation.kt` (pure, commonTest),
 the composable in `ui/remote/FolderNavigation.kt`. A follow-app `showPage` jump animates through
 the same pager scroll as the rail chevrons.
 
@@ -234,7 +242,7 @@ everywhere else:
   scroll so focus rings aren't clipped.
 - **Pure logic in `domain/remote`.** Gesture recognition (`TrackpadGestureRecognizer`), the
   acceleration curve (`PointerAcceleration`) and keyboard diffing (`RemoteTyping`) are plain
-  Kotlin with JVM tests, and the composable only feeds them events. Pointer and scroll messages
+  Kotlin in `:shared:core` with commonTest tests, and the composable only feeds them events. Pointer and scroll messages
   are coalesced to 60/s or fewer in `WebSocketDeckRemote`, not in the UI.
 - **Previews.** Gate IME and focus side effects on `LocalInspectionMode`, because the preview
   renderer draws a soft keyboard for any focused text field.
@@ -271,4 +279,4 @@ appears as a `DeckBanner(tone = Error)`. Nothing happens until the user taps Pai
 - [ ] Focus traversal works with D-pad; tile rows padded for scale + glow
 - [ ] Contrast test updated for any new colour role
 - [ ] Component appears in `DesignSystemCatalog`
-- [ ] `./gradlew :shared:designsystem:testAndroidHostTest :shared:app:testAndroidHostTest :androidApp:lintDebug` passes (see docs/kmp-architecture.md)
+- [ ] `./gradlew :shared:designsystem:allTests :shared:app:testAndroidHostTest :shared:app:iosSimulatorArm64Test :androidApp:lintDebug` passes (see docs/kmp-architecture.md)
