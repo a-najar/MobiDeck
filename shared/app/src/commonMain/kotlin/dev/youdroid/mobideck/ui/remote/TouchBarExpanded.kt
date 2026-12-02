@@ -93,8 +93,9 @@ internal fun TouchBarExpanded(
             if (strip.functionKeys) {
                 StripTextButton(stringResource(Res.string.strip_fn), selected = fnMode, enabled = enabled, large = true) { fnMode = !fnMode }
             }
-            StripSurface(onClick = onCollapse, clickLabel = stringResource(Res.string.strip_collapse), compact = true) {
-                DeckIcon(DeckIcons.ChevronRight, stringResource(Res.string.strip_collapse), modifier = Modifier.rotate(90f), tint = DeckTheme.colors.textPrimary)
+            val collapse = stringResource(Res.string.strip_collapse)
+            StripSurface(onClick = onCollapse, clickLabel = collapse, contentDescription = collapse, compact = true) {
+                DeckIcon(DeckIcons.ChevronRight, contentDescription = null, modifier = Modifier.rotate(90f), tint = DeckTheme.colors.textPrimary)
             }
         }
 
@@ -131,7 +132,7 @@ private fun LargeAppRegion(strip: TouchStrip, images: Map<String, ByteArray>, en
                 is StripItem.Scrubber -> Row(horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
                     item.entries.forEach { entry ->
                         StripButton(entry, images, enabled, onPress, modifier = Modifier.width(sizes.expandedButton)) {
-                            StripFace(entry, images, iconSize = sizes.expandedIcon)
+                            StripFace(entry, images, iconSize = sizes.expandedIcon, iconDescription = null)
                         }
                     }
                 }
@@ -146,7 +147,7 @@ private fun LargeAppRegion(strip: TouchStrip, images: Map<String, ByteArray>, en
 private fun LabelledStripButton(item: StripItem.Button, images: Map<String, ByteArray>, enabled: Boolean, onPress: (String) -> Unit, modifier: Modifier) {
     StripButton(item, images, enabled, onPress, modifier = modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xxs)) {
-            StripFace(item, images, iconSize = DeckTheme.sizes.expandedIcon)
+            StripFace(item, images, iconSize = DeckTheme.sizes.expandedIcon, iconDescription = null)
             if (item.label.isNotBlank() && (item.iconName != null || item.imageHash != null || item.glyph != null)) {
                 DeckText(item.label, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, maxLines = 1, textAlign = TextAlign.Center)
             }

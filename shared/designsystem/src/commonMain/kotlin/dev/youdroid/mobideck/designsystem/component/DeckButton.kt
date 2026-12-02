@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.youdroid.mobideck.designsystem.foundation.rememberDeckIndication
 import dev.youdroid.mobideck.designsystem.theme.DeckColors
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
@@ -73,7 +75,11 @@ fun DeckButton(
     }
 }
 
-/** Square icon-only button (top bar actions). [contentDescription] is required: there is no label. */
+/**
+ * Square icon-only button (top bar actions). [contentDescription] is required: there is no label.
+ * It is set on the clickable node itself (the icon is decorative), so VoiceOver and TalkBack announce
+ * it as the button's name rather than relying on merging a child image's description (F22).
+ */
 @Composable
 fun DeckIconButton(
     icon: ImageVector,
@@ -93,9 +99,10 @@ fun DeckIconButton(
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            ),
+            )
+            .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        DeckIcon(icon, contentDescription)
+        DeckIcon(icon, contentDescription = null)
     }
 }

@@ -39,5 +39,9 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
         }
+        // Compose UI (semantics) tests run on iOS: no Robolectric on the Android host, no Skiko runtime on desktop.
+        iosTest.dependencies {
+            implementation(libs.compose.ui.test)
+        }
     }
 }

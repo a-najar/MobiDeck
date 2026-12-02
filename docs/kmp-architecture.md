@@ -36,7 +36,7 @@ depends on the design system in production code (its `commonTest` uses it for on
 
 | Module | Plugins | What lives where |
 |---|---|---|
-| `:shared:core` | kotlin-multiplatform, `com.android.kotlin.multiplatform.library`, serialization | **commonMain**: `domain/remote/*` (models, ports `DeckRemote`/`PairingStore`/`DeckPreferences`/`KeyImageCache`/`DesktopDiscovery`, gestures, pacing, webcam state machine, relay domain), `data/remote/*` (`RemoteProtocol` codec, `WebSocketDeckRemote` over the `DeckSocketFactory` port, `KeyValuePairingStore`, `KeyValueDeckPreferences`, `DiskKeyImageCache` on okio, `DiscoveredDesktops`, relay `RelayWire`/`RelayRouter`/`RelayHub`), `data/storage/KeyValueStore` port + `wipeOnFreshInstall`. **androidMain**: `OkHttpDeckSocketFactory` (exposes OkHttp's real `queueSize()`, which webcam frame dropping and relay flow control need), `SharedPrefs*` stores (same prefs files and keys as before), `NsdDesktopDiscovery`, `DiskKeyImageCache(File)`. **iosMain**: `darwinDeckSocketFactory()`, `KeychainKeyValueStore`, `UserDefaultsKeyValueStore`, `BonjourDesktopDiscovery`, `IosDataStores`. **ktorMain** (iOS + desktop only, never Android): `KtorDeckSocketFactory`, `deckHttpClient` and the Ktor dependencies. **desktopMain**: `desktopDeckSocketFactory()` (Ktor OkHttp engine). Shared fakes: `src/testFixtures/kotlin` (added to `commonTest` of core **and** app). |
+| `:shared:core` | kotlin-multiplatform, `com.android.kotlin.multiplatform.library`, serialization | **commonMain**: `domain/remote/*` (models, ports `DeckRemote`/`PairingStore`/`DeckPreferences`/`KeyImageCache`/`DesktopDiscovery`, gestures, pacing, webcam state machine, relay domain), `data/remote/*` (`RemoteProtocol` codec, `WebSocketDeckRemote` over the `DeckSocketFactory` port, `KeyValuePairingStore`, `KeyValueDeckPreferences`, `DiskKeyImageCache` on okio, `DiscoveredDesktops`, relay `RelayWire`/`RelayRouter`/`RelayHub`), `data/storage/KeyValueStore` port + `wipeOnFreshInstall`, `SingleItemKeyValueStore` (a whole store in one item of the `SecureItems` port, so edits are atomic). **androidMain**: `OkHttpDeckSocketFactory` (exposes OkHttp's real `queueSize()`, which webcam frame dropping and relay flow control need), `SharedPrefs*` stores (same prefs files and keys as before), `NsdDesktopDiscovery`, `DiskKeyImageCache(File)`. **iosMain**: `darwinDeckSocketFactory()`, `KeychainKeyValueStore` (`SingleItemKeyValueStore` over `KeychainItems`), `UserDefaultsKeyValueStore`, `BonjourDesktopDiscovery`, `IosDataStores`. **ktorMain** (iOS + desktop only, never Android): `KtorDeckSocketFactory`, `deckHttpClient` and the Ktor dependencies. **desktopMain**: `desktopDeckSocketFactory()` (Ktor OkHttp engine). Shared fakes: `src/testFixtures/kotlin` (added to `commonTest` of core **and** app). |
 | `:shared:designsystem` | kotlin-multiplatform, android KMP library, compose compiler, `org.jetbrains.compose` | Everything in commonMain except the haptics actuals: Android `Vibrator`, iOS UIKit feedback generators, desktop no-op. |
 | `:shared:app` | kotlin-multiplatform, android KMP library, compose compiler, `org.jetbrains.compose` | **commonMain**: every screen (`ui/remote/*`, `ui/catalog/*`), the three ViewModels (JetBrains multiplatform lifecycle), `di/AppContainer` (common wiring of connections + relay), platform ports (`platform/PlatformServices`, `PlatformCapabilities`, `PlatformPermissions`, `DisplayControl`, `camera/QrScanner`, `camera/WebcamCamera`, `deeplink/DeepLinkInbox`), strings in `composeResources`. **androidMain**: `di/AndroidAppContainer` (`AppContainer(context, onRelayReady)`), `AppContainerOwner`, `platform/Android*`, CameraX/ZXing (`AndroidQrScanner`, `AndroidWebcamCamera`, `QrDecoder`, `JpegFrameEncoder`, `WebcamAnalyzer`), the few Android `R` strings `:androidApp` reads (`app_name`, `relay_*`). **iosMain**: `MainViewController()`, `handleDeepLink(url)`, `di/IosAppContainer`, `platform/Ios*` (AVFoundation QR scanner, permissions, idle timer), `platform/camera/IosWebcamCamera` + `WebcamCaptureSession` (AVFoundation webcam), `platform/relay/UIKitBackgroundTime`. commonMain also holds the relay background policy `platform/relay/RelayBackgroundKeeper` behind the `BackgroundTime` port. |
 | `:androidApp` | `com.android.application`, compose compiler | `MainActivity`, `MobiDeckApplication` (owns the container), `PairingDeepLink`, relay foreground service (`platform/relay/*`), manifest, launcher resources, network security config. |
@@ -89,16 +89,18 @@ a JDK (Android Studio's first) and calls `./gradlew :shared:app:embedAndSignAppl
 From the command line:
 
 ```sh
-xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator \
-  -destination 'platform=iOS Simulator,name=iPhone 17e' build
-# install + launch on a booted simulator
-xcrun simctl install booted <DerivedData>/Build/Products/Debug-iphonesimulator/MobiDeck.app
-xcrun simctl launch booted dev.youdroid.mobideck
-xcrun simctl openurl booted 'mobideck://pair?v=1&host=192.168.1.20&port=7710&id=srv&name=Mac&code=123456'
+iosApp/scripts/simulator.sh run        # build + install + launch on one simulator, by UDID
+iosApp/scripts/simulator.sh openurl 'mobideck://pair?v=1&host=127.0.0.1&port=7710&id=srv&name=Mac&code=123456'
+SIMULATOR_UDID=<udid> iosApp/scripts/simulator.sh run   # another simulator (`xcrun simctl list devices`)
+DRY_RUN=1 iosApp/scripts/simulator.sh run               # print the xcodebuild / simctl commands
 ```
 
-If several simulators share a name, pass `id=<udid>` in `-destination`. For a device build, set your
-team in `iosApp/Configuration/Config.xcconfig`.
+Always target a simulator by UDID (`-destination 'id=<udid>'`, `xcrun simctl … <udid>`), never by
+name or `booted`: three simulators on the dev Mac are named "iPhone 17e". The script defaults to the
+team's dev simulator `28A22BF7-2E7F-4FBF-913C-E3CF9F263407`; `SIMULATOR_UDID` overrides it, and also
+pins the Kotlin/Native simulator tests (`SIMULATOR_UDID=<udid> ./gradlew :shared:app:iosSimulatorArm64Test`;
+unset, Kotlin picks its default device). For a device build, set your team in
+`iosApp/Configuration/Config.xcconfig`.
 
 Info.plist declares the `mobideck` URL scheme, `NSBonjourServices` (`_mobideck._tcp`),
 `NSLocalNetworkUsageDescription`, `NSCameraUsageDescription`, `NSAllowsLocalNetworking` (plain
@@ -109,8 +111,8 @@ Info.plist declares the `mobideck` URL scheme, `NSBonjourServices` (`_mobideck._
 | Module | Tasks |
 |---|---|
 | `:shared:core` | `:shared:core:testAndroidHostTest` (common + JVM MockWebServer suites, also run over the Ktor client) · `:shared:core:desktopTest` · `:shared:core:iosSimulatorArm64Test` (the last two also run `ktorTest`, e.g. `KtorDeckSocketBackpressureTest`) |
-| `:shared:designsystem` | `:shared:designsystem:testAndroidHostTest` (incl. `NoMaterialTest`, `DeckSymbolsTest`) · `:shared:designsystem:desktopTest` · `:shared:designsystem:iosSimulatorArm64Test` |
-| `:shared:app` | `:shared:app:testAndroidHostTest` (incl. Android-only `QrDecoderTest`) · `:shared:app:iosSimulatorArm64Test` |
+| `:shared:designsystem` | `:shared:designsystem:testAndroidHostTest` (incl. `NoMaterialTest`, `DeckSymbolsTest`, `DeckSymbolsFormatJavaParityTest`) · `:shared:designsystem:desktopTest` · `:shared:designsystem:iosSimulatorArm64Test` (incl. Compose UI semantics tests) |
+| `:shared:app` | `:shared:app:testAndroidHostTest` (incl. Android-only `QrDecoderTest`) · `:shared:app:iosSimulatorArm64Test` (incl. `DeckAccessibilityLabelsTest`, a Compose UI test) |
 | `:androidApp` | `:androidApp:testDebugUnitTest` (`PairingDeepLinkTest`) |
 
 Compile checks for the other targets: `:shared:core:compileKotlinDesktop`,
@@ -119,7 +121,9 @@ Compile checks for the other targets: `:shared:core:compileKotlinDesktop`,
 
 Test conventions: pure tests live in `commonTest` and use `kotlin.test`. Backticked test names must
 not contain `,` `(` `)` (Kotlin/Native rejects them). Tests that need OkHttp `MockWebServer`, JUnit
-rules or real `SharedPreferences` stay in `androidHostTest`.
+rules or real `SharedPreferences` stay in `androidHostTest`. Compose UI tests (`runComposeUiTest`,
+`compose-ui-test`) live in `iosTest`: the Android host has no Robolectric. A Kotlin/Native test binary
+has no Keychain (`errSecNotAvailable`), so Keychain logic is tested through the `SecureItems` fake.
 
 ## Platform capability matrix
 
@@ -136,7 +140,7 @@ rules or real `SharedPreferences` stay in `androidHostTest`.
 | Haptics | `Vibrator` | UIKit impact / selection feedback generators |
 | Keep screen on while the deck shows | yes | yes (`idleTimerDisabled`) |
 | Immersive deck (hide system bars) | yes | **no** (TODO `IosDisplayControl`: needs `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden` from the host) |
-| Pairing secrets | SharedPreferences, excluded from backup | Keychain `AfterFirstUnlockThisDeviceOnly`, wiped on the first launch after an install |
+| Pairing secrets | SharedPreferences, excluded from backup | Keychain `AfterFirstUnlockThisDeviceOnly`, one item for the whole store (atomic edits; per-key items of older builds migrate on first read), wiped on the first launch after an install |
 | WebSocket transport | OkHttp (real send-queue size) | Ktor Darwin with rendezvous outgoing channels (`DECK_OUTGOING_FRAMES = 0`): `queueSize()` misses at most `DECK_HIDDEN_FRAMES = 2` frames (one in Ktor's outgoing processor, one being written by `NSURLSessionWebSocketTask`), within PROTOCOL.md's "about two frames"; `KtorDeckSocketBackpressureTest` checks it |
 | **Webcam mode (v1.5)** | yes | yes: `IosWebcamCamera` (AVCaptureSession → `AVCaptureVideoDataOutput` → `VTPixelTransferSession` scale → ImageIO JPEG q70, all CF objects released per frame → the common `WebcamFrameGate`/pacer); interruptions other than backgrounding report "camera failed"; `camera` announced. Simulator has no camera, so only verified to launch/build — real-device check pending (F17) |
 | **Clipboard / file relay between computers (v1.6)** | yes, dataSync foreground service | yes: while the app is open; a UIKit background task (`RelayBackgroundKeeper` + `UIKitBackgroundTime`) finishes an in-flight transfer, cancels it ~10 s before the background time runs out and holds the task until `ComputerRelay.queuedBytes()` is 0; `relay` announced. No `UIBackgroundModes` needed. The phone is a router only (protocol v1.6), so no phone clipboard / Files integration |
@@ -145,8 +149,10 @@ rules or real `SharedPreferences` stay in `androidHostTest`.
 
 - iOS Back is the Compose iOS edge-swipe through `NavigationBackHandler`; verified to compile, not yet
   exercised by hand on a device.
-- `KeychainKeyValueStore` applies an edit key by key (the Keychain has no transactions). Each write updates the item in place, or adds it when missing, and never deletes first; a crash in
-  the middle of `saveToken` is repaired by the next save.
+- `KeychainKeyValueStore` keeps the whole pairing store in one Keychain item (`mobideck.snapshot.v1`,
+  a JSON object of the logical keys), so an edit is one `SecItemUpdate`/`SecItemAdd` and atomic. While
+  the Keychain can't be read (before first unlock), reads return null and edits are dropped rather
+  than written over the stored state.
 - `BonjourDesktopDiscovery` uses the deprecated `NSNetServiceBrowser` (warnings suppressed);
   `NWBrowser` + `NWConnection` resolution is the long-term replacement.
 - iOS cannot read back a refused Local Network prompt. `IosPlatformPermissions` reports it granted;

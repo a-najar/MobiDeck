@@ -647,10 +647,17 @@ private fun star(): String {
     return points.mapIndexed { i, (x, y) -> "${if (i == 0) "M" else "L"}${n(x)} ${n(y)}" }.joinToString(" ") + " Z"
 }
 
-/** Two decimals, rounded half-up, `.` separator (was `String.format(Locale.US, "%.2f", value)`). */
-private fun n(value: Float): String {
+private fun n(value: Float): String = formatPathNumber(value)
+
+/**
+ * Two decimals, rounded half-up, `.` separator: byte-for-byte the old Android
+ * `String.format(Locale.US, "%.2f", value)`, so icon geometry is unchanged. A float times 100 is exact
+ * in a double, so this rounds the exact value, which is what Java does; checked against Java for every
+ * float in ±64 (`DeckSymbolsFormatJavaParityTest`). Negative zero keeps its sign, like Java (`-0.00`).
+ */
+internal fun formatPathNumber(value: Float): String {
     val hundredths = floor(abs(value.toDouble()) * HUNDRED + HALF).toLong()
-    val sign = if (value < 0f) "-" else ""
+    val sign = if (value.toRawBits() < 0) "-" else ""
     return "$sign${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')}"
 }
 

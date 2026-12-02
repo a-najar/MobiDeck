@@ -34,9 +34,14 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   migration — but verify Android NSD and iOS Bonjour once it advertises.
 - [ ] **F6. Bonjour on iOS uses deprecated `NSNetServiceBrowser`, IPv4 only.** Move to
   `NWBrowser` + `NWConnection` resolution; keep IPv4 preference.
-- [ ] **F7. Keychain edits are not atomic.** `KeychainKeyValueStore` applies an edit key by key; a
-  crash mid-`saveToken` can leave token saved but computers list stale (self-heals on next save).
-  Consider one Keychain item holding the serialized pairing blob.
+- [x] **F7. Keychain edits are atomic** — `KeychainKeyValueStore` is now `SingleItemKeyValueStore`
+  (commonMain) over the `SecureItems` port (`KeychainItems`): the whole store is one Keychain item
+  (`mobideck.snapshot.v1`, JSON of the same logical keys), so an edit is one write. Per-key items of
+  older builds migrate on first read (deleted only after the snapshot is written; crash leftovers
+  dropped next launch); a locked/unreadable Keychain is never overwritten. Also fixed a crash: NSLog
+  with a Kotlin `String` as `%@` segfaulted on any failed Keychain call. `SingleItemKeyValueStoreTest`
+  (fake, all targets) + `KeychainKeyValueStoreTest` (iosTest; the test binary has no Keychain, so it
+  checks the failure path).
 - [x] **F8. Webcam mode on iOS** — `IosWebcamCamera` / `WebcamCaptureSession` (AVFoundation) behind
   the common `WebcamCamera` port; `webcam = true`, `camera` announced; `NSCameraUsageDescription`
   covers Webcam mode. Real-device check is F17.
@@ -59,13 +64,17 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   `:androidApp`, `iosApp/`), source sets and current test tasks; rules unchanged.
 - [ ] **F13. Xcode linker warning.** Compose's ICU is built for iOS sim 18.5; app deploys to 17.0.
   Either raise the deployment target to 18 or accept the warning.
-- [ ] **F14. Simulator name collision.** Three simulators are named "iPhone 17e"; scripts should
-  target by UDID (`28A22BF7-…`).
+- [x] **F14. Simulator name collision** — `iosApp/scripts/simulator.sh` (build / install / launch /
+  openurl, `DRY_RUN=1`) targets `28A22BF7-2E7F-4FBF-913C-E3CF9F263407` by UDID or `SIMULATOR_UDID`;
+  `SIMULATOR_UDID` also pins the Gradle `iosSimulatorArm64Test` device; `kmp-architecture.md` no
+  longer uses `name=iPhone 17e` / `booted`.
 - [x] **F15. Real locks for the frame pacer on Kotlin/Native.** `CameraFramePacer` /
   `FrameRateMeter` already use atomicfu's lock (real on Native, `synchronized` on the JVM);
   `WebcamConcurrencyTest` (core commonTest, 8 threads) proves it on iOS — it fails with the lock removed.
-- [ ] **F16. DeckSymbols formatting.** Replacing `String.format` may differ by 0.01 in rare
-  rounding cases from the old Java output — add a snapshot test if icon geometry matters.
+- [x] **F16. DeckSymbols formatting** — compared with `String.format(Locale.US, "%.2f")` for every
+  float in ±64: only `-0.0` differed (`0.00` vs `-0.00`), now fixed. `formatPathNumber` is covered by
+  a golden table on every target (`DeckSymbolsFormatTest`) and a JVM parity test against Java
+  (`DeckSymbolsFormatJavaParityTest`: every x.xx5 boundary ±1 ulp in ±32 + a ~1M-float sweep).
 
 ## Found during release step 4 (2026-12-02)
 
@@ -89,8 +98,14 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 - [ ] **F21. Desktop JVM Ktor OkHttp engine still buffers outgoing frames without limit** inside
   OkHttp (documented in `KtorDeckSocket`). Matters for the Compose Desktop companion (step 7) if it
   ever sends webcam/relay data as a client.
-- [ ] **F22. Unlabelled rail button (a11y).** The rail's bottom chevron (next page / expand) has no
-  content description (VoiceOver reads only "button"), seen via `idb ui describe-all`.
+- [x] **F22. Unlabelled rail button (a11y)** — `DeckIconButton` (rail chevrons, power, settings, …)
+  now sets its description on the clickable node (icon decorative) instead of relying on merging the
+  child image's; same for the strip's expand / collapse / close-slider buttons and strip buttons
+  whose face is an icon or image (`StripSurface(contentDescription)`, `iconFaceName`). Audit test
+  `DeckAccessibilityLabelsTest` (app iosTest, landscape + portrait deck with strip) fails on any
+  clickable node with no own description and no text; `DeckIconButtonSemanticsTest` (designsystem).
+  Still to confirm with VoiceOver / `idb ui describe-all` on the simulator. Not changed: a deck key
+  with a blank label and only an icon is named by its click label only.
 
 ## Fixed after the step-4 review (2026-12-02)
 

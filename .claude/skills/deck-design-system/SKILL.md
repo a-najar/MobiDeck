@@ -130,7 +130,7 @@ so `DeckText` inside a primary button is automatically `onAccent`.
    `toggleable`, `selectable`, `Canvas`). Every value comes from `DeckTheme`; new values become tokens.
 4. Interactive → `rememberDeckIndication(shape)`, correct `Role`, ≥ 48dp target, disabled =
    `alpha(DeckTheme.motion.disabledAlpha)` + `enabled = false`.
-5. Semantics: icon-only controls require a `contentDescription`; headers use `heading()`.
+5. Semantics: icon-only controls require a `contentDescription`, set on the clickable node itself (the icon inside is decorative, `contentDescription = null`) — VoiceOver reads a bare "button" otherwise (F22); headers use `heading()`.
 6. Animate with `DeckTheme.motion` durations; read per-frame values in `graphicsLayer` /
    `offset {}` / `drawBehind` lambdas.
 7. Variants are an `enum` (`DeckButtonVariant`), not boolean flags.

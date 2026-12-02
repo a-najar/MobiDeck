@@ -73,6 +73,10 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
         }
+        // Compose UI (semantics) tests run on iOS: the Android host has no Robolectric.
+        iosTest.dependencies {
+            implementation(libs.compose.ui.test)
+        }
     }
 }
 

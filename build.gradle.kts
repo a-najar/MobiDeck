@@ -11,7 +11,15 @@ plugins {
 // MobiDeck ships its own design system (DeckTheme). Material must never reach any classpath on any
 // target, not even transitively — this makes an accidental `import androidx.compose.material3.*`
 // a compile error everywhere (Android, iOS, desktop). NoMaterialTest backs it up with readable output.
+// F14: several simulators share a name on the dev Mac. SIMULATOR_UDID pins the Kotlin/Native
+// simulator tests (`:shared:*:iosSimulatorArm64Test`) to one device; unset, Kotlin's default is used.
+val simulatorUdid: String? = providers.environmentVariable("SIMULATOR_UDID").orNull
 subprojects {
+    if (simulatorUdid != null) {
+        tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+            device.set(simulatorUdid)
+        }
+    }
     configurations.configureEach {
         exclude(group = "androidx.compose.material")
         exclude(group = "androidx.compose.material3")

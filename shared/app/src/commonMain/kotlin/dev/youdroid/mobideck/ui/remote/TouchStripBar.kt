@@ -58,6 +58,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import dev.youdroid.mobideck.resources.*
@@ -121,14 +123,16 @@ internal fun TouchStripBar(
     }
 
     val expandButton = @Composable { buttonModifier: Modifier ->
+        val expand = stringResource(Res.string.strip_expand)
         StripSurface(
             onClick = onExpandBar,
-            clickLabel = stringResource(Res.string.strip_expand),
+            clickLabel = expand,
+            contentDescription = expand,
             enabled = enabled,
             compact = true,
             modifier = buttonModifier,
         ) {
-            DeckIcon(DeckIcons.ChevronRight, stringResource(Res.string.strip_expand), modifier = Modifier.rotate(-90f), tint = DeckTheme.colors.textPrimary)
+            DeckIcon(DeckIcons.ChevronRight, contentDescription = null, modifier = Modifier.rotate(-90f), tint = DeckTheme.colors.textPrimary)
         }
     }
     val leading = @Composable {
@@ -335,12 +339,13 @@ internal fun StripButton(
     onPress: (String) -> Unit,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit = { StripFace(item, images) },
+    content: @Composable BoxScope.() -> Unit = { StripFace(item, images, iconDescription = null) },
 ) {
     StripSurface(
         modifier = modifier,
         onClick = { onPress(item.id) },
         clickLabel = item.label.ifBlank { null },
+        contentDescription = item.iconFaceName(images),
         enabled = enabled,
         compact = compact,
         content = content,
@@ -366,6 +371,7 @@ private fun SliderControl(
     StripSurface(
         onClick = { onExpand(slider.id) },
         clickLabel = slider.label.ifBlank { null },
+        contentDescription = slider.iconFaceName(images),
         enabled = enabled,
         modifier = modifier.pointerInput(enabled, rangePx) {
             if (!enabled) return@pointerInput
@@ -402,7 +408,7 @@ private fun SliderControl(
                     .background(DeckTheme.colors.accent, DeckTheme.shapes.medium),
             )
         }
-        StripFace(slider, images)
+        StripFace(slider, images, iconDescription = null)
     }
 }
 
@@ -415,7 +421,7 @@ private fun RowScope.ExpandedSlider(
     onClose: () -> Unit,
 ) {
     val close = stringResource(Res.string.strip_close_slider)
-    StripSurface(onClick = onClose, clickLabel = close, compact = true) { StripIcon("close", close) }
+    StripSurface(onClick = onClose, clickLabel = close, contentDescription = close, compact = true) { StripIcon("close", close) }
     Box(Modifier.size(DeckTheme.sizes.minTouchTarget), contentAlignment = Alignment.Center) { StripFace(slider, images) }
     DeckSlider(
         value = slider.value,
@@ -451,13 +457,15 @@ internal fun StripTextButton(text: String, selected: Boolean, enabled: Boolean, 
 
 /**
  * A Touch Bar key: dark rounded rectangle on the black strip; accent when selected. Sinks with
- * the same spring as deck keys while pressed.
+ * the same spring as deck keys while pressed. Icon-only keys pass [contentDescription]: it names the
+ * clickable node itself, so screen readers don't announce a bare "button" (F22).
  */
 @Composable
 internal fun StripSurface(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     clickLabel: String? = null,
+    contentDescription: String? = null,
     enabled: Boolean = true,
     selected: Boolean = false,
     compact: Boolean = false,
@@ -486,6 +494,7 @@ internal fun StripSurface(
             onClick = onClick,
         )
     }
+    val description = if (contentDescription == null) Modifier else Modifier.semantics { this.contentDescription = contentDescription }
     Box(
         modifier
             .graphicsLayer {
@@ -496,30 +505,49 @@ internal fun StripSurface(
             .fillMaxHeight()
             .background(if (selected) DeckTheme.colors.accent else DeckTheme.colors.stripButton, DeckTheme.shapes.medium)
             .then(clickable)
+            .then(description)
             .padding(horizontal = DeckTheme.spacing.sm),
         contentAlignment = Alignment.Center,
         content = content,
     )
 }
 
-/** Image → named icon → glyph → label: the v1.3 precedence. */
+/**
+ * Image → named icon → glyph → label: the v1.3 precedence. Inside a button the button carries the
+ * name ([iconFaceName]), so it passes [iconDescription] = null and the picture is decorative.
+ */
 @Composable
-internal fun StripFace(item: StripItem, images: Map<String, ByteArray>, iconSize: Dp = DeckTheme.sizes.icon) {
+internal fun StripFace(
+    item: StripItem,
+    images: Map<String, ByteArray>,
+    iconSize: Dp = DeckTheme.sizes.icon,
+    iconDescription: String? = item.label.ifBlank { item.id },
+) {
     val image by rememberDecodedImage(item.imageHash, item.imageHash?.let(images::get))
     val bitmap = image
     val symbol = deckSymbol(item.iconName)
     when {
-        bitmap != null -> Image(bitmap, item.label, contentScale = ContentScale.Fit, modifier = Modifier.size(maxOf(iconSize, DeckTheme.sizes.stripIcon)))
-        symbol != null -> DeckIcon(symbol, item.label.ifBlank { item.id }, tint = DeckTheme.colors.textPrimary, size = iconSize)
+        bitmap != null -> Image(bitmap, iconDescription, contentScale = ContentScale.Fit, modifier = Modifier.size(maxOf(iconSize, DeckTheme.sizes.stripIcon)))
+        symbol != null -> DeckIcon(symbol, iconDescription, tint = DeckTheme.colors.textPrimary, size = iconSize)
         item.glyph != null -> DeckText(item.glyph!!, style = DeckTheme.typography.heading, color = DeckTheme.colors.textPrimary)
         else -> DeckText(item.label, style = DeckTheme.typography.label, color = DeckTheme.colors.textPrimary, maxLines = 1)
     }
 }
 
+/**
+ * The name a button needs when its face is a picture (image or named icon): a text face names the
+ * button itself, a picture can't (F22: VoiceOver read a bare "button").
+ */
+internal fun StripItem.iconFaceName(images: Map<String, ByteArray>): String? {
+    val pictureFace = imageHash?.let(images::containsKey) == true || deckSymbol(iconName) != null
+    return if (pictureFace) label.ifBlank { id } else null
+}
+
+/** The symbol [name], decorative (the surface carries the name), or [description] as text without the symbol. */
 @Composable
 private fun StripIcon(name: String, description: String) {
     val symbol = deckSymbol(name)
-    if (symbol != null) DeckIcon(symbol, description, tint = DeckTheme.colors.textPrimary)
+    if (symbol != null) DeckIcon(symbol, contentDescription = null, tint = DeckTheme.colors.textPrimary)
     else DeckText(description, style = DeckTheme.typography.label, color = DeckTheme.colors.textPrimary)
 }
 
