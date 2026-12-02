@@ -179,9 +179,18 @@ internal fun PairingPane(state: ConnectionState.NeedsPairing, code: String, acti
     }
 }
 
-/** Explains why we need local-network access before the system prompt appears. */
+/**
+ * Explains why we need local-network access: before the system prompt appears, after it was
+ * refused, or when the OS blocks it (iOS Local Network switch, see [LocalNetworkProblem]).
+ */
 @Composable
-internal fun LocalNetworkPermissionScreen(denied: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit) {
+internal fun LocalNetworkPermissionScreen(
+    problem: LocalNetworkProblem,
+    onRequest: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val blocked = problem == LocalNetworkProblem.BlockedBySystem
     DeckScaffold {
         CenteredColumn(alignCenter = true, scrollable = true) {
             DeckIcon(DeckIcons.Computer, contentDescription = null, size = DeckTheme.sizes.spinner)
@@ -191,21 +200,39 @@ internal fun LocalNetworkPermissionScreen(denied: Boolean, onRequest: () -> Unit
                 textAlign = TextAlign.Center,
             )
             DeckText(
-                stringResource(Res.string.remote_permission_body),
+                stringResource(if (blocked) Res.string.remote_permission_body_blocked else Res.string.remote_permission_body),
                 color = DeckTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
-            if (denied) DeckBanner(stringResource(Res.string.remote_permission_denied), tone = DeckBannerTone.Warning)
-            DeckButton(stringResource(Res.string.remote_permission_grant), onClick = onRequest)
-            if (denied) {
-                DeckButton(
-                    stringResource(Res.string.remote_permission_settings),
-                    onClick = onOpenSettings,
-                    variant = DeckButtonVariant.Secondary,
-                )
+            when (problem) {
+                LocalNetworkProblem.NotAsked -> PermissionPromptButtons(denied = false, onRequest, onOpenSettings)
+                LocalNetworkProblem.Denied -> PermissionPromptButtons(denied = true, onRequest, onOpenSettings)
+                LocalNetworkProblem.BlockedBySystem -> BlockedBySystemButtons(onRetry, onOpenSettings)
             }
         }
     }
+}
+
+/** Android: the runtime permission can be asked again; Settings once it was refused. */
+@Composable
+private fun PermissionPromptButtons(denied: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit) {
+    if (denied) DeckBanner(stringResource(Res.string.remote_permission_denied), tone = DeckBannerTone.Warning)
+    DeckButton(stringResource(Res.string.remote_permission_grant), onClick = onRequest)
+    if (denied) {
+        DeckButton(
+            stringResource(Res.string.remote_permission_settings),
+            onClick = onOpenSettings,
+            variant = DeckButtonVariant.Secondary,
+        )
+    }
+}
+
+/** iOS: there is no prompt to show again; only the Settings switch helps. Returning re-checks by itself. */
+@Composable
+private fun BlockedBySystemButtons(onRetry: () -> Unit, onOpenSettings: () -> Unit) {
+    DeckBanner(stringResource(Res.string.remote_permission_blocked), tone = DeckBannerTone.Warning)
+    DeckButton(stringResource(Res.string.remote_permission_settings), onClick = onOpenSettings)
+    DeckButton(stringResource(Res.string.remote_try_again), onClick = onRetry, variant = DeckButtonVariant.Secondary)
 }
 
 /** Readable-width column, centred on wide screens. */

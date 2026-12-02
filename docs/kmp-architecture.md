@@ -136,7 +136,7 @@ has no Keychain (`errSecNotAvailable`), so Keychain logic is tested through the 
 | Pairing: manual address + code | yes | yes |
 | Pairing: `mobideck://` deep link | intent filter (`PairingDeepLink`) | `CFBundleURLTypes` + SwiftUI `onOpenURL` → `handleDeepLink` |
 | Pairing: QR scan | CameraX + ZXing | AVFoundation `AVCaptureMetadataOutput` (no camera on the simulator: black preview) |
-| Discovery `_mobideck._tcp` | NSD | `NSNetServiceBrowser` (IPv4 only); manual entry if local-network access is denied |
+| Discovery `_mobideck._tcp` | NSD | Network.framework `nw_browser` + IPv4-only `nw_connection` resolution; a refused Local Network shows the local-network explainer (`DiscoveryState.LocalNetworkDenied`) |
 | Haptics | `Vibrator` | UIKit impact / selection feedback generators |
 | Keep screen on while the deck shows | yes | yes (`idleTimerDisabled`) |
 | Immersive deck (hide system bars) | yes | yes (`IosDisplayControl` → `SystemBarsRequests` → SwiftUI `.statusBarHidden` + `.persistentSystemOverlays(.hidden)`) |
@@ -153,11 +153,13 @@ has no Keychain (`errSecNotAvailable`), so Keychain logic is tested through the 
   a JSON object of the logical keys), so an edit is one `SecItemUpdate`/`SecItemAdd` and atomic. While
   the Keychain can't be read (before first unlock), reads return null and edits are dropped rather
   than written over the stored state.
-- `BonjourDesktopDiscovery` uses the deprecated `NSNetServiceBrowser` (warnings suppressed);
-  `NWBrowser` + `NWConnection` resolution is the long-term replacement.
+- `BonjourDesktopDiscovery` resolves a service by opening an IPv4 TCP `nw_connection` to it and
+  cancelling it once ready, so the companion sees a short connection without a WebSocket upgrade.
 - iOS cannot read back a refused Local Network prompt. `IosPlatformPermissions` reports it granted;
-  instead `PlatformCapabilities.silentLocalNetworkDenial` adds a Settings hint under "Couldn't reach".
-  Detecting the denial itself (`nw_browser` policy-denied state) still needs a device to verify.
+  the Bonjour browse detects the refusal (`nw_browser` waiting/failed with `-65570 PolicyDenied` /
+  `-65555 NoAuth`) and reports `DiscoveryState.LocalNetworkDenied`, which shows the same
+  `LocalNetworkPermissionScreen` as Android. `PlatformCapabilities.silentLocalNetworkDenial` still
+  adds a Settings hint under "Couldn't reach". The error codes still need a device to confirm.
 - Android ships no Ktor at all. `KtorDeckSocket` and the Ktor dependencies live in `:shared:core`'s
   `ktorMain` source set, shared only by the iOS targets and `desktop` (an extension of the default
   hierarchy template); its tests are in `ktorTest`. The Android host tests compile `ktorMain` in

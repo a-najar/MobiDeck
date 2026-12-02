@@ -30,10 +30,12 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   controller's `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden` and request the updates
   (the Compose controller is a child, so its own preferences are never read). Tests:
   `SystemBarsRequestsTest`, `SystemBarsTest` (iOS). Visual check on the simulator still to do.
-- [ ] **F3. Refused Local Network permission (iOS).** Today the user only sees a Settings hint
-  under "Couldn't reach". Detect the denied state (NWBrowser/NSNetServiceBrowser error
-  `-65555 NoAuth` / `kDNSServiceErr_PolicyDenied`) and show the same dedicated explainer Android
-  shows, with an "Open Settings" action. Needs a real iPhone to confirm the reported error.
+- [x] **F3. Refused Local Network permission (iOS)** — `nw_browser` waiting/failed with DNS error
+  `-65570 PolicyDenied` / `-65555 NoAuth` → `DiscoveryState.LocalNetworkDenied` on the common
+  `DesktopDiscovery` port (pure `browserReaction`, `BonjourBrowserStatesTest`) →
+  `RemoteDeckUiState.localNetworkBlocked` → `localNetworkProblem()` shows the same
+  `LocalNetworkPermissionScreen` as Android (`BlockedBySystem`: Open settings + Try again; re-browses
+  on resume). Reported error codes still to confirm on a real iPhone (F4).
 - [ ] **F4. Real-device pass on iPhone.** Not testable on the simulator: Local Network prompt,
   Bonjour browse, Keychain persistence across launches, QR scan via AVFoundation (incl. landscape
   rotation + the dropped-scan fix), haptics, iOS back swipe.
@@ -44,8 +46,10 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
   Mac found nothing while the desktop app was running, so the desktop isn't advertising. Likely a
   desktop-companion issue (check `MOBIDECK_NO_MDNS`, `src/discovery.ts`, firewall), not the
   migration — but verify Android NSD and iOS Bonjour once it advertises.
-- [ ] **F6. Bonjour on iOS uses deprecated `NSNetServiceBrowser`, IPv4 only.** Move to
-  `NWBrowser` + `NWConnection` resolution; keep IPv4 preference.
+- [x] **F6. Bonjour on iOS on Network.framework** — `BonjourDesktopDiscovery` browses with
+  `nw_browser` (TXT included) and resolves each service with an IPv4-only `nw_connection`, reading
+  the path's remote endpoint (5 s timeout, then cancelled); same `DiscoveredDesktops` endpoints and
+  port contract. No deprecated `NSNetService*` left. Real-device check is F4.
 - [x] **F7. Keychain edits are atomic** — `KeychainKeyValueStore` is now `SingleItemKeyValueStore`
   (commonMain) over the `SecureItems` port (`KeychainItems`): the whole store is one Keychain item
   (`mobideck.snapshot.v1`, JSON of the same logical keys), so an edit is one write. Per-key items of

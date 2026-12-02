@@ -89,6 +89,8 @@
     <string name="remote_permission_grant">Allow</string>
     <string name="remote_permission_settings">Open settings</string>
     <string name="remote_failed_local_network_hint">If MobiDeck isn't allowed on your local network, it can't reach any computer. Check Settings › Privacy &amp; Security › Local Network.</string>
+    <string name="remote_permission_body_blocked">MobiDeck talks directly to the companion on your computer over your Wi-Fi, so it needs access to devices on your local network.</string>
+    <string name="remote_permission_blocked">Local network access is off for MobiDeck. Turn on Local Network for MobiDeck in Settings, then come back.</string>
     <string name="remote_permission_denied">Permission was denied. Turn on "Nearby devices" for MobiDeck in Settings to connect.</string>
     <!-- v1.4 live keys and toggles (T1) -->
     <string name="remote_toggle_on">On</string>

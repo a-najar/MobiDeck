@@ -85,7 +85,20 @@ interface DeckRemote {
 
 /** Finds companions on the local network. The flow is cold: discovery runs while collected. */
 interface DesktopDiscovery {
-    fun discover(): Flow<List<DesktopEndpoint>>
+    fun discover(): Flow<DiscoveryState>
+}
+
+/** What a running browse reports. */
+sealed interface DiscoveryState {
+    /** Browsing; [desktops] are the companions resolved so far (empty until one answers). */
+    data class Browsing(val desktops: List<DesktopEndpoint>) : DiscoveryState
+
+    /**
+     * The OS refuses this app access to the local network (iOS: the Local Network switch is off).
+     * Only the user can fix it, in Settings; the browse keeps waiting and reports [Browsing] again
+     * once access comes back.
+     */
+    data object LocalNetworkDenied : DiscoveryState
 }
 
 /**

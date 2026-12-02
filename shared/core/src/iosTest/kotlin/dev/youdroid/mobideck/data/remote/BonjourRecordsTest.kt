@@ -20,7 +20,13 @@ class BonjourRecordsTest {
     }
 
     @Test
-    fun `no txt record is an empty map`() {
-        assertEquals(emptyMap(), txtRecord(null))
+    fun `utf8 txt values are decoded`() {
+        assertEquals("Studio Mac", txtValue("Studio Mac".encodeToByteArray()))
+        assertEquals("", txtValue(ByteArray(0)))
+    }
+
+    @Test
+    fun `txt values that are not utf8 are skipped`() {
+        assertNull(txtValue(byteArrayOf(0xC3.toByte(), 0x28)))
     }
 }

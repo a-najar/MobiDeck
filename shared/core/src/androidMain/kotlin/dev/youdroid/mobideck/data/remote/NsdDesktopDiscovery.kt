@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.DiscoveryState
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.Executor
@@ -26,9 +27,9 @@ class NsdDesktopDiscovery(context: Context) : DesktopDiscovery {
         "NsdManager unavailable"
     }
 
-    override fun discover(): Flow<List<DesktopEndpoint>> = callbackFlow {
+    override fun discover(): Flow<DiscoveryState> = callbackFlow {
         val found = DiscoveredDesktops()
-        fun publish() = trySend(synchronized(found) { found.snapshot() })
+        fun publish() = trySend(DiscoveryState.Browsing(synchronized(found) { found.snapshot() }))
         val resolver = createResolver { serviceName, endpoint ->
             synchronized(found) { found.put(serviceName, endpoint) }
             publish()

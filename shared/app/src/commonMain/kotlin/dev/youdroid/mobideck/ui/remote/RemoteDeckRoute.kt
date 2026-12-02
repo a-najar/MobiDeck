@@ -47,14 +47,17 @@ private fun RemoteDeckContent(viewModel: RemoteDeckViewModel, relayViewModel: Re
     // The user may grant it in Settings and come back.
     LifecycleResumeEffect(permissions) {
         granted = permissions.isGranted(PlatformPermission.LocalNetwork)
+        viewModel.onRetryLocalNetwork()
         onPauseOrDispose { }
     }
     LaunchedEffect(granted) { if (granted) viewModel.onLocalNetworkReady() }
 
-    if (!granted) {
+    val problem = localNetworkProblem(granted, denied, blockedBySystem = state.localNetworkBlocked)
+    if (problem != null) {
         LocalNetworkPermissionScreen(
-            denied = denied,
+            problem = problem,
             onRequest = requestLocalNetwork,
+            onRetry = viewModel::onRetryLocalNetwork,
             onOpenSettings = permissions::openAppSettings,
         )
         return

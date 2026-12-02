@@ -12,6 +12,7 @@ import dev.youdroid.mobideck.domain.remote.ShowPageHint
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.DiscoveryState
 import dev.youdroid.mobideck.domain.remote.KeyImageCache
 import dev.youdroid.mobideck.domain.remote.PairingStore
 import dev.youdroid.mobideck.domain.remote.PressResult
@@ -181,13 +182,19 @@ class FakeDeckRemote : DeckRemote {
     }
 }
 
-/** Emits [desktops]; tracks whether anyone is currently collecting (i.e. discovery is running). */
-class FakeDesktopDiscovery(private val desktops: List<DesktopEndpoint>) : DesktopDiscovery {
+/**
+ * Emits [desktops]; tracks whether anyone is currently collecting (i.e. discovery is running) and
+ * how often a browse was started. Set [state] to report something else (e.g. a refused local network).
+ */
+class FakeDesktopDiscovery(desktops: List<DesktopEndpoint>) : DesktopDiscovery {
+    val state = MutableStateFlow<DiscoveryState>(DiscoveryState.Browsing(desktops))
     var activeCollectors = 0
         private set
+    var browsesStarted = 0
+        private set
 
-    override fun discover(): Flow<List<DesktopEndpoint>> = MutableStateFlow(desktops)
-        .onStart { activeCollectors++ }
+    override fun discover(): Flow<DiscoveryState> = state
+        .onStart { activeCollectors++; browsesStarted++ }
         .onCompletion { activeCollectors-- }
 }
 

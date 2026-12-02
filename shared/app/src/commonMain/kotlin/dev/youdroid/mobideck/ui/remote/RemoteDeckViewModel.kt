@@ -25,6 +25,7 @@ import dev.youdroid.mobideck.domain.remote.ShowPageHint
 import dev.youdroid.mobideck.domain.remote.DeckRemote
 import dev.youdroid.mobideck.domain.remote.DesktopDiscovery
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.DiscoveryState
 import dev.youdroid.mobideck.domain.remote.PairingStore
 import dev.youdroid.mobideck.domain.remote.PressResult
 import dev.youdroid.mobideck.domain.remote.TouchStrip
@@ -52,6 +53,11 @@ data class RemoteDeckUiState(
     val connection: ConnectionState = ConnectionState.Idle,
     val discovered: List<DesktopEndpoint> = emptyList(),
     val isSearching: Boolean = false,
+    /**
+     * The OS refused local-network access while browsing (iOS Local Network switch). The route
+     * shows the same explainer as a missing permission, with a way to Settings.
+     */
+    val localNetworkBlocked: Boolean = false,
     val manualAddress: String = "",
     val manualAddressInvalid: Boolean = false,
     val pairingCode: String = "",
@@ -182,6 +188,14 @@ class RemoteDeckViewModel(
 
     fun onRefreshDiscovery() {
         if (localNetworkReady) startDiscovery()
+    }
+
+    /**
+     * Browses again after the OS refused local-network access (the user may have just allowed it
+     * in Settings). Does nothing otherwise, so it is safe to call on every return to the app.
+     */
+    fun onRetryLocalNetwork() {
+        if (local.value.localNetworkBlocked) onRefreshDiscovery()
     }
 
     /** Connects (or switches) to [endpoint] without dropping the other computers. */
@@ -418,7 +432,7 @@ class RemoteDeckViewModel(
         discoveryJob = viewModelScope.launch {
             local.update { it.copy(isSearching = true) }
             try {
-                discovery.discover().collect { desktops -> local.update { it.copy(discovered = desktops) } }
+                discovery.discover().collect { update -> local.update { it.withDiscovery(update) } }
             } finally {
                 local.update { it.copy(isSearching = false) }
             }
@@ -448,6 +462,12 @@ class RemoteDeckViewModel(
         private fun create(container: AppContainer) =
             RemoteDeckViewModel(container.connections, container.desktopDiscovery, container.pairingStore, container.deckPreferences)
     }
+}
+
+/** A refusal stays until a browse works again, so the explainer doesn't flicker while retrying. */
+private fun RemoteDeckUiState.withDiscovery(update: DiscoveryState): RemoteDeckUiState = when (update) {
+    is DiscoveryState.Browsing -> copy(discovered = update.desktops, localNetworkBlocked = false)
+    DiscoveryState.LocalNetworkDenied -> copy(discovered = emptyList(), localNetworkBlocked = true)
 }
 
 private fun ConnectionState.wantsDiscovery(): Boolean =

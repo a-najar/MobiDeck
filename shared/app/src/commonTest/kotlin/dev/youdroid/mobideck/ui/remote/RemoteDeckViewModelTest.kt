@@ -4,6 +4,7 @@ import dev.youdroid.mobideck.testing.singleComputer
 
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
+import dev.youdroid.mobideck.domain.remote.DiscoveryState
 import dev.youdroid.mobideck.domain.remote.PressResult
 import dev.youdroid.mobideck.domain.remote.RemotePage
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -128,6 +130,43 @@ class RemoteDeckViewModelTest {
         vm.onDisconnect()
         runCurrent()
         assertEquals(1, discovery.activeCollectors)
+    }
+
+    @Test
+    fun `a local network refused by the OS blocks until a browse works again`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        runCurrent()
+        assertEquals(listOf(mac), vm.state.value.discovered)
+
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+        assertTrue(vm.state.value.localNetworkBlocked)
+        assertTrue(vm.state.value.discovered.isEmpty())
+
+        discovery.state.value = DiscoveryState.Browsing(listOf(mac))
+        runCurrent()
+        assertFalse(vm.state.value.localNetworkBlocked)
+        assertEquals(listOf(mac), vm.state.value.discovered)
+    }
+
+    @Test
+    fun `retrying the local network browses again only while blocked`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        runCurrent()
+        val browses = discovery.browsesStarted
+        vm.onRetryLocalNetwork()
+        runCurrent()
+        assertEquals(browses, discovery.browsesStarted) // not blocked: nothing to retry
+
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+        vm.onRetryLocalNetwork()
+        runCurrent()
+        assertEquals(browses + 1, discovery.browsesStarted)
+        assertEquals(1, discovery.activeCollectors)
+        assertTrue(vm.state.value.localNetworkBlocked) // stays until the new browse reports results
     }
 
     @Test

@@ -9,9 +9,11 @@ package dev.youdroid.mobideck.platform
  *   lets an in-flight transfer finish and cancels it on expiry (`RelayBackgroundKeeper`).
  */
 /*
- * TODO(iOS local network): a refused Local Network prompt cannot be read back, so "Couldn't reach"
- *  adds a Settings hint ([PlatformCapabilities.silentLocalNetworkDenial]). Detecting the denial
- *  (nw_browser waiting state with kDNSServiceErr_PolicyDenied) needs a device to verify against.
+ * Local network: a refused Local Network prompt cannot be read back directly. The Bonjour browse
+ * detects it (nw_browser waiting/failed with kDNSServiceErr_PolicyDenied / NoAuth) and the route
+ * shows the local-network explainer; "Couldn't reach" still adds a Settings hint
+ * ([PlatformCapabilities.silentLocalNetworkDenial]) for when no browse ran. TODO(F4): confirm the
+ * reported error codes on a real iPhone.
  */
 val IosPlatformCapabilities = PlatformCapabilities(
     webcam = true,
