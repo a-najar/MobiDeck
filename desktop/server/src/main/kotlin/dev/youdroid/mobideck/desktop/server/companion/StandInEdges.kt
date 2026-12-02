@@ -15,9 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 
-// Stand-ins for the OS edges (mDNS, command building, process execution) used by `Main.kt` until
-// the real implementations from `discovery/` and `actions/` are wired in, and by `--dry-run`.
-// None of them touches the OS.
+// Stand-ins for the OS edges (mDNS, command building, process execution) for tests and embedders
+// that must not touch the OS. The real edges are wired in `systemEdges` (SystemEdges.kt).
 
 /** No mDNS: phones connect by IP or QR code. */
 class NoDiscovery(reason: String = "mDNS is not available in this build; connect by IP address") : Discovery {

@@ -1,0 +1,59 @@
+package dev.youdroid.mobideck.desktop.server.companion
+
+import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
+import dev.youdroid.mobideck.desktop.server.actions.DryRunActionRunner
+import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.actions.ProcessActionRunner
+import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder
+import dev.youdroid.mobideck.desktop.server.actions.ResponsibleApp
+import dev.youdroid.mobideck.desktop.server.deck.ActionValidator
+import dev.youdroid.mobideck.desktop.server.discovery.JmDnsDiscovery
+import dev.youdroid.mobideck.desktop.server.input.HelperInputInjector
+import dev.youdroid.mobideck.desktop.server.session.ServerLogger
+import dev.youdroid.mobideck.desktop.server.storage.ValidationError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import dev.youdroid.mobideck.desktop.server.actions.ActionValidator as ReferenceValidation
+
+/**
+ * The profile loader's [ActionValidator] backed by the full validate.ts port in `actions/`
+ * (whitelists, URL rules, multi limits). The original JSON is kept as the result: the
+ * [ReferenceCommandBuilder] re-validates and normalises it at press time.
+ */
+object ReferenceActionValidator : ActionValidator {
+    override fun validate(action: JsonElement, path: String, errors: MutableList<ValidationError>): JsonObject? {
+        val found = mutableListOf<dev.youdroid.mobideck.desktop.server.actions.ValidationError>()
+        val valid = ReferenceValidation.validate(action, path, found)
+        found.forEach { errors += ValidationError(it.path, it.message) }
+        return if (valid != null && found.isEmpty()) action as? JsonObject else null
+    }
+}
+
+/**
+ * The real OS edges: JmDNS advertising, the reference command builder, process execution and the
+ * remote-input helper. With [dryRun], key actions are built but only logged and the input helper
+ * builds events without posting them (`MD_INPUT_DRY_RUN`). Nothing touches the OS until the
+ * companion starts (discovery) or a phone sends a press / input (lazy helper).
+ */
+fun systemEdges(
+    dryRun: Boolean,
+    logger: ServerLogger,
+    platform: Platform = Platform.current(),
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+): CompanionEdges {
+    val responsibleApp = if (dryRun) null else ResponsibleApp.detect(platform)
+    val runner: ActionRunner = if (dryRun) DryRunActionRunner { logger.info(it) } else ProcessActionRunner(responsibleApp)
+    return CompanionEdges(
+        commandBuilder = ReferenceCommandBuilder(),
+        actionRunner = runner,
+        discovery = JmDnsDiscovery(platform = platform, onWarning = logger::warn),
+        // No helper on unsupported platforms, so pointer / keyboard are never advertised there.
+        inputInjector = if (platform == Platform.Unsupported) null else HelperInputInjector.create(platform, scope, dryRun = dryRun, responsibleApp = responsibleApp),
+        actionValidator = ReferenceActionValidator,
+        platform = platform,
+        logger = logger,
+    )
+}

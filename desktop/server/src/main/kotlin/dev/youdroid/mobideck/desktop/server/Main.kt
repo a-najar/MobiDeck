@@ -2,11 +2,8 @@ package dev.youdroid.mobideck.desktop.server
 
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.companion.CompanionEdges
-import dev.youdroid.mobideck.desktop.server.companion.DescribingCommandBuilder
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
-import dev.youdroid.mobideck.desktop.server.companion.LoggingActionRunner
-import dev.youdroid.mobideck.desktop.server.companion.NoDiscovery
-import dev.youdroid.mobideck.desktop.server.companion.UnavailableCommandBuilder
+import dev.youdroid.mobideck.desktop.server.companion.systemEdges
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import kotlin.system.exitProcess
 import kotlinx.coroutines.awaitCancellation
@@ -27,16 +24,11 @@ fun main(args: Array<String>) {
 }
 
 /**
- * The OS edges for the CLI. The real mDNS advertiser and command builder / process runner live in
- * `discovery/` and `actions/` (DISCOVERY-ACTIONS); until they are wired here, keys answer "not
- * available" and phones connect by IP. `--dry-run` logs what a key would run instead.
+ * The OS edges for the CLI: the real mDNS advertiser, command builder and input helper. With
+ * `--dry-run`, key actions are built and logged instead of run and remote input is not posted.
  */
-internal fun cliEdges(command: CliCommand.Start, logger: ServerLogger): CompanionEdges = CompanionEdges(
-    commandBuilder = if (command.dryRun) DescribingCommandBuilder else UnavailableCommandBuilder(),
-    actionRunner = LoggingActionRunner(logger),
-    discovery = NoDiscovery(),
-    logger = logger,
-)
+internal fun cliEdges(command: CliCommand.Start, logger: ServerLogger): CompanionEdges =
+    systemEdges(dryRun = command.dryRun, logger = logger)
 
 private fun start(command: CliCommand.Start): Unit = runBlocking {
     val config = ServerConfig(port = command.port)
@@ -98,7 +90,7 @@ private val USAGE = """
 
       start        Run the MobiDeck companion server (WebSocket, path /).
       --port N     Port to listen on (default ${ServerConfig.DEV_PORT}).
-      --dry-run    Log what a key would run instead of running it.
+      --dry-run    Log what a key would run instead of running it; remote input is not posted.
 
     Data folder: ${'$'}MOBIDECK_HOME, else ~/.mobideck.
 """.trimIndent()
