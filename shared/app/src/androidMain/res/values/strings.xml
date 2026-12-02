@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android resources read by the :androidApp shell only (launcher label, the relay foreground-service
+     notification). The screens' strings are Compose Multiplatform resources in
+     src/commonMain/composeResources/values/strings.xml. -->
+<resources>
+    <string name="app_name">MobiDeck</string>
+    <string name="relay_clipboard_label">Clipboard</string>
+    <plurals name="relay_file_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="relay_transfer_count">
+        <item quantity="one">%d transfer</item>
+        <item quantity="other">%d transfers</item>
+    </plurals>
+    <string name="relay_notification_channel">Transfers between computers</string>
+    <string name="relay_notification_percent">%1$d %%</string>
+</resources>

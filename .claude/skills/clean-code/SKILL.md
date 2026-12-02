@@ -1,6 +1,6 @@
 ---
 name: clean-code
-description: Clean-code rules for Kotlin + Jetpack Compose in MobiDeck. Use when writing, refactoring or reviewing any Kotlin/Compose code here — naming, function size, state handling, error handling, coroutines, comments, and Compose-specific hygiene with the Deck design system.
+description: Clean-code rules for Kotlin + Compose Multiplatform (Jetpack Compose on Android, Compose on iOS) in MobiDeck. Use when writing, refactoring or reviewing any Kotlin/Compose code here — naming, function size, state handling, error handling, coroutines, comments, and Compose-specific hygiene with the Deck design system.
 ---
 
 # Clean Code — Kotlin & Jetpack Compose (MobiDeck)
@@ -48,7 +48,7 @@ Each rule has a **why**. Apply the why, not the letter, when they conflict.
 - `LaunchedEffect` keys must be the values the effect depends on; `rememberUpdatedState` for callbacks used inside long-lived effects/pointer handlers.
 - No side effects in composition.
 - Every visual value comes from `DeckTheme`: colours, type, shapes, spacing, sizes, motion. No raw `Color(0xFF…)`, `sp` or `dp` in screens.
-- User-facing text lives in `strings.xml` (`stringResource`), not string literals.
+- User-facing text lives in `:shared:app`'s `commonMain/composeResources/values/strings.xml` (`stringResource(Res.string.…)`), not string literals. Only strings the `:androidApp` shell reads stay in `shared/app/src/androidMain/res`.
 - Touch targets ≥ `DeckTheme.sizes.minTouchTarget` (48dp). Icon-only controls need a `contentDescription`. Everything interactive must show focus for D-pad/keyboard users.
 
 ## 6. Error handling
@@ -62,13 +62,14 @@ Each rule has a **why**. Apply the why, not the letter, when they conflict.
 
 ## 8. Files & structure
 - One main concept per file; file named after it. Files over ~400 lines are a signal to split.
-- `designsystem/` is a leaf: it never imports from `ui/` or features. Features group by feature, not by type.
+- `designsystem/` (`:shared:designsystem`) is a leaf: it never imports from `ui/` or features. Features group by feature, not by type.
+- Module map: domain + data in `:shared:core`, screens/ViewModels/DI in `:shared:app`, Android shell in `:androidApp`, iOS host in `iosApp/` (see `docs/kmp-architecture.md`). Shared code goes in `commonMain`; a platform need is a port with Android / iOS implementations, not an Android import.
 - No dead code, unused params, unused imports or leftover debug values.
 
 ## 9. Testing
-- Pure logic (parsers, calculators, state machines, design tokens) has JVM unit tests.
+- Pure logic (parsers, calculators, state machines, design tokens) has unit tests in `commonTest` (they run on the JVM and on the iOS simulator).
 - Tests are named for behaviour: `` `muted text meets AA on background and surface` ``.
-- Inject time (`now: Long`) and I/O so logic is testable without Android.
+- Inject time (`now: Long`) and I/O so logic is testable without Android or iOS.
 
 ## Review checklist (quick)
 - [ ] Names carry meaning and units

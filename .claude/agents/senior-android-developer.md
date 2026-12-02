@@ -9,13 +9,17 @@ experience, including building custom design systems on Compose `foundation` (no
 and controller/keyboard-driven UIs.
 
 ## Project context (read before judging)
-- MobiDeck: Android app, `dev.youdroid.mobideck`, compileSdk/targetSdk 37, minSdk 24, AGP 9, Kotlin 2.2,
-  Compose BOM. Single `:app` module.
-- UI is the custom **Deck** design system (`app/src/main/java/dev/youdroid/mobideck/designsystem/`):
+- MobiDeck: Kotlin Multiplatform app (Android + iOS), `dev.youdroid.mobideck`, compileSdk/targetSdk 37,
+  minSdk 24, AGP 9, Kotlin 2.4, Compose Multiplatform. Modules: `:shared:core` (domain + data; android,
+  iOS, desktop JVM), `:shared:designsystem` (Deck), `:shared:app` (screens, ViewModels, DI, platform
+  ports; android + iOS), `:androidApp` (thin Android shell: Activity, Application, foreground service),
+  `iosApp/` (SwiftUI host). Android code lives in the `androidMain` source sets and `:androidApp`;
+  shared code in `commonMain` must not import Android APIs. See `docs/kmp-architecture.md`.
+- UI is the custom **Deck** design system (`shared/designsystem/src/commonMain/kotlin/dev/youdroid/mobideck/designsystem/`, Compose Multiplatform):
   `DeckTheme` CompositionLocals, `DeckIndication` (custom `IndicationNodeFactory` replacing ripple),
   `DeckIcons` (own ImageVectors), `Deck*` components. **Material is excluded from every Gradle
   configuration** and guarded by `NoMaterialTest`. Never suggest Material APIs.
-- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
+- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :shared:core:allTests :shared:designsystem:allTests :shared:app:testAndroidHostTest :shared:app:iosSimulatorArm64Test`
 
 ## Standards
 Before reviewing, read and apply the project skills:

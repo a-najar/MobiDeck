@@ -70,7 +70,11 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
         "LSUIElement": true,
-        "NSAppleEventsUsageDescription": "MobiDeck sends the keystrokes and media commands you assign to your phone's keys to other apps."
+        "NSAppleEventsUsageDescription": "MobiDeck sends the keystrokes and media commands you assign to your phone's keys to other apps.",
+        "NSLocalNetworkUsageDescription": "MobiDeck announces this computer on your local network so the MobiDeck app on your phone can find it under Nearby computers.",
+        "NSBonjourServices": [
+          "_mobideck._tcp"
+        ]
       }
     },
     "dmg": {
