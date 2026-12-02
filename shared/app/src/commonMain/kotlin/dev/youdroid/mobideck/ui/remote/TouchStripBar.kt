@@ -345,7 +345,7 @@ internal fun StripButton(
         modifier = modifier,
         onClick = { onPress(item.id) },
         clickLabel = item.label.ifBlank { null },
-        contentDescription = item.iconFaceName(images),
+        contentDescription = item.iconFaceName(images, stringResource(Res.string.strip_unnamed_key)),
         enabled = enabled,
         compact = compact,
         content = content,
@@ -371,7 +371,7 @@ private fun SliderControl(
     StripSurface(
         onClick = { onExpand(slider.id) },
         clickLabel = slider.label.ifBlank { null },
-        contentDescription = slider.iconFaceName(images),
+        contentDescription = slider.iconFaceName(images, stringResource(Res.string.strip_unnamed_key)),
         enabled = enabled,
         modifier = modifier.pointerInput(enabled, rangePx) {
             if (!enabled) return@pointerInput
@@ -538,10 +538,21 @@ internal fun StripFace(
  * The name a button needs when its face is a picture (image or named icon): a text face names the
  * button itself, a picture can't (F22: VoiceOver read a bare "button").
  */
-internal fun StripItem.iconFaceName(images: Map<String, ByteArray>): String? {
+internal fun StripItem.iconFaceName(images: Map<String, ByteArray>, unnamed: String): String? {
     val pictureFace = imageHash?.let(images::containsKey) == true || deckSymbol(iconName) != null
-    return if (pictureFace) label.ifBlank { id } else null
+    if (!pictureFace) return null
+    // Never the id: it is a wire identifier (it can be a generated token like "k_3f9a"), not a name.
+    return label.ifBlank { null } ?: readableIconName(iconName) ?: unnamed
 }
+
+/** A symbol name as words for a screen reader ("play-pause" → "Play pause"), or null when there is none. */
+internal fun readableIconName(name: String?): String? = name
+    ?.split('-', '_', '.', ' ')
+    ?.filter(String::isNotBlank)
+    ?.joinToString(" ")
+    ?.lowercase()
+    ?.replaceFirstChar(Char::uppercaseChar)
+    ?.ifBlank { null }
 
 /** The symbol [name], decorative (the surface carries the name), or [description] as text without the symbol. */
 @Composable

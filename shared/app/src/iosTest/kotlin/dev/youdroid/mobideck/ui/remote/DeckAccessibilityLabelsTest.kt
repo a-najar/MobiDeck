@@ -43,6 +43,15 @@ class DeckAccessibilityLabelsTest {
     }
 
     @Test
+    fun `an icon-only strip key with no label is named after its icon and never its id`() = runComposeUiTest {
+        showDeck(widthDp = 860, heightDp = 400)
+
+        val labels = labelledButtons()
+        assertTrue(labels.containsAll(listOf("Close", "Play pause")), "found $labels")
+        assertTrue(labels.none { it == "esc" || it == "k_3f9a" }, "a wire id leaked into a label: $labels")
+    }
+
+    @Test
     fun `every deck button in portrait is labelled`() = runComposeUiTest {
         showDeck(widthDp = 400, heightDp = 860)
 
@@ -89,7 +98,10 @@ class DeckAccessibilityLabelsTest {
         val strip = TouchStrip(
             app = StripApp("Music", null),
             escape = StripItem.Button("esc", "", null, null, "close", null),
-            items = listOf(StripItem.Button("play", "Play", null, null, "play-pause", null)),
+            items = listOf(
+                StripItem.Button("play", "Play", null, null, "play-pause", null),
+                StripItem.Button("k_3f9a", "", null, null, "play-pause", null), // generated id, icon only
+            ),
             controls = listOf(StripItem.Slider("volume", "Volume", null, null, "volume", value = 0.5f, step = 0.0625f)),
             functionKeys = true,
         )

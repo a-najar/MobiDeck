@@ -48,6 +48,7 @@
     <string name="remote_disconnect">Disconnect</string>
     <string name="strip_fn">fn</string>
     <string name="strip_close_slider">Close slider</string>
+    <string name="strip_unnamed_key">Touch Bar key</string>
     <string name="remote_settings">Deck settings</string>
     <string name="settings_title">Deck settings</string>
     <string name="settings_strip_position">Touch strip position</string>
@@ -88,6 +89,7 @@
     <string name="remote_permission_body">MobiDeck talks directly to the companion on your computer over your Wi-Fi. Android needs your permission for apps to reach devices on your local network.</string>
     <string name="remote_permission_grant">Allow</string>
     <string name="remote_permission_settings">Open settings</string>
+    <string name="remote_permission_enter_address">Enter an address instead</string>
     <string name="remote_failed_local_network_hint">If MobiDeck isn't allowed on your local network, it can't reach any computer. Check Settings › Privacy &amp; Security › Local Network.</string>
     <string name="remote_permission_body_blocked">MobiDeck talks directly to the companion on your computer over your Wi-Fi, so it needs access to devices on your local network.</string>
     <string name="remote_permission_blocked">Local network access is off for MobiDeck. Turn on Local Network for MobiDeck in Settings, then come back.</string>

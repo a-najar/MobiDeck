@@ -5,7 +5,7 @@ import okio.ByteString
 
 /**
  * The one WebSocket [WebSocketDeckRemote] talks through. A port, so the transport is injected:
- * [KtorDeckSocketFactory] (any Ktor engine — Darwin on iOS, OkHttp on the desktop JVM) or, on
+ * `KtorDeckSocketFactory` (ktorMain; any Ktor engine — Darwin on iOS, OkHttp on the desktop JVM) or, on
  * Android, `OkHttpDeckSocketFactory`, which exposes OkHttp's own outgoing queue to backpressure.
  *
  * Contract (mirrors OkHttp's `WebSocket`, which the deck protocol was built on):

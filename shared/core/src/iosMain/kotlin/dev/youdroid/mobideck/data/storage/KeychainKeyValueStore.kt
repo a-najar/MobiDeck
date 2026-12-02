@@ -77,7 +77,8 @@ internal class KeychainItems(private val service: String) : SecureItems {
                     errSecSuccess -> {
                         val data = CFBridgingRelease(result.value) as? NSData
                         val text = data?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() }
-                        if (text != null) SecureRead.Found(text) else SecureRead.Failed
+                        // Present but not UTF-8: damaged, not "can't read now" (that would block the store forever).
+                        if (text != null) SecureRead.Found(text) else SecureRead.Corrupt
                     }
                     errSecItemNotFound -> SecureRead.Missing
                     else -> {

@@ -10,9 +10,12 @@ class FakeSecureItems(initial: Map<String, String> = emptyMap()) : SecureItems {
     var locked = false
     var failWrites = false
     val writes = mutableListOf<String>()
+    /** Accounts whose item exists but is not text (bytes that aren't UTF-8). */
+    val corrupt = mutableSetOf<String>()
 
     override fun read(account: String): SecureRead = when {
         locked -> SecureRead.Failed
+        account in corrupt && account in items -> SecureRead.Corrupt
         else -> items[account]?.let(SecureRead::Found) ?: SecureRead.Missing
     }
 
@@ -22,6 +25,7 @@ class FakeSecureItems(initial: Map<String, String> = emptyMap()) : SecureItems {
         if (locked || failWrites) return false
         writes += account
         items[account] = value
+        corrupt -= account
         return true
     }
 

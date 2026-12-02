@@ -81,6 +81,8 @@ kotlin {
             // (the code path iOS takes above its engine). ktorMain is compiled into these host tests
             // only, never into the Android library.
             kotlin.srcDir("src/ktorMain/kotlin")
+            // ...and so do the Ktor-only suites (backpressure), so testAndroidHostTest alone covers them.
+            kotlin.srcDir("src/ktorTest/kotlin")
             dependencies {
                 implementation(libs.junit)
                 implementation(libs.okhttp)

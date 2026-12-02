@@ -119,6 +119,29 @@ class SingleItemKeyValueStoreTest {
     }
 
     @Test
+    fun `a snapshot item that is not text reads as empty and the next edit repairs it`() {
+        items.items[SNAPSHOT_ACCOUNT] = "\uFFFD"
+        items.corrupt += SNAPSHOT_ACCOUNT
+
+        assertNull(store.getString("deviceId"))
+        store.edit { putString("deviceId", "dev-1") }
+
+        assertEquals(listOf(SNAPSHOT_ACCOUNT), items.writes)
+        assertEquals("dev-1", SingleItemKeyValueStore(items).getString("deviceId"))
+    }
+
+    @Test
+    fun `a legacy item that is not text is dropped and the rest migrates`() {
+        items.items["deviceId"] = "dev-1"
+        items.items["token.srv"] = "\uFFFD"
+        items.corrupt += "token.srv"
+
+        assertEquals("dev-1", store.getString("deviceId"))
+        assertNull(store.getString("token.srv"))
+        assertEquals(setOf(SNAPSHOT_ACCOUNT), items.items.keys)
+    }
+
+    @Test
     fun `clear removes the snapshot and every leftover`() {
         store.edit { putString("deviceId", "dev-1") }
         items.items["token.old"] = "tok"

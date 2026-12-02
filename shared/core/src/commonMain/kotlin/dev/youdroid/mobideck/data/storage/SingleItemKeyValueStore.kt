@@ -65,6 +65,11 @@ class SingleItemKeyValueStore(
         cache?.let { return it }
         val loaded = when (val stored = items.read(SNAPSHOT_ACCOUNT)) {
             is SecureRead.Found -> decode(stored.value).also { deleteLegacyItems() }
+            // Same as damaged JSON: start empty and let the next edit replace the item.
+            SecureRead.Corrupt -> emptyMap<String, String>().also {
+                log("secure storage snapshot is not text: reading it as empty")
+                deleteLegacyItems()
+            }
             SecureRead.Missing -> migrateLegacyItems()
             SecureRead.Failed -> null
         }
@@ -80,12 +85,12 @@ class SingleItemKeyValueStore(
         for (account in accounts) {
             when (val item = items.read(account)) {
                 is SecureRead.Found -> values[account] = item.value
-                SecureRead.Missing -> Unit
+                SecureRead.Missing, SecureRead.Corrupt -> Unit // a damaged legacy key is dropped, not migrated
                 SecureRead.Failed -> return null
             }
         }
         if (items.write(SNAPSHOT_ACCOUNT, encode(values))) {
-            values.keys.forEach(items::delete)
+            accounts.forEach(items::delete)
         } else {
             log("secure storage migration write failed: keeping per-key items")
         }

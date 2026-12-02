@@ -58,7 +58,7 @@ import okio.ByteString.Companion.toByteString
 
 /**
  * [DeckRemote] over a WebSocket (protocol v1). The transport is the [sockets] port: Ktor
- * ([KtorDeckSocketFactory], any engine) or OkHttp on Android (`OkHttpDeckSocketFactory`).
+ * (`KtorDeckSocketFactory` in ktorMain, any engine) or OkHttp on Android (`OkHttpDeckSocketFactory`).
  *
  * Threading: [scope] must be single-threaded (the app uses `Dispatchers.Main.immediate`).
  * Transport callbacks only push into a channel; all state changes happen in the session
