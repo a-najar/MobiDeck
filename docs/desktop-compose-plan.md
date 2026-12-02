@@ -185,5 +185,6 @@ Owns:
 - [x] FOUNDATION: `:shared:protocol`, golden fixtures (Kotlin + Node), module skeletons, ports + fakes, plan
 - [ ] SERVER-CORE: sessions, pairing, stores, deck service, `DesktopCompanion`, end-to-end test
 - [ ] DISCOVERY-ACTIONS: JmDNS advertiser, command builder + runners, input injector
-- [ ] DESKTOP-UI: tray, main window, view models + tests
+- [x] DESKTOP-UI: tray, main window, view models + tests (runs on `PreviewCompanionApi` until
+  `DesktopCompanion` lands: swap it in `createCompanionApi()` in `desktopApp/.../PreviewCompanionApi.kt`)
 - [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key

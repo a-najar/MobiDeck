@@ -24,6 +24,7 @@ dependencies {
     implementation(project(":shared:designsystem"))
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.swing) // Dispatchers.Main on the AWT event thread
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)
