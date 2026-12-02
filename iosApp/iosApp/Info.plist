@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Compose Multiplatform renders at the display's full refresh rate (ProMotion). -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!-- QR pairing links from the desktop companion: mobideck://pair?... (protocol/PROTOCOL.md v1.4). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>dev.youdroid.mobideck.pairing</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mobideck</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The desktop companion advertises itself over mDNS (same type as NsdDesktopDiscovery.SERVICE_TYPE). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_mobideck._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>MobiDeck finds and connects to the MobiDeck companion running on your computer over your local network.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MobiDeck uses the camera to scan the pairing QR code shown by the companion on your computer.</string>
+	<!-- The companion speaks plain ws:// on the LAN; the pairing token authenticates it. Local networking only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

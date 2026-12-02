@@ -20,7 +20,7 @@ with blue glow plus a slight scale-up, shoulder-button tabs (L1/R1) and a button
 
 | Rule | Enforced by |
 |---|---|
-| No `androidx.compose.material*` artifact on any classpath | `configurations.configureEach { exclude(...) }` in `app/build.gradle.kts`. Imports fail to compile |
+| No `androidx.compose.material*` artifact on any classpath | `configurations.configureEach { exclude(...) }` in the root `build.gradle.kts` (every subproject, every target). Imports fail to compile |
 | No Material imports, no `Theme.Material*` XML parent | `NoMaterialTest` (unit test) |
 | Text/surface colour roles meet WCAG AA | `DeckColorsContrastTest`. **Fix the token, never lower the threshold** |
 
@@ -271,4 +271,4 @@ appears as a `DeckBanner(tone = Error)`. Nothing happens until the user taps Pai
 - [ ] Focus traversal works with D-pad; tile rows padded for scale + glow
 - [ ] Contrast test updated for any new colour role
 - [ ] Component appears in `DesignSystemCatalog`
-- [ ] `./gradlew :app:testDebugUnitTest :app:lintDebug` passes
+- [ ] `./gradlew :shared:designsystem:testAndroidHostTest :shared:app:testAndroidHostTest :androidApp:lintDebug` passes (see docs/kmp-architecture.md)

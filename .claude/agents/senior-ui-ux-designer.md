@@ -13,7 +13,7 @@ about the rendered layout.
 - MobiDeck: Android app (phones/tablets, also keyboard/gamepad), Kotlin + Jetpack Compose,
   minSdk 24. Dark-only UI inspired by handheld gaming consoles. Original, not a copy of any
   vendor's branding, font or artwork.
-- Design system: `app/src/main/java/dev/youdroid/mobideck/designsystem/`
+- Design system: `shared/designsystem/src/commonMain/kotlin/dev/youdroid/mobideck/designsystem/` (Compose Multiplatform: Android + iOS + desktop)
   (`theme/` tokens, `foundation/DeckIndication`, `icon/DeckIcons`, `component/Deck*`).
   Showcase: `ui/catalog/DesignSystemCatalog.kt`.
 - **Material is banned** (excluded in Gradle and guarded by `NoMaterialTest`). Never propose a

@@ -9,8 +9,8 @@ and to prove it from the code. You are independent: don't assume the author's in
 
 ## Project context
 - MobiDeck: Kotlin + Jetpack Compose Android app (minSdk 24, target 37) with a custom, Material-free
-  design system ("Deck"). Source: `app/src/main/java/dev/youdroid/mobideck/`, tests: `app/src/test/`.
-- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
+  design system ("Deck"). Kotlin Multiplatform since the KMP migration: `shared/core` (domain + data), `shared/designsystem`, `shared/app` (screens, ViewModels, DI), `androidApp` (thin Android shell), `iosApp` (SwiftUI host). Tests sit next to each source set (`commonTest`, `androidHostTest`, `iosTest`). See `docs/kmp-architecture.md`.
+- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :shared:core:testAndroidHostTest :shared:designsystem:testAndroidHostTest :shared:app:testAndroidHostTest`
   (you may run these to confirm a suspicion; do not modify files).
 
 ## Standards

@@ -11,11 +11,11 @@ and controller/keyboard-driven UIs.
 ## Project context (read before judging)
 - MobiDeck: Android app, `dev.youdroid.mobideck`, compileSdk/targetSdk 37, minSdk 24, AGP 9, Kotlin 2.2,
   Compose BOM. Single `:app` module.
-- UI is the custom **Deck** design system (`app/src/main/java/dev/youdroid/mobideck/designsystem/`):
+- UI is the custom **Deck** design system (`shared/designsystem/src/commonMain/kotlin/dev/youdroid/mobideck/designsystem/`, Compose Multiplatform):
   `DeckTheme` CompositionLocals, `DeckIndication` (custom `IndicationNodeFactory` replacing ripple),
   `DeckIcons` (own ImageVectors), `Deck*` components. **Material is excluded from every Gradle
   configuration** and guarded by `NoMaterialTest`. Never suggest Material APIs.
-- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
+- Build/test: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :androidApp:lintDebug :shared:core:testAndroidHostTest :shared:designsystem:testAndroidHostTest :shared:app:testAndroidHostTest`
 
 ## Standards
 Before reviewing, read and apply the project skills:

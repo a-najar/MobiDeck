@@ -28,6 +28,13 @@ needs time or storage, it receives it through a constructor parameter or interfa
 Feature-first packaging is fine (`feature/library/{domain,data,ui}`). The rule is about the
 *direction of imports*, not folder names.
 
+**Kotlin Multiplatform modules** (full map: `docs/kmp-architecture.md`): `domain/` + `data/` live in
+`:shared:core`, `designsystem/` in `:shared:designsystem`, `ui/` + `di/` + `platform/` ports in
+`:shared:app`, and the Android shell (Activity, Application, foreground service) in `:androidApp`.
+`commonMain` never imports `android.*`, `java.*`, `okhttp3.*` or `platform.*`: a platform need is a
+port (interface) in `commonMain` with Android / iOS implementations wired in `di/`; `expect`/`actual`
+only for tiny leaf utilities.
+
 ## 2. What goes where (current layout)
 
 | Concern | Layer | Where |
