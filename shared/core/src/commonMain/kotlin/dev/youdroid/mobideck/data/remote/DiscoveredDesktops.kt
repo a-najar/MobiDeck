@@ -16,12 +16,20 @@ internal fun discoveredEndpoint(serviceName: String, host: String, port: Int, tx
 
 /**
  * The services seen so far, keyed by service name, listed alphabetically for the picker.
+ *
+ * One computer is listed once even when several instance names point at it: a companion that was
+ * killed without its goodbye packets comes back as "Name (2)" while "Name" is still cached on the
+ * network (PTR records live for hours), and both resolve to the same computer. Entries are merged
+ * by TXT `id` (or by address when there is none); the most recently resolved one wins.
+ *
  * Not thread-safe: callers confine it to one thread or lock around it.
  */
 internal class DiscoveredDesktops {
+    /** Insertion order = resolution order, so the last entry of a computer is its newest. */
     private val found = LinkedHashMap<String, DesktopEndpoint>()
 
     fun put(serviceName: String, endpoint: DesktopEndpoint) {
+        found.remove(serviceName)
         found[serviceName] = endpoint
     }
 
@@ -29,5 +37,8 @@ internal class DiscoveredDesktops {
         found.remove(serviceName)
     }
 
-    fun snapshot(): List<DesktopEndpoint> = found.values.sortedBy { it.name.lowercase() }
+    fun snapshot(): List<DesktopEndpoint> = found.values
+        .reversed()
+        .distinctBy { it.serverId ?: it.address }
+        .sortedBy { it.name.lowercase() }
 }

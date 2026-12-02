@@ -189,6 +189,7 @@ internal fun LocalNetworkPermissionScreen(
     onRequest: () -> Unit,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEnterAddress: () -> Unit = {},
 ) {
     val blocked = problem == LocalNetworkProblem.BlockedBySystem
     DeckScaffold {
@@ -207,7 +208,7 @@ internal fun LocalNetworkPermissionScreen(
             when (problem) {
                 LocalNetworkProblem.NotAsked -> PermissionPromptButtons(denied = false, onRequest, onOpenSettings)
                 LocalNetworkProblem.Denied -> PermissionPromptButtons(denied = true, onRequest, onOpenSettings)
-                LocalNetworkProblem.BlockedBySystem -> BlockedBySystemButtons(onRetry, onOpenSettings)
+                LocalNetworkProblem.BlockedBySystem -> BlockedBySystemButtons(onRetry, onOpenSettings, onEnterAddress)
             }
         }
     }
@@ -229,10 +230,12 @@ private fun PermissionPromptButtons(denied: Boolean, onRequest: () -> Unit, onOp
 
 /** iOS: there is no prompt to show again; only the Settings switch helps. Returning re-checks by itself. */
 @Composable
-private fun BlockedBySystemButtons(onRetry: () -> Unit, onOpenSettings: () -> Unit) {
+private fun BlockedBySystemButtons(onRetry: () -> Unit, onOpenSettings: () -> Unit, onEnterAddress: () -> Unit) {
     DeckBanner(stringResource(Res.string.remote_permission_blocked), tone = DeckBannerTone.Warning)
     DeckButton(stringResource(Res.string.remote_permission_settings), onClick = onOpenSettings)
     DeckButton(stringResource(Res.string.remote_try_again), onClick = onRetry, variant = DeckButtonVariant.Secondary)
+    // Manual entry still works for addresses Local Network privacy doesn't cover (VPN, Tailscale).
+    DeckButton(stringResource(Res.string.remote_permission_enter_address), onClick = onEnterAddress, variant = DeckButtonVariant.Secondary)
 }
 
 /** Readable-width column, centred on wide screens. */

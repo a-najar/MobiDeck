@@ -33,4 +33,27 @@ class DiscoveredDesktopsTest {
 
         assertEquals(listOf("Alpha" to "10.0.0.1", "beta" to "10.0.0.9"), desktops.snapshot().map { it.name to it.host })
     }
+
+    @Test
+    fun `stale instance names of one computer are listed once and the newest wins`() {
+        val desktops = DiscoveredDesktops()
+        desktops.put("Studio Mac", DesktopEndpoint("10.0.0.2", 7710, "Studio Mac", serverId = "srv-1"))
+        desktops.put("Studio Mac (2)", DesktopEndpoint("10.0.0.2", 7711, "Studio Mac", serverId = "srv-1"))
+        desktops.put("Other", DesktopEndpoint("10.0.0.3", 7710, "Other", serverId = "srv-2"))
+
+        assertEquals(listOf("Other" to 7710, "Studio Mac" to 7711), desktops.snapshot().map { it.name to it.port })
+
+        desktops.put("Studio Mac", DesktopEndpoint("10.0.0.2", 7712, "Studio Mac", serverId = "srv-1")) // re-resolved: now newest
+        assertEquals(7712, desktops.snapshot().single { it.serverId == "srv-1" }.port)
+    }
+
+    @Test
+    fun `without an id the same address is listed once`() {
+        val desktops = DiscoveredDesktops()
+        desktops.put("a", DesktopEndpoint("10.0.0.2", 7710, "a"))
+        desktops.put("a (2)", DesktopEndpoint("10.0.0.2", 7710, "a"))
+        desktops.put("b", DesktopEndpoint("10.0.0.2", 7711, "b"))
+
+        assertEquals(listOf(7710, 7711), desktops.snapshot().map { it.port })
+    }
 }

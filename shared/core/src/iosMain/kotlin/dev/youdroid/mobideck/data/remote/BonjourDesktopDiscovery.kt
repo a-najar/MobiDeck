@@ -15,8 +15,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
-import platform.Network.NW_PARAMETERS_DEFAULT_CONFIGURATION
-import platform.Network.NW_PARAMETERS_DISABLE_PROTOCOL
 import platform.Network.nw_browse_descriptor_create_bonjour_service
 import platform.Network.nw_browse_descriptor_set_include_txt_record
 import platform.Network.nw_browse_result_change_result_added
@@ -49,10 +47,16 @@ import platform.Network.nw_ip_options_set_version
 import platform.Network.nw_ip_version_4
 import platform.Network.nw_parameters_copy_default_protocol_stack
 import platform.Network.nw_parameters_create
-import platform.Network.nw_parameters_create_secure_tcp
 import platform.Network.nw_path_copy_effective_remote_endpoint
 import platform.Network.nw_protocol_stack_copy_internet_protocol
+import platform.Network.nw_protocol_stack_set_transport_protocol
+import platform.Network.nw_tcp_create_options
 import platform.Network.nw_txt_record_apply
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationState
 import platform.darwin.DISPATCH_TIME_NOW
 import platform.darwin.NSEC_PER_MSEC
 import platform.darwin.NSEC_PER_SEC
@@ -98,6 +102,14 @@ private const val RESOLVE_TIMEOUT_SECONDS = 5L
  */
 private const val READY_GRACE_MS = 1_000L
 
+/**
+ * A refusal from a waiting browser is shown only after this long, and only while the app is active:
+ * the first browse reports PolicyDenied while the system "Allow local network?" alert is still up
+ * (see [LocalNetworkDenialGate]). Also the pause after the app becomes active again, so the browser
+ * can turn ready first when the user tapped Allow.
+ */
+private const val DENIAL_SETTLE_MS = 1_500L
+
 /** One browse. Main-queue confined. */
 private class BonjourBrowseSession(
     private val onUpdate: (DiscoveryState) -> Unit,
@@ -114,8 +126,9 @@ private class BonjourBrowseSession(
     private val resolving = HashMap<String, NSObject>()
     private val found = DiscoveredDesktops()
     private var stopped = false
-    /** The last state change reported a refused local network. */
-    private var denied = false
+    private val denial = LocalNetworkDenialGate()
+    /** UIApplicationDidBecomeActive observer: re-checks a held refusal once the system alert is gone. */
+    private var activeObserver: Any? = null
 
     fun start() {
         nw_browser_set_queue(browser, queue)
@@ -125,11 +138,18 @@ private class BonjourBrowseSession(
         nw_browser_set_browse_results_changed_handler(browser) { old, new, _ ->
             onResultChanged(old, new)
         }
+        activeObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            UIApplicationDidBecomeActiveNotification,
+            null,
+            NSOperationQueue.mainQueue,
+        ) { _ -> settleDenialLater() }
         nw_browser_start(browser)
     }
 
     fun stop() {
         stopped = true
+        activeObserver?.let(NSNotificationCenter.defaultCenter::removeObserver)
+        activeObserver = null
         nw_browser_set_state_changed_handler(browser, null)
         nw_browser_set_browse_results_changed_handler(browser, null)
         nw_browser_cancel(browser)
@@ -142,22 +162,38 @@ private class BonjourBrowseSession(
         val dnsError = error?.let { dnsErrorCode(nw_error_get_error_domain(it), nw_error_get_error_code(it)) }
         when (browserReaction(browserPhase(state), dnsError)) {
             BrowserReaction.PublishResults -> {
-                denied = false
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, READY_GRACE_MS * NSEC_PER_MSEC.toLong()), queue) {
-                    if (!stopped && !denied) onUpdate(DiscoveryState.Browsing(found.snapshot()))
+                if (denial.ready()) {
+                    // Access was just allowed: take the explainer down now.
+                    onUpdate(DiscoveryState.Browsing(found.snapshot()))
+                } else {
+                    after(READY_GRACE_MS) { if (!denial.refusing) onUpdate(DiscoveryState.Browsing(found.snapshot())) }
                 }
             }
             BrowserReaction.PublishDenied -> {
-                denied = true
-                onUpdate(DiscoveryState.LocalNetworkDenied)
+                denial.waitingDenied()
+                settleDenialLater()
             }
             BrowserReaction.PublishDeniedThenStop -> {
-                denied = true
+                denial.failedDenied()
                 onUpdate(DiscoveryState.LocalNetworkDenied)
                 onFailed()
             }
             BrowserReaction.Stop -> onFailed()
             BrowserReaction.Ignore -> Unit
+        }
+    }
+
+    /** Shows a held refusal after [DENIAL_SETTLE_MS] if the app is active by then (no system alert up). */
+    private fun settleDenialLater() {
+        after(DENIAL_SETTLE_MS) {
+            if (denial.settle(appActive = appIsActive())) onUpdate(DiscoveryState.LocalNetworkDenied)
+        }
+    }
+
+    /** Runs [block] on the main queue after [ms], unless the browse has stopped by then. */
+    private fun after(ms: Long, block: () -> Unit) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC.toLong()), queue) {
+            if (!stopped) block()
         }
     }
 
@@ -222,11 +258,20 @@ private fun cancelConnection(connection: NSObject) {
     nw_connection_cancel(connection)
 }
 
-/** Plain TCP over IPv4 only: the WebSocket URL is built as `ws://host:port` (same as Android). */
+/**
+ * Plain TCP over IPv4 only: the WebSocket URL is built as `ws://host:port` (same as Android).
+ *
+ * Not `nw_parameters_create_secure_tcp(NW_PARAMETERS_DISABLE_PROTOCOL, …)`: Kotlin/Native bridges
+ * that sentinel block into a new block, Network.framework no longer recognises it by identity and
+ * configures TLS instead. The resolve connection then sent a TLS ClientHello to the companion's
+ * plain WebSocket port and never became ready, so no computer was ever listed (seen on the
+ * simulator: the first byte the companion received was 22, a TLS handshake record).
+ */
 private fun ipv4TcpParameters(): NSObject? {
-    val parameters = nw_parameters_create_secure_tcp(NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION)
-    val ip = nw_protocol_stack_copy_internet_protocol(nw_parameters_copy_default_protocol_stack(parameters))
-    nw_ip_options_set_version(ip, nw_ip_version_4)
+    val parameters = nw_parameters_create()
+    val stack = nw_parameters_copy_default_protocol_stack(parameters)
+    nw_protocol_stack_set_transport_protocol(stack, nw_tcp_create_options())
+    nw_ip_options_set_version(nw_protocol_stack_copy_internet_protocol(stack), nw_ip_version_4)
     return parameters
 }
 
@@ -252,3 +297,7 @@ private fun txtRecord(record: NSObject?): Map<String, String> {
     }
     return entries
 }
+
+/** False while a system alert (such as the Local Network prompt) is over the app, or in the background. */
+private fun appIsActive(): Boolean =
+    UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive

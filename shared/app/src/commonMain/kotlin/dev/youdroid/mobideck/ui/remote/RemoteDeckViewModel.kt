@@ -58,6 +58,8 @@ data class RemoteDeckUiState(
      * shows the same explainer as a missing permission, with a way to Settings.
      */
     val localNetworkBlocked: Boolean = false,
+    /** The user chose "Enter an address" on the blocked explainer: show the connect screen anyway. */
+    val localNetworkBlockDismissed: Boolean = false,
     val manualAddress: String = "",
     val manualAddressInvalid: Boolean = false,
     val pairingCode: String = "",
@@ -98,6 +100,14 @@ data class RemoteDeckUiState(
 ) {
     /** The deck (rail + keys) shows once any computer has a deck; otherwise the connect flow does. */
     val showsDeck: Boolean get() = computers.any { it.hasDeck }
+
+    /**
+     * The full-screen "Local network is off" explainer shows. Never over a deck (the "+" overlay just
+     * finds nothing nearby), a pairing link waiting for confirmation, or once the user chose to enter
+     * an address instead (a VPN address can still work).
+     */
+    val explainsLocalNetworkBlock: Boolean
+        get() = localNetworkBlocked && !localNetworkBlockDismissed && pairingLink == null && !showsDeck
 }
 
 class RemoteDeckViewModel(
@@ -181,7 +191,7 @@ class RemoteDeckViewModel(
     fun onLocalNetworkReady() {
         if (localNetworkReady) return
         localNetworkReady = true
-        if (remote.state.value.wantsDiscovery() || local.value.addingComputer) startDiscovery()
+        if (discoveryWanted()) startDiscovery()
         // v1.6: every remembered computer reconnects (up to three); the most recent one shows.
         if (connections.isEmpty) changeActive(connections::reconnectRemembered)
     }
@@ -195,8 +205,12 @@ class RemoteDeckViewModel(
      * in Settings). Does nothing otherwise, so it is safe to call on every return to the app.
      */
     fun onRetryLocalNetwork() {
-        if (local.value.localNetworkBlocked) onRefreshDiscovery()
+        // Only while a browse is wanted: a retry must not start one on the deck (it would run until the connection changes).
+        if (local.value.localNetworkBlocked && discoveryWanted()) onRefreshDiscovery()
     }
+
+    /** "Enter an address" on the blocked explainer: the connect screen, without the nearby list. */
+    fun onDismissLocalNetworkBlock() = local.update { it.copy(localNetworkBlockDismissed = true) }
 
     /** Connects (or switches) to [endpoint] without dropping the other computers. */
     fun onConnect(endpoint: DesktopEndpoint) {
@@ -442,7 +456,11 @@ class RemoteDeckViewModel(
     private fun stopDiscovery() {
         discoveryJob?.cancel()
         discoveryJob = null
+        // No browse, no refusal to explain: a stale flag would hide a working deck or connect screen.
+        local.update { it.copy(localNetworkBlocked = false, localNetworkBlockDismissed = false) }
     }
+
+    private fun discoveryWanted(): Boolean = remote.state.value.wantsDiscovery() || local.value.addingComputer
 
     companion object {
         const val PAIRING_CODE_LENGTH = 6
@@ -466,7 +484,7 @@ class RemoteDeckViewModel(
 
 /** A refusal stays until a browse works again, so the explainer doesn't flicker while retrying. */
 private fun RemoteDeckUiState.withDiscovery(update: DiscoveryState): RemoteDeckUiState = when (update) {
-    is DiscoveryState.Browsing -> copy(discovered = update.desktops, localNetworkBlocked = false)
+    is DiscoveryState.Browsing -> copy(discovered = update.desktops, localNetworkBlocked = false, localNetworkBlockDismissed = false)
     DiscoveryState.LocalNetworkDenied -> copy(discovered = emptyList(), localNetworkBlocked = true)
 }
 

@@ -58,3 +58,52 @@ internal fun browserReaction(phase: BrowserPhase, dnsErrorCode: Int?): BrowserRe
         BrowserPhase.Cancelled, BrowserPhase.Other -> BrowserReaction.Ignore
     }
 }
+
+/**
+ * Decides when a Local Network refusal is shown. Pure and main-queue confined; the browse session
+ * feeds it browser states and timer / app-activation ticks.
+ *
+ * Why it exists: on the first browse iOS reports `waiting` + PolicyDenied while its own "Allow local
+ * network?" alert is still on screen. Showing "Local network access is off… open Settings" then would
+ * blame the user for a choice they haven't made. A refusal from a waiting browser is therefore held
+ * until it has [settle]d: some time has passed **and** the app is active (the system alert makes the
+ * app inactive, so an active app means no alert is pending). Allowing in the alert turns the browser
+ * ready, which drops the held refusal before it is ever shown.
+ */
+internal class LocalNetworkDenialGate {
+    private var held = false
+    private var shown = false
+
+    /** A refusal is held or showing: a delayed "ready" must not publish results over it. */
+    val refusing: Boolean get() = held || shown
+
+    /** The browser is waiting on a refused local network. Call [settle] later (timer, app active). */
+    fun waitingDenied() {
+        if (!shown) held = true
+    }
+
+    /** The browser gave up on a refused local network: no prompt can be pending, show it now. */
+    fun failedDenied() {
+        held = false
+        shown = true
+    }
+
+    /** True → publish the refusal now (held, and the app is active so no system alert is up). */
+    fun settle(appActive: Boolean): Boolean {
+        if (!held || !appActive) return false
+        held = false
+        shown = true
+        return true
+    }
+
+    /**
+     * The browser is ready. True → a refusal was showing: publish results right away so the
+     * explainer goes as soon as access is allowed (no grace delay).
+     */
+    fun ready(): Boolean {
+        val wasShown = shown
+        held = false
+        shown = false
+        return wasShown
+    }
+}

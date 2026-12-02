@@ -52,13 +52,14 @@ private fun RemoteDeckContent(viewModel: RemoteDeckViewModel, relayViewModel: Re
     }
     LaunchedEffect(granted) { if (granted) viewModel.onLocalNetworkReady() }
 
-    val problem = localNetworkProblem(granted, denied, blockedBySystem = state.localNetworkBlocked)
+    val problem = localNetworkProblem(granted, denied, blockedBySystem = state.explainsLocalNetworkBlock)
     if (problem != null) {
         LocalNetworkPermissionScreen(
             problem = problem,
             onRequest = requestLocalNetwork,
             onRetry = viewModel::onRetryLocalNetwork,
             onOpenSettings = permissions::openAppSettings,
+            onEnterAddress = viewModel::onDismissLocalNetworkBlock,
         )
         return
     }

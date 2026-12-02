@@ -170,6 +170,71 @@ class RemoteDeckViewModelTest {
     }
 
     @Test
+    fun `a refusal is cleared when discovery stops so it never hides a connected deck`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+        assertTrue(vm.state.value.explainsLocalNetworkBlock)
+
+        // e.g. a remembered computer reached over a VPN address that Local Network privacy doesn't cover
+        remote.mutableState.value = ConnectionState.Connected(mac, "Studio Mac", profile(pages = 1))
+        runCurrent()
+
+        assertEquals(0, discovery.activeCollectors)
+        assertFalse(vm.state.value.localNetworkBlocked)
+        assertFalse(vm.state.value.explainsLocalNetworkBlock)
+    }
+
+    @Test
+    fun `retrying on resume does not start a browse that is not wanted`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+        remote.mutableState.value = ConnectionState.Connected(mac, "Studio Mac", profile(pages = 1))
+        runCurrent()
+        val browses = discovery.browsesStarted
+
+        vm.onRetryLocalNetwork()
+        runCurrent()
+
+        assertEquals(browses, discovery.browsesStarted)
+        assertEquals(0, discovery.activeCollectors)
+    }
+
+    @Test
+    fun `enter an address instead hides the explainer until a browse works again`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+
+        vm.onDismissLocalNetworkBlock()
+        runCurrent()
+        assertTrue(vm.state.value.localNetworkBlocked)
+        assertFalse(vm.state.value.explainsLocalNetworkBlock)
+
+        discovery.state.value = DiscoveryState.Browsing(listOf(mac))
+        runCurrent()
+        assertFalse(vm.state.value.localNetworkBlockDismissed)
+    }
+
+    @Test
+    fun `a pairing link waiting for confirmation shows over the refusal explainer`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        discovery.state.value = DiscoveryState.LocalNetworkDenied
+        runCurrent()
+
+        vm.onPairingLink("mobideck://pair?v=1&host=192.168.1.20&port=7710&id=063ea37b-0e6b-4cc6-8d43-eba1be2ad971&name=Mac&code=000000")
+        runCurrent()
+
+        assertTrue(vm.state.value.pairingLink != null)
+        assertFalse(vm.state.value.explainsLocalNetworkBlock)
+    }
+
+    @Test
     fun `pairing code keeps digits only and submits itself at six`() = runTest(dispatcher) {
         val vm = newViewModel()
         remote.mutableState.value = ConnectionState.NeedsPairing(mac, problem = null)
