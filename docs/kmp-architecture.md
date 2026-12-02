@@ -139,7 +139,7 @@ has no Keychain (`errSecNotAvailable`), so Keychain logic is tested through the 
 | Discovery `_mobideck._tcp` | NSD | `NSNetServiceBrowser` (IPv4 only); manual entry if local-network access is denied |
 | Haptics | `Vibrator` | UIKit impact / selection feedback generators |
 | Keep screen on while the deck shows | yes | yes (`idleTimerDisabled`) |
-| Immersive deck (hide system bars) | yes | **no** (TODO `IosDisplayControl`: needs `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden` from the host) |
+| Immersive deck (hide system bars) | yes | yes (`IosDisplayControl` → `SystemBarsRequests` → SwiftUI `.statusBarHidden` + `.persistentSystemOverlays(.hidden)`) |
 | Pairing secrets | SharedPreferences, excluded from backup | Keychain `AfterFirstUnlockThisDeviceOnly`, one item for the whole store (atomic edits; per-key items of older builds migrate on first read), wiped on the first launch after an install |
 | WebSocket transport | OkHttp (real send-queue size) | Ktor Darwin with rendezvous outgoing channels (`DECK_OUTGOING_FRAMES = 0`): `queueSize()` misses at most `DECK_HIDDEN_FRAMES = 2` frames (one in Ktor's outgoing processor, one being written by `NSURLSessionWebSocketTask`), within PROTOCOL.md's "about two frames"; `KtorDeckSocketBackpressureTest` checks it |
 | **Webcam mode (v1.5)** | yes | yes: `IosWebcamCamera` (AVCaptureSession → `AVCaptureVideoDataOutput` → `VTPixelTransferSession` scale → ImageIO JPEG q70, all CF objects released per frame → the common `WebcamFrameGate`/pacer); interruptions other than backgrounding report "camera failed"; `camera` announced. Simulator has no camera, so only verified to launch/build — real-device check pending (F17) |

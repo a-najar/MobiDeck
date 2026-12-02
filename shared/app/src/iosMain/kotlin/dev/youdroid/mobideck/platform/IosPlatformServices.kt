@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.platform
 
+import dev.youdroid.mobideck.iosSystemBars
 import dev.youdroid.mobideck.platform.camera.IosQrScanner
 import dev.youdroid.mobideck.platform.camera.IosWebcamCamera
 
@@ -7,7 +8,7 @@ import dev.youdroid.mobideck.platform.camera.IosWebcamCamera
 fun iosPlatformServices(): PlatformServices = PlatformServices(
     capabilities = IosPlatformCapabilities,
     permissions = IosPlatformPermissions,
-    display = IosDisplayControl,
+    display = IosDisplayControl(iosSystemBars),
     qrScanner = IosQrScanner(),
     webcamCamera = IosWebcamCamera,
 )

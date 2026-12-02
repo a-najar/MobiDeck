@@ -9,15 +9,27 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done
 
 ## P0 — blocks TestFlight
 
-- [ ] **F1. First deep link dropped behind the system prompt (iOS).** `simctl openurl` →
+- [x] **F1. First deep link dropped behind the system prompt (iOS).** `simctl openurl` →
   "Open in “MobiDeck”?" → Open: the pairing screen never appeared. A second link sent while the
   app was in the foreground worked. Check the SwiftUI `onOpenURL` → `handleDeepLink` path when the
   link arrives while the app is inactive/becoming active (link may be emitted before the Compose
   collector subscribes). Add a buffered/replayed pending-link holder + test.
   Files: `iosApp/iosApp/*.swift`, `shared/app/src/iosMain/.../MainViewController.kt`, `PendingDeepLinkEffect`.
-- [ ] **F2. Full-screen deck on iOS.** `IosDisplayControl.ImmersiveMode` is a no-op; the SwiftUI
+  Fixed: `DeepLinkInbox` keeps each delivery (with an id, so the same URL twice is two deliveries)
+  until an atomic `take()`; `receiveEach` replays the waiting link to the first receiver and
+  `PendingDeepLinkEffect` collects it directly in a `LaunchedEffect` instead of via
+  `collectAsState` + recomposition (no frames while iOS is inactive). `DeepLinkInboxTest` covers
+  cold launch, warm, restart, two receivers, repeated link. Simulator re-check of `simctl openurl`
+  from a cold/background app still to do (not run here).
+- [x] **F2. Full-screen deck on iOS.** `IosDisplayControl.ImmersiveMode` is a no-op; the SwiftUI
   host must drive `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden`
   (+ `setNeedsUpdateOfHomeIndicatorAutoHidden`). Parity with Android immersive mode.
+  Fixed: `ImmersiveMode` opens a request on the common `SystemBarsRequests` (nested, released on
+  dispose); ContentView's `SystemBarsModel` observes it via `observeSystemBars` and applies
+  `.statusBarHidden` + `.persistentSystemOverlays(.hidden)`, which set the root hosting
+  controller's `prefersStatusBarHidden` / `prefersHomeIndicatorAutoHidden` and request the updates
+  (the Compose controller is a child, so its own preferences are never read). Tests:
+  `SystemBarsRequestsTest`, `SystemBarsTest` (iOS). Visual check on the simulator still to do.
 - [ ] **F3. Refused Local Network permission (iOS).** Today the user only sees a Settings hint
   under "Couldn't reach". Detect the denied state (NWBrowser/NSNetServiceBrowser error
   `-65555 NoAuth` / `kDNSServiceErr_PolicyDenied`) and show the same dedicated explainer Android
