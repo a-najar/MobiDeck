@@ -196,6 +196,20 @@ Owns:
   - Not yet: toggles, touch strip/sliders, profiles, camera, relay (answered `FEATURE_DISABLED`
     without content checks), key images from `profile.json` (`ProfileImages` is plumbed; resolution
     is phase 2).
-- [ ] DISCOVERY-ACTIONS: JmDNS advertiser, command builder + runners, input injector
+- [x] DISCOVERY-ACTIONS: JmDNS advertiser, command builder + runners, input injector
+  - Wiring for `Main.kt` / `DesktopCompanion`: `JmDnsDiscovery()`, `ReferenceCommandBuilder()`,
+    `ProcessActionRunner(ResponsibleApp.detect())` (or `DryRunActionRunner` for `--dry-run`),
+    `HelperInputInjector.create(Platform.current(), scope, dryRun)`. Before building, run
+    `ActionPreparer.prepare` on the typed action (`ActionValidator`) so `snippet` / `pasteClip` work;
+    the JSON `CommandBuilder.build` validates and builds in one step.
+  - Discovery: one JmDNS responder per IPv4 subnet (two interfaces in the same subnet would see each
+    other's A records as a conflict); a start-up PTR query (`InstanceNameProbe`) picks
+    `Name (2)`… when another companion on this computer already holds the name, because JmDNS
+    ignores packets from its own address. Verified with `dns-sd -B/-L/-G` on 7711 next to a
+    `dns-sd -R` registration of the same name: `Name (2)`, TXT unsuffixed, A record LAN only.
+  - Helper scripts in `desktop/server/src/main/resources/mobideck/scripts/` are the reference's
+    constants exported byte for byte; re-export them when the TypeScript constants change.
+  - Deferred: editor parts of `multi-step.ts` (`assembleSteps`, `describeAction`, IPC parsing —
+    need the action catalogue, phase 2); meeting state / toggle backends (live keys, phase 3).
 - [ ] DESKTOP-UI: tray, main window, view models + tests
 - [ ] Manual: Android + iOS phone pair with the Kotlin companion on 7711 and run a key
