@@ -74,9 +74,10 @@ against it in parallel); adding a member with a default is fine.
    `:shared:protocol`, MDX1 framing, receiver/sender), AWT clipboard and file pickers.
 5. **Camera / OBS.** v1.5 camera relay: loopback client to the Camera Extension (7719), MJPEG server
    (7720) for OBS, the "MobiDeck Webcam" window.
-6. **Packaging and signing.** jpackage DMG (macOS, `LSUIElement`, bundle id
-   `dev.youdroid.mobideck.companion`, hardened runtime + notarization, Camera Extension embedding),
-   start at login, AppCDS; switch the default port to 7710; beta next to Electron.
+6. **Packaging and signing.** jpackage DMG (macOS, `LSUIElement`, hardened runtime + notarization,
+   Camera Extension embedding), start at login, AppCDS; beta next to Electron as "MobiDeck Beta" /
+   `dev.youdroid.mobideck.companion.beta` (already set in `desktopApp/build.gradle.kts`); at the
+   switch-over take `MobiDeck` / `dev.youdroid.mobideck.companion` and the default port 7710.
 7. **Windows.** MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`; then retire `desktop-companion/`.
 
 ## Phase 1 — division of work
@@ -208,7 +209,8 @@ Owns:
     ignores packets from its own address. Verified with `dns-sd -B/-L/-G` on 7711 next to a
     `dns-sd -R` registration of the same name: `Name (2)`, TXT unsuffixed, A record LAN only.
   - Helper scripts in `desktop/server/src/main/resources/mobideck/scripts/` are the reference's
-    constants exported byte for byte; re-export them when the TypeScript constants change.
+    constants exported byte for byte; re-export them when the TypeScript constants change
+    (`desktop-companion/src/helper-scripts-sync.test.ts` fails until you do).
   - Deferred: editor parts of `multi-step.ts` (`assembleSteps`, `describeAction`, IPC parsing —
     need the action catalogue, phase 2); meeting state / toggle backends (live keys, phase 3).
 - [x] DESKTOP-UI: tray, main window, view models + tests (integration: `createCompanionApi()` now
@@ -224,3 +226,73 @@ Owns:
     in-process and the Android phone reconnected with its saved token.
   - Still open: `snippet` / `pasteClip` press-time preparation (`ActionPreparer`) is not wired into
     `ActionExecution` (needs snippets + clipboard history, phase 2/4); they answer "not implemented".
+- [x] Review fixes (two reviewers, after integration). Fixed, each with a test:
+  - Pairing: `authenticate`, `pair` and `revoke` share one lock. A revoke or re-pair that landed
+    between `hello`'s read and write could be undone (Node is single-threaded, the Kotlin server is not).
+  - Sessions: remote-input queue bounded at 512 ("Remote input is busy", like the helper's
+    `MAX_PENDING`); input still queued when a phone disconnects is dropped, not injected; cleanup in
+    `handle()` runs under `NonCancellable`; the "connected" list is built and published under one lock.
+  - Validator: JSON `null` in `gesture`, `click.state` and `typeKey.modifiers` means the default
+    (the reference reads them with `??`).
+  - `openUrl`: bracketed IPv6 hosts and percent-encoded hosts normalise like WHATWG `URL.href`
+    (vectors generated with Node). Before, such a profile stopped the server from starting.
+  - `saveSettings` keeps unknown keys inside `remoteInput`, `relay` and `clipboardHistory`.
+  - `DesktopCompanion`: `stop()` closes the input helper process; start/stop/revoke run on
+    `Dispatchers.IO` (`revoke` is now `suspend`); the file watcher survives a corrupt devices.json
+    and starts from the profile document `start` loaded.
+  - `CompanionApi` gained `configWarning`, `recentFailures` (newest 8) and `accessibilityBlocked`
+    (defaulted members); the window shows them as banners and a "Recent key failures" list.
+  - Bundle: "MobiDeck Beta" / `dev.youdroid.mobideck.companion.beta`, so the two apps install side by
+    side with separate Accessibility grants.
+  - Helper scripts: Node test compares each resource with its TypeScript constant.
+  - Rejected: "a client that ignores our close frame holds the socket" — measured: Ktor CIO drops the
+    TCP connection right after our close frame (test `a peer that ignores our close frame is still
+    disconnected`). "`rotatePairingCode` does file I/O on the UI thread" — it is in-memory only.
+  - Deferred: see D1–D8.
+
+## Phase 1 status (2026-12-02): done
+
+Exit criteria met. Android emulator and iOS simulator pair with the Kotlin companion on 7711 (deep
+link), get the deck, run keys (dry run) and reconnect with their saved token; `dns-sd` finds the
+instance; the desktop app runs the server in-process. Re-checked after the review fixes on Android
+(screenshot `build/desktop-p1-final-android.png`). Gates: `:desktop:server:test` 264,
+`:desktopApp:test` 24, shared and phone suites unchanged and green, `npm test` 872.
+
+## Next: phase 2 — desktop app refactor + deck editor
+
+Branch `feat/mobideck-desktop-app` off this one once the phase-1 PR is open.
+
+1. **App structure first** (the refactor): split the single window into screens (Status / Pairing,
+   Phones, Deck editor, Settings) with a navigation rail; one view model per screen over
+   `CompanionApi`; move the tray into its own file; keep `CompanionFormat`-style pure presenters and
+   their tests.
+2. **Settings screen**: remote input on/off and pointer speed through `saveSettings` (nested unknown
+   keys now kept), the Accessibility panel (D3), start-at-login stub.
+3. **Deck editor**: pages, keys, folders, action picker over the `validate.ts` port, multi-step editor
+   (`assembleSteps`, `describeAction`), installed-apps list, rendered with the phone's `DeckKey` /
+   `DeckTile`; writes `profile.json` with `preservingUnknownKeys`; hot reload pushes to phones.
+4. **Key images from disk** (`ProfileImages` resolution, `getImage`), **pairing QR**, **profiles**
+   (`selectProfile`, profiles store) and bundles import/export.
+5. `snippet` press-time preparation through `ActionPreparer` (D4; `pasteClip` waits for phase 4).
+
+## Follow-ups
+
+- **D1** Pairing codes can be brute-forced across connections (5 guesses per code, unlimited
+  rotations), and there is no `Origin` check. Same in the Electron companion: fix both together
+  (global backoff after rotations, reject browser origins) with a PROTOCOL.md note.
+- **D2** `HttpUrls`: WHATWG IPv4 host parsing (`http://127.1/` → `127.0.0.1`, `1.2.3.256` rejected)
+  is not ported; Kotlin keeps such hosts as written.
+- **D3** Accessibility: native trust check (`AXIsProcessTrusted`), "Grant access…" button and the
+  responsible-app name in the banner (it says "MobiDeck" today). Phase 2.
+- **D4** `snippet` / `pasteClip` answer "not implemented": `ActionPreparer` is not wired into
+  `ActionExecution` (snippets: phase 2; clipboard history: phase 4).
+- **D5** No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.
+  Add `pingPeriod` / `timeout` after checking the phone clients answer pings (OkHttp, Darwin).
+- **D6** `ServerIdentityStore.load()` runs `scutil` on every start and `systemEdges` walks processes
+  (`ResponsibleApp.detect`) before the window opens. Both are off the UI thread now; cache the name
+  and move the detection into `start` when the app structure changes.
+- **D7** The phase-1 merge commits are titled `merge: …` (not Conventional Commits): squash or reword
+  when the PR is merged.
+- **D8** Not exercised end to end: a desktop-app window screenshot (the terminal lacks Screen
+  Recording permission) and the mDNS `Name (2)` rename next to a running Electron companion.
+

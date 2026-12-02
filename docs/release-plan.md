@@ -74,6 +74,14 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
 ### 7. Desktop companion → Compose Desktop — multi-day, phased
 - Per "Next: Compose Desktop companion" in `kmp-architecture.md`; reuse `:shared:core` and
   `:shared:designsystem` via the `jvm("desktop")` target. Electron stays shipping until parity.
+  Plan and status: [`desktop-compose-plan.md`](desktop-compose-plan.md).
+- **Phase 1 done (2026-12-02)** on `feat/mobideck-desktop-compose` (PR into `feat/mobideck`):
+  `:shared:protocol` with golden fixtures, the Kotlin server (sessions, pairing, stores, mDNS, key
+  actions, remote input) and the tray app running it in-process on 7711. Android and iOS pair and run
+  keys against it; review fixes applied (pairing race, input backlog, URL/settings parity, UI notices).
+- **Next: phase 2** on a new branch: desktop app refactor (screens, settings, Accessibility panel)
+  and the deck editor. Open follow-ups D1–D8 are listed in the plan; D1 (pairing brute force)
+  needs a fix in both companions before a public beta.
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.
