@@ -10,6 +10,7 @@ import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
 import dev.youdroid.mobideck.domain.remote.DiscoveryState
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.util.concurrent.Executor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -96,7 +97,7 @@ class NsdDesktopDiscovery(context: Context) : DesktopDiscovery {
             val callback = object : NsdManager.ServiceInfoCallback {
                 override fun onServiceUpdated(updated: NsdServiceInfo) {
                     if (stopped) return // late delivery after the flow closed
-                    val host = updated.hostAddresses.preferredHost() ?: return
+                    val host = preferredHost(updated.hostAddresses, phoneSubnets()) ?: return
                     onResolved(info.serviceName, updated.toEndpoint(host))
                 }
                 override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = Unit
@@ -177,8 +178,39 @@ class NsdDesktopDiscovery(context: Context) : DesktopDiscovery {
     }
 }
 
-/** IPv4 only: the WebSocket URL is built as `ws://host:port`, and LAN companions always have one. */
-private fun List<InetAddress>.preferredHost(): String? = firstOrNull { it is Inet4Address }?.hostAddress
+/** One IPv4 network the phone is on: its own address and the prefix length. */
+internal data class LocalSubnet(val address: Inet4Address, val prefixLength: Int) {
+    fun contains(other: Inet4Address): Boolean {
+        if (prefixLength !in 0..IPV4_BITS) return false
+        val mask = if (prefixLength == 0) 0 else -1 shl (IPV4_BITS - prefixLength)
+        return (address.toInt() and mask) == (other.toInt() and mask)
+    }
+}
+
+/**
+ * The address to connect to among those a service resolved to. IPv4 only: the WebSocket URL is
+ * built as `ws://host:port`, and LAN companions always have one. A computer can answer with several
+ * (Wi-Fi plus WSL / VM / Docker adapters, in any order): the first one on one of the phone's own
+ * [subnets] wins, so a 172.x `vEthernet` address listed first isn't picked over the Wi-Fi one.
+ * Falls back to the first IPv4 when none is on a known subnet.
+ */
+internal fun preferredHost(candidates: List<InetAddress>, subnets: List<LocalSubnet>): String? {
+    val ipv4 = candidates.filterIsInstance<Inet4Address>()
+    val onLink = ipv4.firstOrNull { candidate -> subnets.any { it.contains(candidate) } }
+    return (onLink ?: ipv4.firstOrNull())?.hostAddress
+}
+
+/** The phone's IPv4 networks (Wi-Fi, Ethernet…); empty when the interfaces can't be listed. */
+private fun phoneSubnets(): List<LocalSubnet> = runCatching {
+    NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.interfaceAddresses }
+        .mapNotNull { ia -> (ia.address as? Inet4Address)?.let { LocalSubnet(it, ia.networkPrefixLength.toInt()) } }
+}.getOrDefault(emptyList())
+
+private fun Inet4Address.toInt(): Int = address.fold(0) { acc, byte -> (acc shl Byte.SIZE_BITS) or (byte.toInt() and 0xFF) }
+
+private const val IPV4_BITS = 32
 
 private fun NsdServiceInfo.toEndpoint(host: String): DesktopEndpoint {
     val txt = attributes.mapNotNull { (key, value) -> value?.let { key to it.toString(Charsets.UTF_8) } }.toMap()

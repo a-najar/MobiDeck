@@ -1,7 +1,10 @@
 // mDNS / DNS-SD advertisement: _mobideck._tcp with TXT v, id, name (PROTOCOL.md).
 
-import { Bonjour, type ServiceConfig } from 'bonjour-service';
+import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
+import { Bonjour, type Service, type ServiceConfig } from 'bonjour-service';
 import type { ServerIdentity } from './server-identity.ts';
+
+type ServiceRecord = ReturnType<Service['records']>[number];
 
 export const SERVICE_TYPE = 'mobideck'; // bonjour-service adds the leading underscore and ._tcp
 
@@ -44,7 +47,67 @@ export function serviceConfig(identity: ServerIdentity, port: number, attempt: n
     host: mdnsHostName(identity.serverId),
     port,
     txt: { v: '1', id: identity.serverId, name: identity.serverName },
+    // Both phones connect over IPv4 only; scope-less fe80:: answers only confuse resolvers.
+    disableIPv6: true,
   };
+}
+
+/**
+ * Adapters a phone on the Wi-Fi can't reach: hypervisor / container bridges (WSL and Hyper-V
+ * `vEthernet`, VirtualBox, VMware, Docker, libvirt, UTM/Parallels/Internet Sharing `bridge*`) and
+ * tunnels / Apple peer links (VPNs, Tailscale, ZeroTier, AWDL). Matched on the interface name.
+ */
+const UNREACHABLE_ADAPTER =
+  /^(vethernet|virtualbox|vboxnet|vmware|vmnet|docker|br-|veth|virbr|bridge|utun|tun|tap|wg|tailscale|zt|awdl|llw|anpi|ipsec|ppp)/i;
+
+/**
+ * The IPv4 addresses to answer with for our host name. bonjour-service would publish every
+ * non-loopback address in `os.networkInterfaces()` order, and Android resolves to just one of them
+ * (the first IPv4): a WSL `vEthernet` 172.x address listed first made the computer show under
+ * "Nearby computers" but time out on connect. Link-local (169.254.x) is dropped too. If filtering
+ * leaves nothing (unusual adapter names), every candidate is kept rather than going silent.
+ */
+export function advertisedIPv4Addresses(
+  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
+): string[] {
+  const candidates = Object.entries(interfaces).flatMap(([name, addrs]) =>
+    (addrs ?? [])
+      .filter((a) => a.family === 'IPv4' && !a.internal && a.mac !== '00:00:00:00:00:00')
+      .map((a) => ({ name, address: a.address })),
+  );
+  const reachable = candidates.filter(
+    ({ name, address }) => !UNREACHABLE_ADAPTER.test(name) && !address.startsWith('169.254.'),
+  );
+  return (reachable.length > 0 ? reachable : candidates).map(({ address }) => address);
+}
+
+/** [records] with its A/AAAA records replaced by one A record per [addresses] for [host]. */
+export function withAddressRecords(records: ServiceRecord[], host: string, addresses: string[]): ServiceRecord[] {
+  return [
+    ...records.filter((r) => r.type !== 'A' && r.type !== 'AAAA'),
+    ...addresses.map((address): ServiceRecord => ({ name: host, type: 'A', ttl: 120, data: address })),
+  ];
+}
+
+/** The part of multicast-dns the start-up probe needs. */
+export interface MulticastSender {
+  query(question: { questions: { name: string; type: string }[] }, callback: (error?: Error | null) => void): void;
+  on(event: 'warning', listener: (error: Error) => void): void;
+}
+
+/**
+ * Sends one query for our own service type right away, so a refused multicast send is reported at
+ * start-up. bonjour-service ignores send errors of its probes and announcements (and still emits
+ * 'up'), so without this macOS Local Network blocking surfaced only once some host queried us.
+ */
+export function probeMulticast(mdns: MulticastSender, fail: (error: Error) => void): void {
+  // Socket errors carry an errno code; undecodable packets from other hosts (no code) are not ours to report.
+  mdns.on('warning', (error) => {
+    if ((error as NodeJS.ErrnoException).code) fail(error);
+  });
+  mdns.query({ questions: [{ name: `_${SERVICE_TYPE}._tcp.local`, type: 'PTR' }] }, (error) => {
+    if (error) fail(error);
+  });
 }
 
 /**
@@ -82,11 +145,20 @@ export function advertise(
   const report = reportOncePerReason((reason) => onError(new Error(reason)));
   const fail = (error: Error): void => report(describeAdvertiseError(error, platform));
   const bonjour = new Bonjour({}, fail);
+  // `server` is private in bonjour-service's typings but is its multicast-dns wrapper at runtime.
+  const mdns = (bonjour as unknown as { server?: { mdns?: MulticastSender } }).server?.mdns;
+  if (mdns) probeMulticast(mdns, fail);
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
 
   const publish = (attempt: number): void => {
-    const service = bonjour.publish(serviceConfig(identity, port, attempt));
+    const config = serviceConfig(identity, port, attempt);
+    const host = mdnsHostName(identity.serverId);
+    const service = bonjour.publish(config);
+    // Probing waits up to 250 ms before the first packet and records() is read at announce time,
+    // so replacing it here, right after publish(), applies to every packet the service sends.
+    const allRecords = service.records.bind(service);
+    service.records = () => withAddressRecords(allRecords(), host, advertisedIPv4Addresses());
     service.on('error', fail);
     service.once('up', () => clearTimeout(timer));
     timer = setTimeout(() => {
