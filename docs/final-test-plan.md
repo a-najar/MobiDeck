@@ -217,3 +217,17 @@ home, the factory over a temp bundle, the helper process edge with a shell scrip
 the Settings row and its re-check loop, the migration record over a temp data folder (unknown keys
 kept), the stable channel table (`ReleaseChannelSwitchTest`); `embed-login-helper.sh` run on a fake
 `.app` under `desktopApp/build/` (arm64 and universal; the helper only ever run with `--help`).
+
+### Phase 6 — INTEGRATION
+
+- [ ] **The first start from a freshly mounted DMG took 4.8 s** (later starts 0.32-0.36 s, AppCDS
+      mapped). Check on the user's Mac whether the first launch of the installed, notarized beta is
+      also slow (Gatekeeper's first assessment) and whether a second launch is fast.
+- [ ] **mDNS of the packaged beta** (the Local Network prompt): agents ran the packaged app only with
+      `--no-os` (no mDNS). Open the installed beta, allow Local Network, and check the phone lists it
+      under Nearby computers.
+
+Covered without permissions (INTEGRATION): `scripts/package-mac.sh` ad hoc end to end with the login
+helper and the Camera Extension embedded and signed inside-out; the DMG attached `-nobrowse -readonly`
+in the build folder; the packaged launcher `--headless start --no-os` on 7745 paired with the Android
+emulator by deep link, key presses logged as dry runs; the DMG and the .app deleted afterwards.

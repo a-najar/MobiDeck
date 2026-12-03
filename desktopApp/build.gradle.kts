@@ -182,7 +182,7 @@ tasks.test { jvmArgs("--enable-native-access=ALL-UNNAMED") }
  * AppCDS for the packaged app. JDK 17's jlink'd runtime has no `bin/java` and no default CDS archive
  * (so a dynamic archive has no base): this writes a static archive of the JDK + app classes the
  * companion loads at start.
- * 1. Training: the bundle's own launcher, `--headless start --dry-run` on an ephemeral port with a temp
+ * 1. Training: the bundle's own launcher, `--headless start --no-os` (every OS edge off: no mDNS, no osascript readers) on an ephemeral port with a temp
  *    MOBIDECK_HOME (seeded with `packaging/macos/appcds/training-profile.json`: the example deck's first
  *    page, no openApp icons to fetch) and ephemeral camera / webcam ports, with `-XX:DumpLoadedClassList` (through
  *    JAVA_TOOL_OPTIONS, which the jpackage launcher's JVM reads); SIGTERM once it listens.
@@ -251,14 +251,14 @@ abstract class AppCdsArchiveTask : DefaultTask() {
         }
     }
 
-    /** The headless companion until it listens (OS edges off: --dry-run, temp home, ephemeral ports). */
+    /** The headless companion until it listens (OS edges off: --no-os, temp home, ephemeral ports). */
     private fun train(launcher: File, work: File, classList: File) {
         val ports = List(3) { ServerSocket(0).use { socket -> socket.localPort } }
         val log = work.resolve("training.log")
         // A deck without openApp keys: their icons would be fetched with osascript (NSWorkspace) at start.
         val home = work.resolve("home-training").apply { mkdirs() }
         trainingProfile.get().asFile.copyTo(home.resolve("profile.json"))
-        val builder = ProcessBuilder(launcher.absolutePath, "--headless", "start", "--port", ports[0].toString(), "--dry-run")
+        val builder = ProcessBuilder(launcher.absolutePath, "--headless", "start", "--port", ports[0].toString(), "--no-os")
             .redirectErrorStream(true)
             .redirectOutput(log)
         builder.environment().apply {

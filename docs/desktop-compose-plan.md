@@ -1430,8 +1430,25 @@ LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.k
       text per channel). Stable checks: `ReleaseChannelSwitchTest` gets the whole Gradle channel
       table (LOGIN-SWITCH block → `mobideck.releaseChannels`). Real login / approval / switch:
       `final-test-plan.md` "Phase 6 — LOGIN-SWITCH".
-- [ ] INTEGRATION: merge, `scripts/package-mac.sh` ad-hoc end to end, the headless check of the
-      packaged beta, all gates; the user's checks in `docs/final-test-plan.md`
+- [x] INTEGRATION: merge, `scripts/package-mac.sh` ad-hoc end to end, the headless check of the
+      packaged beta, all gates; the user's checks in `docs/final-test-plan.md`.
+      Wiring fixes: (1) **AppCDS vs jar signing**: `sign-app.sh` rewrites the jars that carry native
+      libraries (skiko, JNA), and JDK 17 then drops the archive silently (`-Xshare:auto` checks each
+      jar's size and time). `package-mac.sh` now runs createDistributable → `MOBIDECK_SIGN_JARS=only
+      sign-app.sh` → `appCdsArchive -x createDistributable` → embed → `MOBIDECK_SIGN_JARS=0 sign-app.sh`;
+      `check-mac-bundle.sh --run` proves the archive maps (`-Xlog:class+load`, > 100 shared classes;
+      699 after full signing). (2) `--headless start --no-os` (`isolatedEdges`): every OS edge off (no
+      mDNS, input helper, clipboard, osascript readers, camera link, Finder) for prompt-free checks;
+      the bundle check and the AppCDS training run use it. (3) `sign-app.sh` gives extra executables in
+      `Contents/MacOS` a stable identifier (`<bundleId>.mobideck-login-helper`).
+      Results (ad-hoc, Corretto 17.0.18, arm64): app 166 MB, DMG 71 MB (74,640,307 bytes); the mounted
+      DMG verifies (`codesign --verify --deep --strict`), Info.plist has LSUIElement, the beta bundle
+      ID, the usage strings and `_mobideck._tcp`; the extension is in
+      `Contents/Library/SystemExtensions`, login helper + agent plist embedded; jlinked runtime (11
+      modules, no `bin/`). The packaged launcher from the image, `--headless start --port 7745 --no-os`:
+      4.76 s to "listening" on the first run from a fresh mount, then 0.32-0.36 s (5 runs). The
+      Android emulator paired by the `mobideck://pair` deep link (10.0.2.2:7745) and its key presses
+      were logged as dry runs; no osascript / helper process spawned.
 
 ## Remaining to retire Electron
 

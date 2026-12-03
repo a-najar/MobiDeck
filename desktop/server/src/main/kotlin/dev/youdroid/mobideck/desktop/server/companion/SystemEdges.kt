@@ -87,3 +87,20 @@ fun systemEdges(
         camera = dev.youdroid.mobideck.desktop.server.camera.systemCameraEdges(platform, logger),
     )
 }
+
+/**
+ * `--no-os` (phase 6 INTEGRATION): the headless companion with every OS edge off, for checking a
+ * packaged bundle against a real phone without any macOS privacy prompt. Key actions are built by the
+ * real builder and only logged (as `--dry-run`); no mDNS (the Local Network prompt; connect by
+ * address or pairing link), no input helper (Accessibility), no clipboard, icon / live / level /
+ * frontmost-app readers (osascript, Automation), no camera link, no Finder reveal; received files
+ * stay in the data folder.
+ */
+fun isolatedEdges(logger: ServerLogger, platform: Platform = Platform.current()): CompanionEdges = CompanionEdges(
+    commandBuilder = ReferenceCommandBuilder(),
+    actionRunner = DryRunActionRunner { logger.info(it) },
+    discovery = NoDiscovery("--no-os: mDNS off; connect by address or pairing link"),
+    actionValidator = ReferenceActionValidator,
+    platform = platform,
+    logger = logger,
+)

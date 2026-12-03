@@ -62,6 +62,13 @@ class PackagingScriptsTest {
     }
 
     @Test
+    fun `the jars are signed before the AppCDS archive is built, never after`() {
+        if (!File(PackagingFiles.root, "scripts/mac/sign-app.sh").canExecute()) return
+        assertContains(packagePlan().output, "the jars' native libraries signed between createDistributable and appCdsArchive: MOBIDECK_SIGN_JARS=only")
+        assertFalse("MOBIDECK_SIGN_JARS=only" in packagePlan("--no-appcds").output)
+    }
+
+    @Test
     fun `version, channel and settings from the command line or the environment`() {
         val run = packagePlan("--version", "2.3.4", "--no-appcds", env = mapOf("MOBIDECK_JDK" to "/opt/jdk17"))
         assertEquals(0, run.exit, run.output)

@@ -49,6 +49,25 @@ class Phase6SeamsTest {
     }
 
     @Test
+    fun `--no-os turns every OS edge off and implies the dry run`() {
+        val command = parseCli(listOf("start", "--port", "7745", "--no-os"), defaultPort = 7711)
+        assertEquals(CliCommand.Start(7745, dryRun = true, noOs = true), command)
+        val edges = cliEdges(command as CliCommand.Start, dev.youdroid.mobideck.desktop.server.session.ServerLogger.SILENT)
+        assertEquals(null, edges.inputInjector)
+        assertEquals(null, edges.frontmostApp)
+        assertEquals(null, edges.camera)
+        assertEquals(null, edges.downloads)
+        assertEquals(null, edges.reveal)
+        assertEquals(dev.youdroid.mobideck.desktop.server.clipboard.NoClipboard, edges.clipboard)
+        assertEquals(dev.youdroid.mobideck.desktop.server.images.ImageLoader.NONE, edges.imageLoader)
+        assertEquals(dev.youdroid.mobideck.desktop.server.live.LiveSources.NONE, edges.liveSources)
+        assertEquals(dev.youdroid.mobideck.desktop.server.strip.NoLevelControl, edges.levelControl)
+        kotlin.test.assertIs<dev.youdroid.mobideck.desktop.server.companion.NoDiscovery>(edges.discovery)
+        kotlin.test.assertIs<dev.youdroid.mobideck.desktop.server.actions.DryRunActionRunner>(edges.actionRunner)
+        assertEquals(true, usage("MobiDeck --headless", 7711).contains("--no-os"))
+    }
+
+    @Test
     fun `login item status - default from isEnabled, stand-ins unavailable`() {
         val plain = object : LoginItem {
             var on = false

@@ -16,7 +16,10 @@
 #                   Needs CSC_NAME = a Developer ID and the notary credentials (see notarize-mac.sh).
 #
 # Steps (the phase-6 contract, docs/desktop-compose-plan.md):
-#   1. :desktopApp:createDistributable + appCdsArchive  → desktopApp/build/packaging/main/app/<Name>.app
+#   1. :desktopApp:createDistributable                  → desktopApp/build/packaging/main/app/<Name>.app
+#      then, with AppCDS: MOBIDECK_SIGN_JARS=only scripts/mac/sign-app.sh <app> (the jars' native
+#      libraries are signed first: a jar rewritten after the archive is built makes JDK 17 ignore
+#      the archive), then :desktopApp:appCdsArchive -x createDistributable
 #   2. scripts/mac/embed-login-helper.sh <app>          (LOGIN-SWITCH; skipped while missing)
 #   3. scripts/mac/embed-camera-extension.sh <app>      (SIGNING-EXTENSION; skipped while missing)
 #   4. scripts/mac/sign-app.sh <app>                    (SIGNING-EXTENSION; while missing: ad-hoc
@@ -71,6 +74,9 @@ STAGE="$BUILD/packaging/dmg-stage"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 GRADLE_TASKS=(:desktopApp:createDistributable)
 [ "$APPCDS" = 0 ] || GRADLE_TASKS+=(:desktopApp:appCdsArchive)
+# The jars are signed before the archive (step 1) when both run; the full signing then leaves them alone.
+JARS_FIRST=0
+if [ "$APPCDS" = 1 ] && [ -x "$ROOT/scripts/mac/sign-app.sh" ]; then JARS_FIRST=1; fi
 
 step_script() { # name → "run <path>" or "skip (missing)"
   local script="$ROOT/scripts/mac/$1"
@@ -89,7 +95,8 @@ channel:   $CHANNEL ($APP_NAME)
 version:   $VERSION
 identity:  $IDENTITY_LABEL
 jdk:       $MOBIDECK_JDK
-1. gradle  ${GRADLE_TASKS[*]} -Pmobideck.channel=$CHANNEL -Pmobideck.version=$VERSION -Pmobideck.jdk=$MOBIDECK_JDK
+1. gradle  ${GRADLE_TASKS[*]} -Pmobideck.channel=$CHANNEL -Pmobideck.version=$VERSION -Pmobideck.jdk=$MOBIDECK_JDK$( [ "$JARS_FIRST" = 0 ] || echo "
+   (the jars' native libraries signed between createDistributable and appCdsArchive: MOBIDECK_SIGN_JARS=only)")
 2. login helper:     $(step_script embed-login-helper.sh)
 3. camera extension: $(step_script embed-camera-extension.sh)
 4. sign:             $SIGN_STEP
@@ -109,7 +116,16 @@ if [[ "$SIGN_STEP" == refuse:* ]]; then echo "package-mac: ${SIGN_STEP#refuse: }
 [ "$IDENTITY" != "-" ] || echo "package-mac: no CSC_NAME: ad-hoc signed (local use only, not for distribution)."
 
 echo "==> 1. $APP_NAME $VERSION ($CHANNEL): ${GRADLE_TASKS[*]}"
-(cd "$ROOT" && ./gradlew "${GRADLE_TASKS[@]}" -Pmobideck.channel="$CHANNEL" -Pmobideck.version="$VERSION" -Pmobideck.jdk="$MOBIDECK_JDK" --console=plain -q)
+GRADLE_PROPS=(-Pmobideck.channel="$CHANNEL" -Pmobideck.version="$VERSION" -Pmobideck.jdk="$MOBIDECK_JDK" --console=plain -q)
+if [ "$JARS_FIRST" = 1 ]; then
+  (cd "$ROOT" && ./gradlew :desktopApp:createDistributable "${GRADLE_PROPS[@]}")
+  [ -d "$APP" ] || { echo "package-mac: no app at $APP" >&2; exit 1; }
+  echo "==> 1. the jars' native libraries, before the AppCDS archive"
+  MOBIDECK_SIGN_JARS=only "$ROOT/scripts/mac/sign-app.sh" "$APP"
+  (cd "$ROOT" && ./gradlew :desktopApp:appCdsArchive -x :desktopApp:createDistributable "${GRADLE_PROPS[@]}")
+else
+  (cd "$ROOT" && ./gradlew "${GRADLE_TASKS[@]}" "${GRADLE_PROPS[@]}")
+fi
 [ -d "$APP" ] || { echo "package-mac: no app at $APP" >&2; exit 1; }
 
 run_step() { # name label
@@ -121,7 +137,8 @@ run_step embed-camera-extension.sh "3. camera extension"
 
 echo "==> 4. sign: $SIGN_STEP"
 if [ -x "$ROOT/scripts/mac/sign-app.sh" ]; then
-  "$ROOT/scripts/mac/sign-app.sh" "$APP" # reads CSC_NAME itself (unset: ad-hoc)
+  # reads CSC_NAME itself (unset: ad-hoc); the jars were signed in step 1 when the archive was built
+  if [ "$JARS_FIRST" = 1 ]; then MOBIDECK_SIGN_JARS=0 "$ROOT/scripts/mac/sign-app.sh" "$APP"; else "$ROOT/scripts/mac/sign-app.sh" "$APP"; fi
 else
   /usr/bin/codesign --force --deep --sign - "$APP"
 fi

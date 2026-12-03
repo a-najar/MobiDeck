@@ -143,11 +143,21 @@ class MacBundleCheckTest {
         assertEquals(0, run.exit, run.output)
         assertContains(run.output, "ok: headless start listening on 7799 after")
         assertContains(run.output, "ok: no osascript spawned by the headless start")
-        // The fake executable records what it was started with: --dry-run, temp home, camera ports off the real ones.
+        // The fake executable records what it was started with: --no-os (every OS edge off), temp home, camera ports off the real ones.
         val seen = File(dir, "launched.txt").readText()
-        assertContains(seen, "args=--headless start --port 7799 --dry-run")
+        assertContains(seen, "args=--headless start --port 7799 --no-os")
         assertContains(seen, "camera=7721 webcam=7722")
         assertContains(seen, "profile=yes")
+    }
+
+    @Test
+    fun `the headless check proves the AppCDS archive maps, not only that it exists`() {
+        val run = check("--run", env = mapOf("CHECK_PORT" to "7799"))
+        assertContains(run.output, "ok: AppCDS archive maps at run time (800 classes from it)")
+
+        // A jar rewritten after the archive was built (re-signed): -Xshare:auto drops it silently.
+        File(dir, "shared-classes.txt").writeText("0")
+        assertFails(check("--run", env = mapOf("CHECK_PORT" to "7799")), "AppCDS archive maps at run time (0 classes from it)")
     }
 
     @Test
@@ -199,6 +209,13 @@ class MacBundleCheckTest {
             writeText(
                 """
                 #!/bin/bash
+                if [ "${'$'}*" = "--headless help" ]; then
+                    # The AppCDS check: -Xlog:class+load lines, as many shared classes as shared-classes.txt says (800).
+                    n=${'$'}(cat "${dir.absolutePath}/shared-classes.txt" 2>/dev/null || echo 800)
+                    i=0; while [ "${'$'}i" -lt "${'$'}n" ]; do i=${'$'}((i + 1)); echo "[info][class,load] C${'$'}i source: shared objects file"; done
+                    echo "[info][class,load] Late source: jrt:/java.base"
+                    exit 0
+                fi
                 profile=no; [ -f "${'$'}MOBIDECK_HOME/profile.json" ] && profile=yes
                 echo "args=${'$'}* camera=${'$'}MOBIDECK_CAMERA_PORT webcam=${'$'}MOBIDECK_WEBCAM_HTTP_PORT profile=${'$'}profile" > "${dir.absolutePath}/launched.txt"
                 echo 'MobiDeck server "Test" listening on 0.0.0.0:7799'

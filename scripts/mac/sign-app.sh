@@ -25,8 +25,11 @@
 #                               com.apple.developer.system-extension.install (restricted: without a
 #                               profile AMFI kills the process at launch).
 #   MOBIDECK_EXTENSION_PROFILE  optional profile for the extension (its embedded.provisionprofile).
-#   MOBIDECK_SIGN_JARS=0        skip step 1 (e.g. when an AppCDS archive must keep the jars untouched;
-#                               re-create the archive after signing instead).
+#   MOBIDECK_SIGN_JARS=0        skip step 1 (the jars were signed already, see =only).
+#   MOBIDECK_SIGN_JARS=only     run step 1 alone and stop. scripts/package-mac.sh does this BEFORE the
+#                               AppCDS archive is built: rewriting a jar changes its size and time, and
+#                               JDK 17 then silently ignores the archive (-Xshare:auto). The full
+#                               signing afterwards runs with MOBIDECK_SIGN_JARS=0.
 #
 # Idempotent (--force); writes only inside the .app and desktopApp/build/signing. Never notarizes
 # (scripts/notarize-mac.sh) and never opens or registers the app.
@@ -85,6 +88,10 @@ if [[ "${MOBIDECK_SIGN_JARS:-1}" != "0" ]]; then
     log "signed $(wc -l <<<"$entries" | tr -d ' ') native librar(ies) in $(basename "$jar")"
   done < <(find "$APP/Contents/app" -name '*.jar' -print0 2>/dev/null)
 fi
+if [[ "${MOBIDECK_SIGN_JARS:-1}" == "only" ]]; then
+  log "MOBIDECK_SIGN_JARS=only: native libraries in the jars signed; the bundle is not signed yet."
+  exit 0
+fi
 
 # 2. Every Mach-O in the JRE and Contents/app, deepest first (executables get the entitlements).
 count=0
@@ -139,7 +146,8 @@ while IFS= read -r -d '' exe; do
   if [[ "$exe" == "$helper" ]]; then
     sign ${helper_entitlements[@]+"${helper_entitlements[@]}"} --identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist").sysext" "$exe"
   else
-    sign "$exe"
+    # e.g. mobideck-login-helper (LOGIN-SWITCH): a stable identifier, not codesign's name+hash default.
+    sign --identifier "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist").$(basename "$exe")" "$exe"
   fi
 done < <(find "$APP/Contents/MacOS" -type f -print0)
 

@@ -11,7 +11,7 @@
 #   exactly when it is there, and no absolute path (everything through $APPDIR: no file outside the bundle).
 # - Runtime: the jlink modules the app needs. No symlink that leaves the bundle.
 # - Signature: codesign --verify --deep --strict (any identity, ad-hoc included) unless --skip-signature.
-# - --run: the headless check. The bundle's executable with --headless start --dry-run, a temp
+# - --run: the headless check. The bundle's executable with --headless start --no-os (every OS edge off, no mDNS), a temp
 #   MOBIDECK_HOME (seeded with a deck without openApp keys, so no osascript icon lookups), camera ports
 #   7721 / 7722 and port ${CHECK_PORT:-7712}; prints the time to "listening", stops it with SIGTERM and
 #   fails if it spawned osascript. Never opens or registers the app (lsregister -u afterwards).
@@ -134,7 +134,7 @@ elif [ "$RUN" = 1 ]; then
   LOG="$HOME_DIR/headless.log"
   START=$(/usr/bin/perl -MTime::HiRes=time -e 'printf "%.3f", time')
   env -u MOBIDECK_PORT -u JAVA_TOOL_OPTIONS MOBIDECK_HOME="$HOME_DIR" MOBIDECK_CAMERA_PORT=7721 MOBIDECK_WEBCAM_HTTP_PORT=7722 \
-    "$CONTENTS/MacOS/$APP_NAME" --headless start --port "$PORT" --dry-run >"$LOG" 2>&1 &
+    "$CONTENTS/MacOS/$APP_NAME" --headless start --port "$PORT" --no-os >"$LOG" 2>&1 &
   PID=$!
   LISTENING=""
   SPAWNED=""
@@ -158,6 +158,15 @@ elif [ "$RUN" = 1 ]; then
     fail "headless start (log: $LOG)"; sed 's/^/      /' "$LOG" | tail -n 20
   fi
   check "no osascript spawned by the headless start" test -z "$SPAWNED"
+  if [ -n "${ARCHIVE_OPTION:-}" ]; then
+    # The archive is used, not only present: a jar changed after it was built (e.g. re-signed) makes
+    # -Xshare:auto drop it silently. `--headless help` loads the startup classes and exits.
+    CDS_LOG="$HOME_DIR/cds.log"
+    env -u MOBIDECK_PORT MOBIDECK_HOME="$HOME_DIR" JAVA_TOOL_OPTIONS="-Xlog:class+load=info" \
+      "$CONTENTS/MacOS/$APP_NAME" --headless help >"$CDS_LOG" 2>&1 || true
+    SHARED="$(grep -c 'source: shared objects file' "$CDS_LOG" || true)"
+    check "AppCDS archive maps at run time ($SHARED classes from it)" test "${SHARED:-0}" -gt 100
+  fi
   [ -z "$LISTENING" ] || rm -rf "$HOME_DIR"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
 fi

@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.desktop.server
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.companion.CompanionEdges
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
+import dev.youdroid.mobideck.desktop.server.companion.isolatedEdges
 import dev.youdroid.mobideck.desktop.server.companion.systemEdges
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import kotlin.system.exitProcess
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-/** Headless companion: `mobideck-server start [--port N] [--dry-run]` (development and CI). */
+/** Headless companion: `mobideck-server start [--port N] [--dry-run] [--no-os]` (development and CI). */
 fun main(args: Array<String>) {
     when (val command = parseCli(args.toList())) {
         is CliCommand.Start -> runHeadless(command)
@@ -28,10 +29,11 @@ fun printUsage(command: CliCommand.Usage, program: String = "mobideck-server", u
 
 /**
  * The OS edges for the CLI: the real mDNS advertiser, command builder and input helper. With
- * `--dry-run`, key actions are built and logged instead of run and remote input is not posted.
+ * `--dry-run`, key actions are built and logged instead of run and remote input is not posted; with
+ * `--no-os`, every OS edge is off ([isolatedEdges]).
  */
 internal fun cliEdges(command: CliCommand.Start, logger: ServerLogger): CompanionEdges =
-    systemEdges(dryRun = command.dryRun, logger = logger)
+    if (command.noOs) isolatedEdges(logger) else systemEdges(dryRun = command.dryRun, logger = logger)
 
 /**
  * Runs the companion with no window or tray until the process is stopped (SIGTERM / Ctrl-C stop it
@@ -62,7 +64,8 @@ private fun fail(program: String, message: String): Nothing {
 }
 
 sealed interface CliCommand {
-    data class Start(val port: Int, val dryRun: Boolean = false) : CliCommand
+    /** [noOs] implies [dryRun]: no OS edge at all (see [isolatedEdges]). */
+    data class Start(val port: Int, val dryRun: Boolean = false, val noOs: Boolean = false) : CliCommand
 
     data class Usage(val error: String? = null) : CliCommand
 }
@@ -73,6 +76,7 @@ fun parseCli(args: List<String>, defaultPort: Int = ServerConfig.DEV_PORT): CliC
     if (args.first() != "start") return CliCommand.Usage("unknown command \"${args.first()}\"")
     var port = defaultPort
     var dryRun = false
+    var noOs = false
     var i = 1
     while (i < args.size) {
         when (args[i]) {
@@ -85,21 +89,28 @@ fun parseCli(args: List<String>, defaultPort: Int = ServerConfig.DEV_PORT): CliC
                 dryRun = true
                 i += 1
             }
+            "--no-os" -> {
+                noOs = true
+                dryRun = true
+                i += 1
+            }
             else -> return CliCommand.Usage("unknown option \"${args[i]}\"")
         }
     }
-    return CliCommand.Start(port, dryRun)
+    return CliCommand.Start(port, dryRun, noOs)
 }
 
 private const val MAX_PORT = 65535
 
 /** The `start` usage text for [program] (`mobideck-server`, or the packaged app's `--headless`). */
 fun usage(program: String, defaultPort: Int): String = """
-    Usage: $program start [--port N] [--dry-run]
+    Usage: $program start [--port N] [--dry-run] [--no-os]
 
       start        Run the MobiDeck companion server (WebSocket, path /).
       --port N     Port to listen on (default $defaultPort).
       --dry-run    Log what a key would run instead of running it; remote input is not posted.
+      --no-os      Every OS edge off (implies --dry-run): no mDNS, input helper, clipboard,
+                   osascript readers or camera link; for checks that must not prompt.
 
     Data folder: ${'$'}MOBIDECK_HOME, else ~/.mobideck.
 """.trimIndent()
