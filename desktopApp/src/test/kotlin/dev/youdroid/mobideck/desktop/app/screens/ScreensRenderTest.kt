@@ -252,6 +252,20 @@ class ScreensRenderTest {
     }
 
     @Test
+    fun `action picker - live keys and toggles`() = runTest {
+        // KEYSTATE-LIVE: the live / toggle choices, found by typing "live" in the Actions tab.
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.pickForNewKey("stream")
+        actions.picker.selectTab(PickerTab.Actions)
+        actions.picker.setActionQuery("live")
+        val file = Screenshots.render("action-picker-live", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { ActionPicker(actions.picker.state.value, ActionPickerActions.NONE) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
     fun `action picker - apps tab`() = runTest {
         val editor = FakeDeckEditorApi()
         val actions = keyActions(editor)

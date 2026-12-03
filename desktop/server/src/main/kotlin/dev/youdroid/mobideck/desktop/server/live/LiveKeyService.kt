@@ -2,6 +2,9 @@ package dev.youdroid.mobideck.desktop.server.live
 
 import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * v1.4 live keys + toggles + meeting state. Port of `LiveKeyService` in
@@ -77,4 +80,15 @@ object NoLiveKeys : LiveKeyService {
     override suspend fun pressToggle(key: ConfigKey) = PressOutcome(ok = false, message = "Toggle keys are not available on this computer yet")
 
     override fun close() = Unit
+}
+
+/** The real [LiveTimer]: a coroutine `delay` on [scope]; cancelling the handle cancels the task. */
+class CoroutineLiveTimer(private val scope: CoroutineScope) : LiveTimer {
+    override fun schedule(delayMs: Long, task: () -> Unit): Cancellable {
+        val job = scope.launch {
+            delay(delayMs)
+            task()
+        }
+        return Cancellable { job.cancel() }
+    }
 }

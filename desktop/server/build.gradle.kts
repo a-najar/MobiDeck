@@ -39,6 +39,7 @@ dependencies {
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)
     implementation(libs.jmdns)
+    implementation(libs.oshi.core) // KEYSTATE-LIVE: battery / CPU / memory for live keys
     runtimeOnly(libs.slf4j.simple)
 
     // In-memory fakes of every port (used by this module's tests and by :desktopApp's tests).

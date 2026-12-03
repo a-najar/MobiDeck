@@ -29,6 +29,8 @@ zxing = "3.5.3"
 # Desktop companion (:desktop:server): mDNS advertising (pure Java) and the Ktor server's log binding.
 jmdns = "3.6.5"
 slf4j = "2.0.20"
+# Phase 3 live keys: battery, CPU and memory readings (JNA, no processes spawned).
+oshi = "6.9.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -84,6 +86,7 @@ androidx-camera-core = { group = "androidx.camera", name = "camera-core", versio
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+oshi-core = { group = "com.github.oshi", name = "oshi-core", version.ref = "oshi" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

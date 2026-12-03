@@ -20,6 +20,14 @@ import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.discovery.Discovery
 import dev.youdroid.mobideck.desktop.server.follow.FrontmostApp
 import dev.youdroid.mobideck.desktop.server.live.LiveSources
+import dev.youdroid.mobideck.desktop.server.deck.RunOutcome
+import dev.youdroid.mobideck.desktop.server.keystate.CoalescingKeyStateHub
+import dev.youdroid.mobideck.desktop.server.keystate.KeyStateHub
+import dev.youdroid.mobideck.desktop.server.live.CoroutineLiveTimer
+import dev.youdroid.mobideck.desktop.server.live.DefaultLiveKeyService
+import dev.youdroid.mobideck.desktop.server.live.LiveKeyService
+import dev.youdroid.mobideck.desktop.server.live.NoLiveKeys
+import dev.youdroid.mobideck.desktop.server.live.PressOutcome
 import dev.youdroid.mobideck.desktop.server.strip.LevelControl
 import dev.youdroid.mobideck.desktop.server.strip.NoLevelControl
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
@@ -382,6 +390,8 @@ class DesktopCompanion(
             profiles = switcher?.let(::sessionProfiles),
             // Phase 3: each agent adds its arguments only under its own marker.
             // -- KEYSTATE-LIVE --
+            keyStates = newLiveKeys().hub,
+            liveKeys = liveKeysOrNone(),
 
             // -- STRIP-FOLLOW --
 
@@ -428,6 +438,7 @@ class DesktopCompanion(
         running = null
         current.jobs.forEach { it.cancel() }
         current.sessions.closeAll()
+        stopLiveKeys() // KEYSTATE-LIVE: readers stop, overrides are dropped with the hub
         try {
             edges.discovery.stop()
         } catch (e: CancellationException) {
@@ -606,6 +617,50 @@ class DesktopCompanion(
     // ---- Phase 3: each agent adds its members only in its own region below. ----
 
     // region KEYSTATE-LIVE
+
+    /** The key-state hub and live-key service of one run of the server. */
+    private class LiveKeys(val hub: KeyStateHub, val service: LiveKeyService) {
+        fun close() {
+            service.close()
+            hub.close()
+        }
+    }
+
+    @Volatile private var liveKeys: LiveKeys? = null
+
+    /**
+     * A fresh hub and service for the server being started (any earlier ones closed). Readers run only
+     * while a phone is connected and only for the live / toggle keys of the deck phones get; custom
+     * toggles run through the same builder and runner as key actions (a dry run only logs them).
+     */
+    private fun newLiveKeys(): LiveKeys {
+        stopLiveKeys()
+        val timer = CoroutineLiveTimer(scope)
+        val hub = CoalescingKeyStateHub(timer, edges.clock::nowMillis)
+        val execution = ActionExecution(edges.commandBuilder, edges.actionRunner, edges.platform)
+        val service = DefaultLiveKeyService(
+            hub = hub,
+            sources = edges.liveSources,
+            timer = timer,
+            scope = scope,
+            runAction = { action -> execution.run(action).toPressOutcome() },
+            logger = logger,
+        )
+        return LiveKeys(hub, service).also { liveKeys = it }
+    }
+
+    private fun liveKeysOrNone(): LiveKeyService = liveKeys?.service ?: NoLiveKeys
+
+    private fun stopLiveKeys() {
+        liveKeys?.close()
+        liveKeys = null
+    }
+
+    private fun RunOutcome.toPressOutcome(): PressOutcome = when (this) {
+        is RunOutcome.Unavailable -> PressOutcome(ok = false, message = message)
+        is RunOutcome.Ran -> PressOutcome(ok, message)
+        is RunOutcome.Threw -> PressOutcome(ok = false, message = ActionExecution.ACTION_FAILED)
+    }
 
     // endregion
 
