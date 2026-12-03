@@ -17,8 +17,12 @@ switch-over from the Electron companion.
 - [ ] **Relay clipboard into the real pasteboard.** Two computers (or the beta app plus the Electron
       app on another Mac): "Copy from A → paste on B" on the phone; ⌘V on B pastes the text. Repeat
       with a copied picture (PNG through AWT `ImageIO`).
-- [ ] **"Send clipboard" from the Transfers window** reads the real AWT clipboard (text, picture,
-      and copied Finder files → sent as files).
+- [ ] **"Send clipboard" from the Transfers window** reads the real AWT clipboard: copied text goes
+      as text even when the app also put a picture on the clipboard (copy cells in Numbers, text in
+      Pages or Word), a copied picture as a PNG, copied Finder files as their names (as the
+      Electron companion does).
+- [ ] **A stalled clipboard helper** never hangs history: with history on, keep copying while the
+      system is under load; previews keep updating (the helper is killed after 5 s).
 - [ ] **File pickers.** "Send files…" / "Send folder…" open the macOS `FileDialog` (folders with
       `apple.awt.fileDialogForDirectories`); "Change…" for the save folder.
 - [ ] **Real downloads folder.** Received files land in `~/Downloads/MobiDeck` (not the data folder),
@@ -32,3 +36,9 @@ Covered without permissions (phase 4 integration run): two headless harnesses (7
 clipboard text A → B, a 2 MB file A → B (sha256 match), cancel mid-transfer (CANCELLED on both
 sides, `.partial` cleaned), clipboard history previews on the phone's Clipboard page and a
 pasteClip press logged as a dry run.
+
+Re-checked after the review fixes (same setup, Android emulator): clipboard A → B, a 2 MB file
+A → B (sha256 equal) sent twice (the second saved as `final-2mb (2).bin`), cancel of a 300 MB
+transfer (Cancelled on both sides, `.partial` empty), clipboard B → A from the phone's panel,
+history previews on the Clipboard page and a dry-run pasteClip. Screenshots
+`build/desktop-p4-final-*.png`.

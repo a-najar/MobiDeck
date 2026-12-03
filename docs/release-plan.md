@@ -96,10 +96,21 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   before `welcome`, pause banner + "New code" lifts it, Follow panel touch targets). Checked on the
   Android 17 emulator against a dry-run harness on 7712; gates: server 665, app 201, `npm test` 885,
   phone suites green.
-- **Next: phase 4** (clipboard history + snippets, v1.6 relay) — 3–4 days; then phases 5–7 (camera,
-  packaging, Windows), roughly 2½–3½ weeks in all before Electron retires. Checklist: "Remaining to
-  retire Electron" in the plan; open follow-ups D2, D7, D8, D10, D11, D13–D21 there (D16, D17, D19
-  block the switch).
+- **Phase 4 done (2026-12-03)** on `feat/mobideck-desktop-p4`: clipboard history (native JXA /
+  PowerShell reader that skips password-manager items, in memory only, the Clipboard page and
+  `pasteClip`), snippet editing in the window, and the v1.6 relay in the Kotlin companion (clipboard
+  and files between computers through a phone, MDX1 framing in `:shared:protocol`, resume, cancel,
+  never-overwrite) with the Clipboard and Transfers screens. Two reviews' fixes applied (pruned
+  receivers disposed, cancel while an offer is checked, atomic file and folder names, a re-offer
+  during preparation, the clipboard helper's timeout, text before pictures, no history polling
+  without a native reader, keyboard use of the snippet dialog). Checked with two dry-run harnesses
+  and the Android emulator (clipboard, a 2 MB file, cancel, history) and the iOS simulator
+  (clipboard); gates: server 826, app 235, `npm test` 915, phone suites green.
+  Checks that need macOS permissions: `docs/final-test-plan.md`.
+- **Next: phase 5** (camera / OBS: Camera Extension loopback 7719, MJPEG 7720, Webcam window) —
+  2–3 days; then phases 6–7 (packaging, Windows), roughly 2–3 weeks in all before Electron retires.
+  Checklist: "Remaining to retire Electron" in the plan; open follow-ups D2, D7, D8, D10, D11,
+  D13–D27 there (D16, D17, D19, D22, D27 block the switch).
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

@@ -845,14 +845,93 @@ in `A/shell/AppShell.kt`, its line in `A/shell/AppViewModels.kt`, the `clipboard
 - [x] RELAY-ENDPOINT: relay endpoint (receiver, sender, sessions, limits, MDX1), Transfers screen, file picker. Notes: one long-lived `RelayEndpoint` per companion (open at start, close at stop; state on one serial dispatcher); `relay` always advertised (as server.ts); headless/dry-run files land in `<data folder>/downloads`; malformed relay messages are BAD_MESSAGE before the feature check (as protocol.ts); window sends via "Send files… / Send folder…" (no drag-and-drop yet); exit check covered by `RelayEndToEndTest` (two companions + FakeRouter over real sockets) rather than two live harness instances.
 - [x] CLIPBOARD: AWT clipboard + JXA poller, history store + service, `pasteClip` (D4), snippet edits, Clipboard screen (`S/clipboard/**`, `S/snippets/**`, `A/clipboard/**`; also `ProfileEdit.AddClipboardPage`; exit check covered by `ST/clipboard/CompanionClipboardTest` with a fake clipboard over a real WebSocket)
 
+- [x] INTEGRATION (feat/mobideck-desktop-p4): both branches merged; the relay and the clipboard
+      history share the companion's one `Clipboard` edge; the e2e harness fakes every OS edge by
+      default (no input helper, mDNS, live / level readers or image loader) and gained `history`,
+      `clippage`, `snippet`, `mkfile`, `sha`, `downloads`; `java.awt.headless=true` for server tests
+      and `e2eHarness`. Checked with two harnesses (7712 / 7713) and the Android emulator paired to
+      both: clipboard A → B, a 2 MB file A → B (sha256 equal), cancel at 3 % of 500 MB (both sides
+      Cancelled, `.partial` empty), history previews on the phone's Clipboard page, a pasteClip press
+      as a dry run; iOS simulator: clipboard B → A. `docs/final-test-plan.md` lists what needs the
+      user's Mac permissions.
+- [x] REVIEW FIXES (two reviewers after integration; each behaviour fix has a test):
+  - relay receivers pruned past the kept 50 are disposed (their work-queue coroutine ended); the
+    clipboard buffer is zeroed and released when a transfer ends, not only zeroed
+    (`RelayEndpointTest` checks the scope's live children after 70 transfers);
+  - an `xferCancel` that arrives while an offer is still being checked is remembered: the offer is
+    never accepted and nothing is created; a cancel during `begin()` no longer flips the receiver
+    back to Receiving (it cleans up again and never accepts);
+  - received files and folders claim their name atomically (`RelayFs.moveIfAbsent` /
+    `createDirectory`, next number on conflict): two transfers finishing together get `photo.jpg`
+    and `photo (2).jpg` / separate folders, and a verified file is never deleted by a lost race;
+  - a re-offer while storage is still being prepared waits for `begin()`'s accept (with the offsets
+    really held, to the new link) instead of an early "from 0";
+  - `ProcessCaptureRunner` enforces its 5 s deadline on the whole run (stdout drained on a daemon
+    thread, the helper killed at the deadline or past 64 KiB), so a stalled `osascript` cannot hang
+    history polling or a `{clipboard}` press (tests with `sleep` / `yes`, no clipboard touched);
+  - the relay's "Send clipboard" reads text first, then a picture (app/relay-electron.ts): copied
+    Numbers / Pages / Word text no longer goes out as a rendered image; copied Finder files travel
+    as their names, as in the reference;
+  - no native clipboard reader (Linux): the history never polls (AWT can't see password-manager
+    markers) and `{clipboard}` reads nothing, as the reference (`Clipboard.canPollHistory`);
+  - snippet dialog: Tab / Shift+Tab leave the multi-line text field (`DeckTextField`, additive: phone
+    fields are single-line and unchanged; iOS UI test), Cmd+Return / Ctrl+Enter saves, placeholder
+    chips insert at the cursor (`DeckTextField` over `TextFieldValue`), the unavailable history
+    switch is disabled rather than only faded.
+  - Deferred: D22–D27 below.
+
+## Phase 4 status (2026-12-03): done
+
+Exit criteria met: a copy on the computer becomes a Clipboard-page key on the phone and a press
+types it (dry run); the history switch and "keep the last n" live in settings.json (unknown keys
+kept); snippets are edited in the window; the v1.6 relay sends the clipboard and files phone-routed
+between two computers, with resume, cancel and never-overwrite, on Android and iOS; Clipboard and
+Transfers screens rendered. Gates: `:desktop:server:test` 826, `:desktopApp:test` 235,
+shared and phone suites green, `npm test` 915. Real-OS checks (JXA, AWT clipboard, FileDialog,
+Downloads, Finder) wait for the user: `docs/final-test-plan.md`.
+
+## Next: phase 5 — camera / OBS (v1.5 webcam)
+
+Branch `feat/mobideck-desktop-p5` off `feat/mobideck-desktop-p4`. Reference:
+`desktop-companion/src/camera/**` (`service.ts`, `relay-client.ts`, `relay-framing.ts`,
+`mjpeg-server.ts`), the camera parts of `src/server.ts` (`camera` feature, `cameraStatus` /
+`cameraDemand`, binary JPEG frames, `cameraFrameLimiter` / `cameraStatusLimiter`),
+`app/webcam-model.ts` and the window's Webcam card; PROTOCOL.md "v1.5 camera". The seam file is
+`S/camera/Camera.kt`.
+
+1. Camera service (pure, on the serial pattern of the relay endpoint): sources (which phone streams,
+   facing), the demand as the union of consumers (extension, Webcam window, MJPEG viewers;
+   `LOCAL_CAMERA_DEMAND` 1280×720@30, the extension's format wins), `cameraDemand` to `camera`
+   clients only when it changes, the status the window shows (no frame data). Port `service.test.ts`.
+2. Loopback client to the Camera Extension on 127.0.0.1:7719 (the extension is the server; never
+   listen there): relay framing (`relay-framing.ts`, golden test vectors shared with Node), back-off
+   1 s → 10 s forever, frames forwarded byte for byte and dropped when the socket is backed up. A
+   `CameraExtensionLink` port; tests run against an in-process fake extension
+   (`src/testing/fake-camera-extension.ts` ported), never the real one.
+3. MJPEG server on 127.0.0.1:7720 (dev: another port): `GET /webcam.mjpg` multipart, `GET /webcam`
+   page, 403 for a non-loopback Host, at most 4 viewers (503), drop-not-queue, a placeholder JPEG
+   about once a second while stale. Port `mjpeg-server.test.ts`.
+4. Sessions: the `camera` server feature on macOS, `cameraStatus` and binary frames accepted only
+   when advertised, the reference's rate limits; binary frames must not collide with the relay's
+   MDX1 frames (dispatch as server.ts does). Port `server-camera.test.ts`.
+5. Window: the Webcam card on Status (pill, rows from `webcam-model.ts`, view model + tests) and a
+   "MobiDeck Webcam" window for OBS Window Capture (Compose `Window`, shows the latest JPEG,
+   letterboxed; counts as demand while open). Screenshots via the harness (the card and the window
+   content rendered headless; never open a real window in agent runs).
+6. Exit: a phone in Webcam mode streams to a harness (fake extension on a dev port, MJPEG on a dev
+   port): `curl` of `/webcam.mjpg` gets JPEG parts; the fake extension receives frames and its demand
+   reaches the phone. Never touch the Mac's camera; the real Camera Extension (system extension
+   approval) goes to `docs/final-test-plan.md`.
+
 ## Remaining to retire Electron
 
 Rough effort for one engineer with the reference at hand; each phase keeps the ground rules above.
 
 - [x] **Phase 3** live data, key state, touch strip, follow, remote input on / off, security
       follow-ups (done 2026-12-03).
-- [ ] **Phase 4** clipboard history + snippets UI, v1.6 relay (`RelayWire` → `:shared:protocol`,
-      MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) — 3–4 days.
+- [x] **Phase 4** clipboard history + snippets UI, v1.6 relay (`RelayWire` → `:shared:protocol`,
+      MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) (done 2026-12-03; the checks
+      that need macOS permissions are in `docs/final-test-plan.md`).
 - [ ] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
       Webcam" window — 2–3 days.
 - [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
@@ -863,9 +942,10 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
       every phase — 3–5 days; then delete `desktop-companion/` — ½ day.
 - [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
       tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
-      the pairing pause). D1, D5, D9, D12 are done.
+      the pairing pause), D22 (drag and drop onto Transfers), D27 (the phase-4 hand checks in
+      `final-test-plan.md`). D1, D5, D9, D12 are done.
 
-Total: roughly 2½–3½ weeks of focused work.
+Total: roughly 2–3 weeks of focused work left (phases 5–7).
 
 ## Follow-ups
 
@@ -915,3 +995,20 @@ Total: roughly 2½–3½ weeks of focused work.
   `--enable-native-access=ALL-UNNAMED` to the run / test JVM args (and to the packaged app, phase 6).
 - **D21** Built-in toggles (Mute) cannot visibly flip in a dry run (their state is the real OS
   state); only custom toggles do. Check a real press once on a Mac before the beta.
+- **D22** The Transfers screen sends with the "Send files… / Send folder…" pickers only; the Electron
+  window also takes files dropped onto it (AWT `DropTarget` / Compose `onExternalDrag`).
+- **D23** The phase-4 relay races fixed in Kotlin (cancel while an offer is checked, check-then-act
+  names in `placeFiles`, a re-offer during `begin`) are still in the Electron companion
+  (`src/relay/service.ts`, `receiver.ts`; there `fs.rename` even replaces a file taken meanwhile on
+  macOS). Port them while Electron ships, or accept until the switch.
+- **D24** `undoPartialStart` does not close the clipboard history service; the next `start()` closes
+  it (no leak across runs, only an idle service between a failed start and the next).
+- **D25** The snippet dialog and the editor dialogs each draw their own scrim / card frame; neither
+  traps focus nor exposes dialog semantics, so Tab can walk into the rail behind the scrim. One
+  shared `DeckModal` frame (focus group, Escape, `dialog` semantics) for all desktop dialogs.
+- **D26** At most 50 finished clipboard receivers are kept for the Transfers list; their buffers are
+  released now, but a 64 MiB clipboard transfer still needs 64 MiB of heap while it runs: set the
+  packaged app's `-Xmx` with that in mind (phase 6).
+- **D27** Phase-4 checks that need the user's Mac permissions (real JXA history and concealed items,
+  a real pasteClip / `{clipboard}`, the AWT clipboard for relay text and pictures, `FileDialog`
+  pickers, `~/Downloads/MobiDeck`, Show in Finder): `docs/final-test-plan.md`.
