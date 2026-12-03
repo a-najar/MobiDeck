@@ -19,6 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume
 
 /** A runner that records commands and answers from a script; nothing is spawned. */
 class FakeOutputRunner(private val answer: (Command) -> OutputResult) : OutputRunner {
@@ -223,6 +224,7 @@ class LiveSourcesTest {
 
     @Test
     fun `the output runner captures stdout and reports a missing program as -1`() = runBlocking<Unit> {
+        Assume.assumeTrue("runs POSIX tools (/bin/sh, /bin/sleep, ...): not on Windows", Platform.current() != Platform.Windows)
         val runner = ProcessOutputRunner()
         assertEquals(OutputResult(0, "hi\n"), runner.run(Command("/bin/echo", listOf("hi"))))
         assertEquals(OutputResult(0, "v\n"), runner.run(Command("/bin/sh", listOf("-c", "echo \"\$MD_X\""), mapOf("MD_X" to "v"))))

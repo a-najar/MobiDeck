@@ -19,6 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume
 
 /**
  * Phase 6 start at login: the SMAppService item over a dry-run helper, its LaunchAgent fallback in a
@@ -269,6 +270,7 @@ class LoginItemsTest {
 
     @Test
     fun `the factory picks SMAppService only for a bundle with the helper on macOS 13 or later`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val full = bundle("MobiDeck Beta", helper = true, agentPlist = true)
         var helperPath: Path? = null
         val item = macLoginItem(home, ReleaseChannel.Beta, full, osVersion = "15.1", helperAt = { helperPath = it; FakeLoginHelper() })
@@ -314,6 +316,7 @@ class LoginItemsTest {
 
     @Test
     fun `the process helper passes arguments and reads output, error and exit code`() {
+        Assume.assumeTrue("runs POSIX tools (/bin/sh, /bin/sleep, ...): not on Windows", Platform.current() != Platform.Windows)
         val result = ProcessLoginHelper(script("echo \"\$1:\$2\"; echo oops >&2; exit 3")).run(listOf("status", "a b.plist"))
         assertEquals(LoginHelperResult(3, "status:a b.plist", "oops"), result)
         assertEquals(-1, ProcessLoginHelper(root.resolve("missing")).run(listOf("status")).exitCode)
@@ -321,6 +324,7 @@ class LoginItemsTest {
 
     @Test
     fun `a hung helper is killed`() {
+        Assume.assumeTrue("runs POSIX tools (/bin/sh, /bin/sleep, ...): not on Windows", Platform.current() != Platform.Windows)
         val result = ProcessLoginHelper(script("sleep 30"), timeoutMs = 200).run(emptyList())
         assertEquals(LoginHelperResult(-1, error = "The login helper did not answer in time."), result)
     }

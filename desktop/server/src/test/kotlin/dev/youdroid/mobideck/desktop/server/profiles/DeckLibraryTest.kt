@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.profiles
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
 import dev.youdroid.mobideck.desktop.server.deck.ConfigResult
 import java.nio.file.Files
@@ -16,6 +17,7 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume
 
 /** A temp MOBIDECK_HOME holding a copy of the example profile (never the real ~/.mobideck). */
 internal fun exampleHome(): Path = Files.createTempDirectory("mobideck-profiles-").also {
@@ -50,6 +52,7 @@ class DeckLibraryTest {
 
     @Test
     fun `creates, duplicates, renames and deletes decks next to profile json, privately`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val dir = home()
         val library = DeckLibrary(dir)
         assertEquals(StoreResult.Ok("streaming-setup"), library.create("Streaming Setup", 4, 2))

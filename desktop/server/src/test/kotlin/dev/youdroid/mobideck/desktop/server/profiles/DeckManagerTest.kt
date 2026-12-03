@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.profiles
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.fakes.FakeClock
 import dev.youdroid.mobideck.desktop.server.fakes.InMemorySettingsStore
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume
 
 /**
  * Ports profiles/manager.test.ts: the switcher, deck file export / import and the window-facing
@@ -178,6 +180,7 @@ class DeckManagerTest {
 
     @Test
     fun `exports a deck with embedded images and no local paths, and imports it back`() : Unit = runBlocking {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val s = Setup()
         val profile = Json.parseToJsonElement(Files.readString(s.dir.resolve(PROFILE_FILE))).jsonObject
         val page0 = profile["pages"]!!.jsonArray[0].jsonObject

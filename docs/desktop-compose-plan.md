@@ -1660,6 +1660,11 @@ Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, 
   `secrets`), otherwise skipped; no secret on argv or in logs. Validate with `actionlint`
   (`brew install actionlint` is allowed). The workflow cannot be run from here: say so in the report.
 
+CI: done. `.github/workflows/mobideck-desktop.yml` (actionlint clean), `scripts/ci/` (smoke client,
+`smoke-unix.sh`, `smoke-windows.ps1`, `fake-companion.mjs` + `node --test` suites), `docs/ci.md`
+(jobs, how to read a failure, signing, the Windows guards added to existing server tests). Not run on
+GitHub yet: the first real PR is the check (`final-test-plan.md`, "Phase 7 — CI").
+
 ### Shared files (append-only, coordinate)
 
 - FOUNDATION's, members with defaults only (a signature change needs the other agents):
@@ -1682,7 +1687,7 @@ Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, 
       ported TS Windows cases, hand checks
 - [ ] WIN-PACKAGING: MSI config, `package-windows.ps1` / `sign-windows.ps1`, firewall, mDNS, start at
       login, one copy on Windows, hand checks
-- [ ] CI: `.github/workflows/mobideck-desktop.yml` (macOS + Windows tests, packaging, packaged smoke
+- [x] CI: `.github/workflows/mobideck-desktop.yml` (macOS + Windows tests, packaging, packaged smoke
       test, artifacts, Node job), actionlint clean
 - [ ] INTEGRATION: merge, all gates, the CI workflow on a real PR (user), the Windows pass of every
       phase's checks (`final-test-plan.md`, the user's PC or a VM), then the Windows switch and
