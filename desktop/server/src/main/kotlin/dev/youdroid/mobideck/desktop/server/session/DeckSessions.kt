@@ -126,6 +126,9 @@ class DeckSessions(
     /** v1.4 clipboard history: told every profile (pasteClip previews), held while a phone is connected. */
     private val clipboardHistory: dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService? = null,
 
+    // Phase 5 (docs/desktop-compose-plan.md "Phase 5 — division of work"): same rule, own marker only.
+    // -- CAMERA-CORE --
+
 ) : SessionHandler {
 
     private class Deck(val config: ProfileConfig, val images: ProfileImages, val wire: ProfileDto, val wireJson: String)

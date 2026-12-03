@@ -1,0 +1,13 @@
+{
+  "frame": "7f000000000100000003ffd8ff",
+  "decoded": [
+    {
+      "type": 127,
+      "payload": ""
+    },
+    {
+      "type": 1,
+      "payload": "ffd8ff"
+    }
+  ]
+}

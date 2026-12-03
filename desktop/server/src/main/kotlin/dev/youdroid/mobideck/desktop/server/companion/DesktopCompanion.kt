@@ -149,6 +149,9 @@ class CompanionEdges(
     val downloads: dev.youdroid.mobideck.desktop.server.files.DownloadsFolder? = null,
     /** Phase 4 (RELAY-ENDPOINT): "Show in Finder / Explorer"; null = not offered. */
     val reveal: dev.youdroid.mobideck.desktop.server.files.Reveal? = null,
+    // Phase 5 (camera / OBS).
+    /** Phase 5 (CAMERA-IO builds it in `systemEdges`, CAMERA-CORE uses it): extension link + MJPEG server; null = no `camera` feature (not macOS). */
+    val camera: dev.youdroid.mobideck.desktop.server.camera.CameraEdges? = null,
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -440,6 +443,9 @@ class DesktopCompanion(
 
             // -- CLIPBOARD --
             clipboardHistory = newClipboardHistory(),
+
+            // Phase 5: each agent adds its arguments only under its own marker.
+            // -- CAMERA-CORE --
 
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
@@ -860,6 +866,18 @@ class DesktopCompanion(
         clipboardService?.close()
         clipboardService = null
     }
+
+    // endregion
+
+    // ---- Phase 5: each agent adds its members only in its own region below. ----
+
+    // region CAMERA-CORE
+
+    /**
+     * v1.5 webcam for the window (Status card, "MobiDeck Webcam" window): [NoWebcamApi] until
+     * CAMERA-CORE wires the camera service (only when [CompanionEdges.camera] is set).
+     */
+    val webcam: dev.youdroid.mobideck.desktop.server.camera.WebcamApi get() = dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi
 
     // endregion
 

@@ -70,6 +70,8 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         relay = companion.relay,
         filePicker = picker,
         clipboardHistory = companion.clipboardHistory, // CLIPBOARD (phase 4)
+        webcam = companion.webcam, // phase 5 (CAMERA-CORE implements it, WEBCAM-UI shows it)
+        copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }
 

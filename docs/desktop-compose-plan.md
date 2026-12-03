@@ -38,7 +38,8 @@ TypeScript → Kotlin mapping and the risks are in [kmp-architecture.md](kmp-arc
 Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:protocol`
 `GoldenFixturesTest` + `relay/RelayFixturesTest` (embedded at build time, every target) and by
 `desktop-companion/src/protocol-fixtures.test.ts`. Relay: `relay-to-computer/`, `relay-to-phone/`,
-`mdx1/` (phase 4).
+`mdx1/` (phase 4). Camera Extension link: `camera-relay/` (phase 5; checked by `:desktop:server`
+`camera/CameraRelayFramingTest` and `desktop-companion/src/camera/relay-framing-fixtures.test.ts`).
 
 ## Ports (`:desktop:server`)
 
@@ -57,6 +58,7 @@ Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:p
 | Phase 4: `Clipboard` (`poll(since, maxTextChars)`, `readText`, `read`, `write`), `ClipboardHistoryStore` (+ pure `ClipboardHistoryRules`) | `clipboard` | `FakeClipboard`, `InMemoryClipboardHistoryStore` (`ClipboardFakes.kt`) |
 | Phase 4: `FilePicker`, `DownloadsFolder`, `Reveal` | `files` | `ScriptedFilePicker`, `TempDownloadsFolder`, `RecordingReveal` (`RelayFakes.kt`) |
 | Phase 4: `RelaySessions` + `PhoneRelayLink` (session seam), `RelayApi` (window) | `relay` | `RecordingRelaySessions`, `RecordingPhoneRelayLink`, `FakeRelayApi` (`RelayFakes.kt`) |
+| Phase 5: `CameraService` / `CameraFeed`, `CameraExtensionLink`, `MjpegServer` + `MjpegServerStarter`, `CameraEdges`, `WebcamApi` (window) | `camera` | `FakeCameraFeed`, `FakeCameraExtensionLink`, `FakeCameraExtension` (loopback TCP), `FakeWebcamApi` (`CameraFakes.kt`) |
 
 Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
 against it in parallel); adding a member with a default is fine.
@@ -922,6 +924,152 @@ Branch `feat/mobideck-desktop-p5` off `feat/mobideck-desktop-p4`. Reference:
    port): `curl` of `/webcam.mjpg` gets JPEG parts; the fake extension receives frames and its demand
    reaches the phone. Never touch the Mac's camera; the real Camera Extension (system extension
    approval) goes to `docs/final-test-plan.md`.
+
+## Phase 5 — division of work
+
+Branch `feat/mobideck-desktop-p5`. FOUNDATION (done) added the seams below; three agents start from
+that commit in parallel worktrees and merge back with `chore(mobideck): merge <branch>`.
+Abbreviations as in phase 4 (`S`, `ST`, `SF`, `A`, `AT`, `TS` = `desktop-companion/src`,
+`APP` = `desktop-companion/app`).
+
+### What FOUNDATION built
+
+| Seam | File | Fake / stand-in |
+|---|---|---|
+| Data: `CameraDemand(want, width, height, fps)` (`NONE` = 1280×720@30 off, `LOCAL` = the same on = `LOCAL_CAMERA_DEMAND`, `toMessage()` → `ServerMessage.CameraDemandDto`), `CameraFacing` (`Front` / `Back`, `fromWire`), `CameraSource(deviceName, facing)`, `LocalCameraConsumer` (`Window`, `Viewer`), `CameraStatus` (service.ts, defaults = idle), `LatestFrame(jpeg, at)`, `CameraLimits` (`MAX_CAMERA_FRAME_BYTES` 1 MiB, `MAX_CAMERA_FPS` 30, `MAX_BINARY_FRAME_BYTES` 2 MiB, `MAX_CAMERA_STATUS_PER_SECOND` 10, `FRAME_ERROR_INTERVAL_MS` 1000, `isJpeg(frame)` = FF D8), `CameraPorts(extension = 7719, mjpeg = 7720)` + `fromEnv` (`MOBIDECK_CAMERA_PORT`, `MOBIDECK_WEBCAM_HTTP_PORT`, parsed as the reference), `CameraRelease` (`release()`, idempotent) | `S/camera/Camera.kt` | — |
+| `CameraFeed` (`subscribeFrames(listener: (ByteArray) -> Unit): CameraRelease`, `latestFrame(): LatestFrame?`, `addLocalConsumer(kind): CameraRelease`); `CameraService : CameraFeed` (`demand: StateFlow<CameraDemand>` — changes only when the union changes, `status: StateFlow<CameraStatus>`, `streamStarted(source)`, `streamStopped()`, `frame(jpeg): Boolean`, `setStreamUrl(url?)`, `close()`; thread-safe, non-blocking) | `S/camera/Camera.kt` | `SF/CameraFakes.kt` `FakeCameraFeed` (`emit`, `stop`, `consumers(kind)`, `latest`) |
+| `CameraExtensionLink` (`state: StateFlow<ExtensionLinkState(connected, demand)>`, `setSource(name?)`, `sendFrame(jpeg): Boolean` never blocks, `start()`, `close()`) | `S/camera/Camera.kt` | `NoCameraExtensionLink` (main); `FakeCameraExtensionLink` (`connect`, `disconnect`, `demand(d)`, `accepting`, `sources`, `sentFrames`, `started`, `closed`) |
+| `MjpegServer` (`port`, `pageUrl`, `streamUrl`, `viewers()`, `droppedFrames()`, `suspend close()`), `fun interface MjpegServerStarter { suspend fun start(feed: CameraFeed, port: Int): MjpegServer }` (throws when the port is taken) | `S/camera/Camera.kt` | — |
+| `CameraEdges(ports, extensionLink: (port) -> CameraExtensionLink, mjpeg: MjpegServerStarter?)` in `CompanionEdges.camera` (default null = no `camera` feature) | `S/camera/Camera.kt`, `S/companion/DesktopCompanion.kt` | `CameraEdges()` = dev stand-ins (no link, no stream) |
+| `WebcamApi` for the window (`status: StateFlow<CameraStatus?>` — null = no card, `setWindowOpen(open)`, `subscribeFrames`, `latestFrame`); `DesktopCompanion.webcam` (region `CAMERA-CORE`, `NoWebcamApi` for now); `AppServices.webcam` + `AppServices.copyText` (wired in `A/CompanionFactory.kt` to `companion.webcam` and the edge clipboard) | `S/camera/Camera.kt`, `A/AppServices.kt` | `NoWebcamApi` (main); `FakeWebcamApi(status)` (a `FakeCameraFeed` too; `windowCalls`, `windowOpen`) |
+| Extension-link framing (relay-framing.ts): `CameraRelayFrameType` (`JPEG` 0x01, `CONTROL` 0x02, `DEMAND` 0x10), `CameraRelayFraming` (`HEADER_BYTES`, `MAX_PAYLOAD_BYTES` 2 MiB, `PROTOCOL_VERSION`, `header(type, n)`, `encode`, `encodeControl(JsonObject)`, `hello()`, `source(name?)`, `parseDemand(payload, defaults): CameraDemand?`), `CameraRelayDecoder(max).push(chunk, offset, length): List<CameraRelayFrame>` (throws `CameraRelayFramingException` on an oversized header) | `S/camera/CameraRelayFraming.kt` | golden vectors `protocol/fixtures/camera-relay/` checked by `ST/camera/CameraRelayFramingTest.kt` (relay-framing.test.ts ported) and `TS/camera/relay-framing-fixtures.test.ts` |
+| `FakeCameraExtension` (fake-camera-extension.ts over real loopback TCP: `listen(port = 0)`, `port`, `frames`, `controls()`, `jpegs()`, `sendDemand(json)`, `sendRaw`, `dropConnections()`, `connections`, `connected`, `suspend until(timeoutMs) { … }`, `close()`) | `SF/CameraFakes.kt` | `ST/Phase5SeamsTest.kt` checks every fake and stand-in |
+| Harness: `--camera-port <n>` (default 7721), `--webcam-port <n>` (default 7722), `--fake-extension` (in-process `FakeCameraExtension` on the camera port); stdin `ext`, `extdemand <json>`, `extdrop`, `webcam`; 7710 / 7719 / 7720 refused (`HarnessCameraFlags`) | `ST/dev/E2eHarness.kt` | the harness passes `CameraEdges(ports = flags)` until CAMERA-IO swaps in the real edges |
+| Merge markers: `// -- CAMERA-CORE --` in the `DeckSessions` constructor and in the `DeckSessions(...)` call, `// region CAMERA-CORE` in `DesktopCompanion` | — | — |
+
+Reference facts the agents must keep (TypeScript wins):
+- **Only one phone streams.** The latest `cameraStatus streaming:true` wins; every other `camera`
+  phone is told `want: false` (server.ts `sendCameraDemand`); a per-session last-sent demand means
+  unchanged demands are never re-sent. A stopping / closing / revoked streamer → `streamStopped` and
+  a broadcast.
+- Frames are accepted only from the streamer, while `camera` is advertised and the demand wants
+  video; > 1 MiB → `BAD_MESSAGE` at most once a second (connection stays open); over 30 fps dropped
+  silently (`cameraFrameLimiter`); `cameraStatus` over 10/s dropped quietly (`cameraStatusLimiter`).
+- The extension gets frames only while **its own** demand says `want`; local consumers alone never
+  forward to it. Disconnected = `want: false`. The link never listens on 7719; tests never connect to
+  7719 / 7720 (ephemeral or dev ports only) and never touch the Mac's camera.
+- MJPEG: binds 127.0.0.1 only, 403 for a non-loopback `Host`, ≤ 4 viewers (503), a viewer that
+  can't keep up loses frames (nothing queued past ~1 MiB), each viewer is local demand, placeholder
+  JPEG about once a second while no fresh frame (stale after 1.5 s). The placeholder is
+  `desktop-companion/assets/webcam-placeholder.jpg`, bundled by `processResources` (never copied by hand).
+- `camera` is advertised on macOS only (companion.ts passes `camera` only on darwin); a taken 7720
+  only logs a warning and turns the OBS route off.
+
+### CAMERA-CORE agent (plan items 1 and 4)
+
+The pure camera service and the session side. `DefaultCameraService` implementing `CameraService`
+over a `CameraExtensionLink` and a `Clock` (service.ts: `unionDemand`, local consumer counts, the
+extension's format wins, demand emitted only on change, status for the window with fps refreshed
+about once a second, `latestFrame` only while streaming, `setSource` to the link on start / stop,
+`close` closes the link); `CompanionWebcam` implementing `WebcamApi` over the companion's service
+(null status while stopped / no camera, `setWindowOpen` = one `Window` consumer held while open,
+as companion.ts `setWebcamWindowOpen`). Sessions (server.ts): the `camera` feature (macOS, i.e.
+`edges.camera != null`) in `featuresFor`, `cameraStatus` handling (`ClientMessage.CameraStatus`
+branch: limiter, `FEATURE_DISABLED` without the feature as the validator already maps), the
+streamer rules above, `cameraDemand` after the layout / strip / deck list on welcome and on every
+change, binary dispatch in `onBinary` (`Mdx1.isRelayFrame` → relay as today, `CameraLimits.isJpeg`
+→ camera, anything else dropped; the relay path must not change), per-session limiter / error-time /
+last-demand fields. Companion: one service per server run built from `edges.camera` (link
+`extensionLink(ports.extension)`, started once the server is up; MJPEG via `mjpeg?.start(service,
+ports.mjpeg)`, failure → warn, `setStreamUrl(pageUrl)`), closed in `stop`. Port `TS/camera/service.test.ts`
+→ `ST/camera/CameraServiceTest.kt`, `TS/server-camera.test.ts` → `ST/camera/ServerCameraTest.kt`
+(real WebSocket + `FakeCameraExtensionLink`), plus a `CompanionWebcam` test.
+
+Owns: `S/camera/DefaultCameraService.kt`, `S/camera/CompanionWebcam.kt` (new; any other new
+`S/camera/Camera*Service*.kt`), `ST/camera/CameraServiceTest.kt`, `ST/camera/ServerCameraTest.kt`,
+`ST/camera/CompanionWebcamTest.kt`; in `S/session/DeckSessions.kt` the camera parts (`onBinary`'s
+JPEG branch, the `ClientMessage.CameraStatus` branch, the camera demand after welcome, session
+close / revoke cleanup of the streamer, its marker) and `S/session/SessionModels.kt` (camera fields
+on `Session`, append-only); `S/session/ClientMessageValidator.kt` (append-only, if needed);
+`S/DeckServer.kt` (frame size only, if needed: relay already lifts it above 2 MiB); in
+`S/companion/DesktopCompanion.kt` its marker arguments, its region (`webcam`, the service), one
+line each in `start` / `stop`, the `camera` line of `featuresFor` (before `relay`, as
+`defaultFeatures`).
+
+### CAMERA-IO agent (plan items 2 and 3)
+
+The two loopback sockets. `SocketCameraExtensionLink` implementing `CameraExtensionLink`
+(relay-client.ts): client only to `127.0.0.1:<port>`, hello + source on every connect,
+`reconnectDelayMs` 1 s → 10 s forever with an injectable delay / clock (virtual time in tests),
+`CameraRelayDecoder` on the read side (oversized → close + reconnect; unknown types ignored;
+malformed demand → warn), demand through `parseDemand(…, CameraDemand.NONE)`, `sendFrame` writes
+header + JPEG byte for byte and returns false when > `MAX_QUEUED_RELAY_BYTES` (2 MiB) is pending
+(never blocks the caller: a writer coroutine / bounded queue), I/O on `Dispatchers.IO`, `close`
+idempotent. The MJPEG server implementing `MjpegServer` + `MjpegServerStarter` (mjpeg-server.ts):
+Ktor CIO (or a plain socket server) on 127.0.0.1, `GET /webcam.mjpg` multipart
+(`multipart/x-mixed-replace; boundary=mobideckframe`), `GET /webcam` page + CSP (`webcamPageHtml`),
+`isLoopbackHost`, 403 / 404 / 405 / 503 as the reference, ≤ 4 viewers, drop-not-queue per viewer
+(~1 MiB), each viewer a `Viewer` local consumer, placeholder about once a second while stale
+(injectable ticker), the placeholder resource bundled from `desktop-companion/assets`. Edges:
+`systemCameraEdges(platform, logger, ports = CameraPorts.fromEnv()): CameraEdges?` (null off macOS)
+used by `systemEdges`; the harness keeps its dev ports and gets the real link + stream. Port
+`TS/camera/relay-client.test.ts` → `ST/camera/CameraExtensionLinkTest.kt` (only against
+`FakeCameraExtension` on ephemeral ports) and `TS/camera/mjpeg-server.test.ts` →
+`ST/camera/MjpegServerTest.kt` (over `FakeCameraFeed`, ephemeral ports).
+
+Owns: `S/camera/SocketCameraExtensionLink.kt`, `S/camera/MjpegServer*.kt` (implementation files;
+the port stays in `Camera.kt`), `S/camera/SystemCamera.kt` (new), `ST/camera/CameraExtensionLinkTest.kt`,
+`ST/camera/MjpegServerTest.kt`; its own line in `S/companion/SystemEdges.kt` (`camera = …`); the
+`camera = …` line of `ST/dev/E2eHarness.kt`; `desktop/server/build.gradle.kts` (append the
+placeholder resource; dependencies append-only).
+
+### WEBCAM-UI agent (plan item 5)
+
+The window. `A/webcam/WebcamModel.kt` = `APP/webcam-model.ts` ported (`webcamView(status)`: pill,
+tone, rows, `streamUrl`, `windowOpen`; null = no card) + `AT/webcam/WebcamModelTest.kt` (port
+`APP/webcam-model.test.ts`); `WebcamViewModel` (`StateFlow<WebcamUiState>` over
+`WebcamApi.status`, intents `OpenWindow` / `WindowClosed` / `CopyUrl` → `AppServices.copyText`,
+copy feedback) + test with `FakeWebcamApi`; the Webcam card on the Status screen (Deck design
+system, Material-free, the reference card's layout: pill, rows, "Open Webcam window", the stream URL
+with "Copy"); the "MobiDeck Webcam" window: `WebcamWindowContent` (latest JPEG decoded off the UI
+thread — `Dispatchers.Default`, skip frames while a decode runs — letterboxed on black, a calm
+"Waiting for the phone…" state) and `WebcamWindow` (the Compose `Window`, title "MobiDeck Webcam",
+calls `setWindowOpen(true/false)` through the view model; never opened in tests). Screenshots via
+`Screenshots.render`: the card in each state (no card, extension off, idle, waiting, streaming) and
+the window content (waiting, a frame letterboxed) → `desktopApp/build/screens/*.png`.
+
+Owns: `A/webcam/**`, `AT/webcam/**`; in `A/status/StatusScreen.kt` the card's call site only (and
+`StatusViewModel` untouched unless a one-line hook is needed); its line in `A/shell/AppViewModels.kt`;
+the Webcam window host lines in `A/Main.kt`; new tests appended to `AT/screens/ScreensRenderTest.kt`.
+Desktop-only design-system additions stay additive (phone visuals unchanged).
+
+### Shared files (append-only, coordinate)
+
+- `S/camera/Camera.kt` and `S/camera/CameraRelayFraming.kt` are FOUNDATION's: add members with
+  defaults only; a signature change needs the other two agents' agreement.
+- `SF/CameraFakes.kt`: append your own fakes at the end under a `// ---- <AGENT> ----` header.
+- `S/session/DeckSessions.kt`, `S/companion/DesktopCompanion.kt`: CAMERA-CORE only (markers above).
+  `S/companion/SystemEdges.kt`: CAMERA-IO's one line. `A/AppServices.kt`, `A/CompanionFactory.kt`:
+  fixed (FOUNDATION).
+- `protocol/fixtures/camera-relay/`: changes go through PROTOCOL.md and both suites.
+- `gradle/libs.versions.toml`, `desktop/server/build.gradle.kts`, `desktopApp/build.gradle.kts`:
+  append only.
+- This plan: each agent ticks its own line below.
+
+### Phase 5 checklist
+
+- [x] FOUNDATION: camera data + ports (`CameraService`, `CameraFeed`, `CameraExtensionLink`,
+      `MjpegServer` / `MjpegServerStarter`, `CameraEdges`, `WebcamApi`), extension-link framing with
+      golden vectors (Kotlin + Node), `FakeCameraExtension` / `FakeCameraExtensionLink` /
+      `FakeCameraFeed` / `FakeWebcamApi`, harness camera flags, edge / app slots, merge markers
+- [ ] CAMERA-CORE: camera service, `WebcamApi`, sessions (`camera` feature, `cameraStatus`,
+      `cameraDemand`, JPEG frames, limiters, binary dispatch next to MDX1)
+- [ ] CAMERA-IO: extension link (back-off, framing, drop when backed up), MJPEG server, system edges
+- [ ] WEBCAM-UI: Webcam card + view model, "MobiDeck Webcam" window content, screenshots
+- [ ] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports
+      (`--fake-extension --camera-port 7721 --webcam-port 7722`): `curl` of `/webcam.mjpg` gets
+      JPEG parts, the fake extension receives frames, its demand reaches the phone; the real Camera
+      Extension and OBS go to `docs/final-test-plan.md`
 
 ## Remaining to retire Electron
 

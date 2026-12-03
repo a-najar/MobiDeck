@@ -43,6 +43,11 @@ class AppServices(
     val relay: dev.youdroid.mobideck.desktop.server.relay.RelayApi = dev.youdroid.mobideck.desktop.server.relay.NoRelayApi(),
     /** Phase 4 RELAY-ENDPOINT: the native file picker ("Send files…"); null = none (tests). */
     val filePicker: dev.youdroid.mobideck.desktop.server.files.FilePicker? = null,
+    // Phase 5: WEBCAM-UI reads it; CAMERA-CORE makes `companion.webcam` real.
+    /** Phase 5: the Webcam card's status and the "MobiDeck Webcam" window's frames; default none (no card). */
+    val webcam: dev.youdroid.mobideck.desktop.server.camera.WebcamApi = dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi,
+    /** Phase 5 (the Webcam card's "Copy URL"): puts text on the OS clipboard, off the UI thread; true when written. Default: nothing copied. */
+    val copyText: suspend (String) -> Boolean = { false },
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

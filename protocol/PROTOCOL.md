@@ -622,6 +622,9 @@ Not part of the phone protocol; documented here because both ends live in this r
 - The companion sends frames to the extension only while the extension's own demand says `want: true`
   (frames that only local consumers asked for are not forwarded to it).
 - While the companion is not connected, it treats the demand as `want: false`.
+- Golden vectors: `protocol/fixtures/camera-relay/` (frames, control JSON byte for byte, demand
+  parsing with clamping / defaults, the oversized header), checked by the Electron companion
+  (`src/camera/relay-framing-fixtures.test.ts`) and the Kotlin one (`CameraRelayFramingTest`).
 
 ## Error codes (v1.5)
 

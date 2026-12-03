@@ -21,6 +21,7 @@ the two implementations of the protocol in step while both companions exist:
 | `relay-to-computer/` | phone → desktop (v1.6 relay) | `<name>.json` = one message as a computer receives it (`peers`, `clipRequest`, `xferOffer` with `from`, …) |
 | `relay-to-phone/` | desktop → phone (v1.6 relay) | `<name>.json` = one message as a computer sends it (`xferOffer` with `to`, …); an offer's forwarded form is the `relay-to-computer/` file of the same name |
 | `mdx1/` | binary, both ways (v1.6 relay) | `{ "frame": "<hex>", "chunk": {id, index, offset, payload: "<hex>"} }` or `{ "frame": "<hex>", "error": {reason, id?} }` |
+| `camera-relay/` | companion ↔ macOS Camera Extension (loopback, v1.5) | `{ "frame": "<hex>", … }` with one of `decoded: [{type, payload: "<hex>"}]` (decode ↔ encode), `control: {…}` (`encodeControl` gives `frame` byte for byte), `demand: {want,width,height,fps} \| null` (`parseDemand` with the 1280×720@30 defaults), `error: "TOO_LARGE"` (the decoder throws on the header), `incomplete: true` (a valid header, payload still to come). Checked by `desktop-companion/src/camera/relay-framing-fixtures.test.ts` and `:desktop:server` `camera/CameraRelayFramingTest` (not by `:shared:protocol`: phones never speak it) |
 
 Rules:
 

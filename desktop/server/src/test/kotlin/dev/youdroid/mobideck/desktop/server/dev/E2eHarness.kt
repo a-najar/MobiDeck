@@ -10,6 +10,8 @@ import dev.youdroid.mobideck.desktop.server.companion.CompanionEdges
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
 import dev.youdroid.mobideck.desktop.server.companion.systemEdges
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.camera.CameraPorts
+import dev.youdroid.mobideck.desktop.server.fakes.FakeCameraExtension
 import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 import dev.youdroid.mobideck.desktop.server.fakes.FakeFrontmostApp
@@ -44,7 +46,13 @@ import kotlinx.coroutines.withContext
  *   `transfers`, `cancel <id>`, `mkfile <path> <bytes>` (random), `sha <path>`, `downloads`
  * - clipboard history (v1.4): `history [on|off [max]]`, `clippage` (adds the Clipboard page),
  *   `snippet <name> <text>`; `copy <text>` feeds the history too
- * - flags: `--port <n>`; `--real-readers` re-enables the read-only system readers (default: all faked)
+ * - webcam (v1.5, phase 5): `ext` prints the fake extension's connections / frames / last control,
+ *   `extdemand <json>` sends it a demand (e.g. `extdemand {"want":true,"width":1280,"height":720,"fps":30}`),
+ *   `extdrop` drops its connections, `webcam` prints the window's camera status
+ * - flags: `--port <n>`; `--real-readers` re-enables the read-only system readers (default: all faked);
+ *   camera (phase 5, [HarnessCameraFlags]): `--camera-port <n>` the extension link (default 7721),
+ *   `--webcam-port <n>` the MJPEG server (default 7722), `--fake-extension` runs an in-process
+ *   [FakeCameraExtension] on the camera port. Never 7719 / 7720 (the real extension and OBS stream).
  * - `quit`
  */
 fun main(args: Array<String>): Unit = runBlocking {
@@ -54,6 +62,8 @@ fun main(args: Array<String>): Unit = runBlocking {
     require(port != 7710) { "7710 is the shipping companion's port" }
 
     val logger = ServerLogger.STDOUT
+    val cameraFlags = HarnessCameraFlags.parse(args).getOrElse { fail(it.message ?: "bad camera flags") }
+    val fakeExtension = if (cameraFlags.fakeExtension) FakeCameraExtension().also { it.listen(cameraFlags.ports.extension) } else null
     val frontmost = FakeFrontmostApp()
     val relayClipboard = dev.youdroid.mobideck.desktop.server.fakes.FakeClipboard()
     // Every OS edge is faked by default (no osascript, no input helper, no mDNS, no real clipboard), so a
@@ -77,6 +87,8 @@ fun main(args: Array<String>): Unit = runBlocking {
             frontmostApp = frontmost,
             // RELAY-ENDPOINT / CLIPBOARD: a fake clipboard (never the real one); downloads default to the data folder.
             clipboard = relayClipboard,
+            // Phase 5: dev ports only. CAMERA-IO swaps in the real link / MJPEG starter (keep the ports from the flags).
+            camera = dev.youdroid.mobideck.desktop.server.camera.CameraEdges(ports = cameraFlags.ports),
         )
     }
     val companion = DesktopCompanion(ServerConfig(port = port, home = Paths.get(home)), edges)
@@ -143,13 +155,48 @@ fun main(args: Array<String>): Unit = runBlocking {
             }
             "clippage" -> companion.editor.apply(ProfileEdit.AddClipboardPage())
             "snippet" -> companion.editor.apply(ProfileEdit.SetSnippet(null, parts[1], parts.drop(2).joinToString(" ")))
+            // Phase 5 (webcam)
+            "ext" -> fakeExtension?.let { ext ->
+                "connections=${ext.connections} open=${ext.connected} jpegs=${ext.jpegs().size} last control=${ext.controls().lastOrNull()}"
+            } ?: "no fake extension (start with --fake-extension)"
+            "extdemand" -> fakeExtension?.sendDemand(line.substringAfter(' ', "")).let { if (fakeExtension == null) "no fake extension" else "sent" }
+            "extdrop" -> fakeExtension?.dropConnections().let { if (fakeExtension == null) "no fake extension" else "dropped" }
+            "webcam" -> companion.webcam.status.value?.toString() ?: "no camera"
             "quit" -> break
             else -> "unknown command"
         }
         println("> $line -> ${result?.let { it::class.simpleName } ?: "ok"}${if (result is String) " $result" else ""}")
     }
     companion.stop()
+    fakeExtension?.close()
     exitProcess(0)
+}
+
+/**
+ * The harness's camera flags (phase 5): dev ports for the extension link and the MJPEG server, and
+ * whether to run a [FakeCameraExtension] in-process. Refuses the shipping ports (7710 companion,
+ * 7719 Camera Extension, 7720 OBS stream).
+ */
+internal data class HarnessCameraFlags(val ports: CameraPorts, val fakeExtension: Boolean) {
+    companion object {
+        const val DEFAULT_EXTENSION_PORT = 7721
+        const val DEFAULT_MJPEG_PORT = 7722
+        private val RESERVED = setOf(7710, CameraPorts.DEFAULT_EXTENSION_PORT, CameraPorts.DEFAULT_MJPEG_PORT)
+
+        fun parse(args: Array<String>): Result<HarnessCameraFlags> = runCatching {
+            fun port(flag: String, default: Int): Int {
+                val at = args.indexOf(flag)
+                if (at < 0) return default
+                val value = args.getOrNull(at + 1)?.toIntOrNull() ?: throw IllegalArgumentException("$flag needs a port number")
+                require(value in 1..65535) { "$flag must be 1..65535" }
+                require(value !in RESERVED) { "$flag $value is reserved for the shipping app (7710 / 7719 / 7720)" }
+                return value
+            }
+            val ports = CameraPorts(extension = port("--camera-port", DEFAULT_EXTENSION_PORT), mjpeg = port("--webcam-port", DEFAULT_MJPEG_PORT))
+            require(ports.extension != ports.mjpeg) { "--camera-port and --webcam-port must differ" }
+            HarnessCameraFlags(ports, fakeExtension = "--fake-extension" in args)
+        }
+    }
 }
 
 private fun sha256(path: java.nio.file.Path): String =
