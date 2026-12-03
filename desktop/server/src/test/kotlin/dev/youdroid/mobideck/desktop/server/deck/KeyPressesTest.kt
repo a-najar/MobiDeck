@@ -30,11 +30,12 @@ class KeyPressesTest {
     }
 
     @Test
-    fun `folder and back keys ask for an app update, toggles wait for phase 3, live keys are display-only`() {
+    fun `folder and back keys ask for an app update, toggles go to the live service, live keys are display-only`() {
         val update = KeyRoute.Done(false, "Update MobiDeck on your phone to open folders")
         assertEquals(update, routeKeyPress(ConfigKey("f", 0, "F", folder = "apps"), Gestures.TAP))
         assertEquals(update, routeKeyPress(ConfigKey("b", 0, "B", back = true), Gestures.HOLD))
-        assertEquals(KeyRoute.Done(false, "Toggle keys are not available"), routeKeyPress(ConfigKey("t", 0, "T", toggle = JsonObject(emptyMap())), Gestures.TAP))
+        val toggle = ConfigKey("t", 0, "T", toggle = JsonObject(emptyMap()))
+        assertEquals(KeyRoute.Toggle(toggle), routeKeyPress(toggle, Gestures.TAP), "a toggle's tap goes to the live-key service")
         assertEquals(KeyRoute.Done(true), routeKeyPress(ConfigKey("l", 0, "L", live = JsonObject(emptyMap())), Gestures.TAP))
         assertEquals(KeyRoute.Run(tap), routeKeyPress(ConfigKey("l", 0, "L", live = JsonObject(emptyMap()), action = tap), Gestures.TAP))
     }

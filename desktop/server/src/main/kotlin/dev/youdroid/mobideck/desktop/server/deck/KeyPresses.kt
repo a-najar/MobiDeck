@@ -24,6 +24,9 @@ sealed interface KeyRoute {
     data class Done(val ok: Boolean, val message: String? = null) : KeyRoute
 
     data class Run(val action: JsonObject) : KeyRoute
+
+    /** A tap on a `toggle` key: the live-key service flips it (`LiveKeyService.pressToggle`). */
+    data class Toggle(val key: ConfigKey) : KeyRoute
 }
 
 /** Gesture names on the wire (PROTOCOL.md v1.4). */
@@ -35,8 +38,9 @@ object Gestures {
 }
 
 /**
- * Pure routing of a press on [key]: folder/back keys from old clients, gestures the key doesn't have,
- * toggles (phase 3) and display-only live keys are answered directly; anything else runs an action.
+ * Pure routing of a press on [key]: folder/back keys from old clients, gestures the key doesn't have
+ * and display-only live keys are answered directly; a toggle's tap goes to the live-key service;
+ * anything else runs an action.
  */
 fun routeKeyPress(key: ConfigKey, gesture: String): KeyRoute {
     if (key.folder != null || key.back) {
@@ -48,8 +52,7 @@ fun routeKeyPress(key: ConfigKey, gesture: String): KeyRoute {
         return action?.let(KeyRoute::Run)
             ?: KeyRoute.Done(ok = false, message = if (gesture == Gestures.HOLD) "This key has no hold action" else "This key has no double-tap action")
     }
-    // Toggle keys need the live-key service (phase 3); until then they are reported, never run.
-    if (key.toggle != null) return KeyRoute.Done(ok = false, message = "Toggle keys are not available")
+    if (key.toggle != null) return KeyRoute.Toggle(key)
     val action = key.action ?: return KeyRoute.Done(ok = true) // a display-only live key
     return KeyRoute.Run(action)
 }

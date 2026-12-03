@@ -70,5 +70,7 @@ fun systemEdges(
         responsibleApp = responsibleApp,
         // Read-only (sips / osascript / PowerShell write into a private temp dir), so also on in a dry run.
         imageLoader = dev.youdroid.mobideck.desktop.server.images.ProcessImageLoader(platform),
+        // KEYSTATE-LIVE: OSHI + the reference's read-only scripts; nothing runs until a phone shows a live key.
+        liveSources = dev.youdroid.mobideck.desktop.server.live.systemLiveSources(platform, dev.youdroid.mobideck.desktop.server.live.ToggleActions.of(ReferenceCommandBuilder(), runner, platform), dev.youdroid.mobideck.desktop.server.images.ProcessImageLoader(platform)),
     )
 }

@@ -89,6 +89,8 @@ data class LiveSources(
     val nowPlaying: NowPlayingReader? = null,
     val unreadMail: UnreadMailReader? = null,
     val meeting: MeetingStateReader? = null,
+    /** Builtin toggles this computer supports (live/toggles.ts, meeting.ts); a missing one answers "Not available". */
+    val toggles: Map<ToggleBuiltinId, ToggleBackend> = emptyMap(),
 ) {
     companion object {
         val NONE = LiveSources()

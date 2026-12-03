@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.desktop.server.deck
 
+import dev.youdroid.mobideck.desktop.server.live.validateLiveConfig
+import dev.youdroid.mobideck.desktop.server.live.validateToggleConfig
 import dev.youdroid.mobideck.desktop.server.storage.ValidationError
 import dev.youdroid.mobideck.desktop.server.storage.booleanValue
 import dev.youdroid.mobideck.desktop.server.storage.integerValue
@@ -13,8 +15,9 @@ import kotlinx.serialization.json.JsonObject
 
 // Profile config (profile.json): validation and model. Pure. Reference: desktop-companion/src/config.ts.
 // Phase 1 ports what the layout and the key -> action lookup need. The v1.2+ blocks owned by later
-// phases (`touchStrip`, `followApps`, `snippets`, the inside of `toggle` / `live`) are kept as raw
-// JSON and only shape-checked, so a profile written by the Electron build still loads.
+// phases (`touchStrip`, `followApps`, `snippets`) are kept as raw JSON and only shape-checked, so a
+// profile written by the Electron build still loads. `toggle` / `live` are validated as the reference
+// does (live/LiveConfig.kt) and kept as written.
 
 object ProfileLimits {
     const val MIN_COLUMNS = 1
@@ -44,9 +47,9 @@ data class ConfigKey(
     val action: JsonObject? = null,
     val holdAction: JsonObject? = null,
     val doubleAction: JsonObject? = null,
-    /** v1.4 toggle key (raw until phase 3). */
+    /** v1.4 toggle key, as written (validated; typed by `live.toggleConfigOf`). */
     val toggle: JsonObject? = null,
-    /** v1.4 live key (raw until phase 3). */
+    /** v1.4 live key, as written (validated; typed by `live.liveConfigOf`). */
     val live: JsonObject? = null,
     val folder: String? = null,
     val back: Boolean = false,
@@ -247,8 +250,11 @@ private fun validateKey(
     if (folderRaw != null && (folder == null || !ID.matches(folder))) err("folder", "must be a page id ([A-Za-z0-9_-]{1,64})")
     val back = keyRaw["back"]
     if (back != null && back.booleanValue() != true) err("back", "must be true (or left out)")
-    val toggle = keyRaw["toggle"]?.let { raw -> (raw as? JsonObject) ?: null.also { err("toggle", "must be an object") } }
-    val live = keyRaw["live"]?.let { raw -> (raw as? JsonObject) ?: null.also { err("live", "must be an object") } }
+    // KEYSTATE-LIVE: the typed blocks live in `live/`; the key keeps them as written (unknown keys survive).
+    keyRaw["toggle"]?.let { validateToggleConfig(it, "$path.toggle", errors, actions) }
+    keyRaw["live"]?.let { validateLiveConfig(it, "$path.live", errors) }
+    val toggle = keyRaw["toggle"] as? JsonObject
+    val live = keyRaw["live"] as? JsonObject
     val kinds = listOf("action", "toggle", "folder", "back").filter { keyRaw[it] != null }
     if (kinds.size > 1) {
         err(kinds[1], "cannot be combined with \"${kinds[0]}\" on one key")

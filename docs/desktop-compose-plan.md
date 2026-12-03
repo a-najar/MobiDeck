@@ -623,7 +623,7 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
 
 - [x] FOUNDATION: KeyStateHub, LiveSources / LiveKeyService / LiveTimer, LevelControl, FrontmostApp,
       phase-3 `ProfileEdit` signatures, fakes, `CompanionEdges` slots, merge markers
-- [ ] KEYSTATE-LIVE
+- [x] KEYSTATE-LIVE — hub, toggles, live keys (OSHI + reference JXA scripts), picker live entries; branch desktop-p3/keystate-live
 - [ ] STRIP-FOLLOW
 - [x] REMOTE-INPUT: `InputInjector.setEnabled` (service.ts `setSettings`: queued input refused with
       "Remote input is turned off on the computer" once switched off, held buttons released, helper

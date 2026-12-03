@@ -4,6 +4,10 @@ import dev.youdroid.mobideck.desktop.server.Clock
 import dev.youdroid.mobideck.desktop.server.SystemClock
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.deck.ActionExecution
+import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
+import dev.youdroid.mobideck.desktop.server.keystate.KeyStateHub
+import dev.youdroid.mobideck.desktop.server.live.LiveKeyService
+import dev.youdroid.mobideck.desktop.server.live.NoLiveKeys
 import dev.youdroid.mobideck.desktop.server.deck.snippetTemplates
 import dev.youdroid.mobideck.desktop.server.deck.Gestures
 import dev.youdroid.mobideck.desktop.server.deck.KeyRoute
@@ -47,6 +51,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The session layer: every WebSocket connection from accept to close. Port of `startServer` in
@@ -83,6 +89,10 @@ class DeckSessions(
     // Phase 3: each agent adds its parameters (always with a default) only under its own marker,
     // so parallel branches merge cleanly. See docs/desktop-compose-plan.md "Phase 3 — division of work".
     // -- KEYSTATE-LIVE --
+    /** v1.4 key overrides (live keys, toggles): a `keyState` snapshot after each layout, live broadcasts. */
+    private val keyStates: KeyStateHub? = null,
+    /** v1.4 live / toggle keys: told every profile, held while a phone is connected, flips toggles. */
+    private val liveKeys: LiveKeyService = NoLiveKeys,
 
     // -- STRIP-FOLLOW --
 
@@ -99,6 +109,13 @@ class DeckSessions(
     @Volatile private var advertised: List<String> = withProfiles(features)
 
     private val sessions = CopyOnWriteArraySet<Session>()
+
+    // KEYSTATE-LIVE: live broadcasts reach only phones that render keyState, filtered to the layout's keys.
+    private val keyStateSubscription: AutoCloseable? = keyStates?.subscribe(::broadcastKeyState)
+
+    init {
+        liveKeys.setProfile(config)
+    }
 
     /**
      * Key actions run like the reference's event loop: one thread at a time, overlapping only while an
@@ -124,6 +141,7 @@ class DeckSessions(
         val next = deckOf(config, images)
         deck = next
         if (next.wireJson != previous.wireJson) authenticatedSessions().forEach(::sendLayout)
+        liveKeys.setProfile(config) // KEYSTATE-LIVE: after the layout, as the reference's updateConfig
     }
 
     /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
@@ -182,6 +200,8 @@ class DeckSessions(
         @Volatile var closing = false
         @Volatile var clientFeatures: Set<String> = emptySet()
         @Volatile var usedRemoteInput = false
+        /** KEYSTATE-LIVE: set with the first keyState snapshot; live broadcasts only after it (never before welcome). */
+        @Volatile var keyStateReady = false
         @Volatile var lastRateLimitedErrorAt = Long.MIN_VALUE
         val pressLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_PRESSES_PER_SECOND, clock)
         val imageLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND, clock)
@@ -390,7 +410,48 @@ class DeckSessions(
         }
     }
 
-    private fun sendLayout(session: Session) = send(session, ServerMessage.Layout(deck.wire))
+    private fun sendLayout(session: Session) {
+        send(session, ServerMessage.Layout(deck.wire))
+        sendKeyStateSnapshot(session)
+    }
+
+    // ---- key state (v1.4, KEYSTATE-LIVE) ----
+
+    /** keyState only to clients that render it (server.ts `wantsKeyState`). */
+    private fun wantsKeyState(session: Session) = KEY_STATE_FEATURE in session.clientFeatures
+
+    /**
+     * The current overrides of this layout's keys, `replace: true` first (server.ts
+     * `sendKeyStateSnapshot`). Taken and queued under the session's lock, which broadcasts also take:
+     * a broadcast is queued either before the snapshot (and then skipped: the snapshot has it) or
+     * after it, never a stale snapshot after a newer broadcast.
+     */
+    private fun sendKeyStateSnapshot(session: Session) {
+        val hub = keyStates ?: return
+        if (!wantsKeyState(session)) return
+        synchronized(session) {
+            session.keyStateReady = true
+            hub.snapshotMessages(deck.config.keyIds).forEach { send(session, it) }
+        }
+    }
+
+    /** Live broadcasts, filtered to the layout's keys, to phones that already have their snapshot. */
+    private fun broadcastKeyState(message: ServerMessage.KeyState) {
+        val ids = deck.config.keyIds
+        val keys = message.keys.filter { (it as? JsonObject)?.get("id")?.let { id -> (id as? JsonPrimitive)?.content } in ids }
+        if (keys.isEmpty()) return
+        val filtered = message.copy(keys = keys)
+        for (session in authenticatedSessions().filter(::wantsKeyState)) {
+            synchronized(session) { if (session.keyStateReady) send(session, filtered) }
+        }
+    }
+
+    private fun pressToggle(session: Session, key: ConfigKey, reply: (Boolean, String?) -> Unit, scope: CoroutineScope) {
+        scope.launch(actionDispatcher) {
+            val outcome = liveKeys.pressToggle(key)
+            reply(outcome.ok, outcome.message)
+        }
+    }
 
     // ---- presses ----
 
@@ -411,6 +472,7 @@ class DeckSessions(
         val route = if (isStripId) null else deck.config.findKey(keyId)?.let { routeKeyPress(it, message.gesture ?: Gestures.TAP) }
         val action = when (route) {
             is KeyRoute.Done -> return reply(route.ok, route.message)
+            is KeyRoute.Toggle -> return pressToggle(session, route.key, ::reply, scope)
             is KeyRoute.Run -> route.action
             null -> {
                 sendError(session, ErrorCodes.UNKNOWN_KEY, "No key \"${keyId.take(64)}\" in the current ${if (isStripId) "strip" else "profile"}")
@@ -449,7 +511,7 @@ class DeckSessions(
             return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND} image requests per second")
         }
         // Only images of the current profile are served.
-        val bytes = deck.images.byHash[hash] ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")
+        val bytes = deck.images.byHash[hash] ?: keyStates?.imageBytes(hash) ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")
         send(session, ServerMessage.Image(hash, IMAGE_MIME, Base64.getEncoder().encodeToString(bytes)))
     }
 
@@ -512,6 +574,7 @@ class DeckSessions(
 
     private fun notifyConnections() = synchronized(connectionsLock) {
         mutableConnected.value = authenticatedSessions().mapNotNull { s -> s.device?.let { ConnectedDevice(it.deviceId, it.deviceName) } }
+        liveKeys.hold(LiveKeyService.HOLD_PHONES, mutableConnected.value.isNotEmpty()) // KEYSTATE-LIVE: readers run only for phones
     }
 
     private fun send(session: Session, message: ServerMessage) {
@@ -549,6 +612,9 @@ class DeckSessions(
         /** The reference helper's `MAX_PENDING` (remote-input/helper-process.ts). */
         const val MAX_PENDING_INPUT = 512
         const val INPUT_BUSY = "Remote input is busy"
+
+        /** The client feature (hello / pair `features`) of phones that render `keyState`. */
+        const val KEY_STATE_FEATURE = "keyState"
         private const val UNPAIRED = "This phone was unpaired on the computer."
         private const val RATE_LIMITED_ERROR_INTERVAL_MS = 1_000L
 

@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.fakes
 
+import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.keystate.KeyStateHub
 import dev.youdroid.mobideck.desktop.server.keystate.KeyStateUpdate
 import dev.youdroid.mobideck.desktop.server.live.BatteryReader
@@ -15,9 +16,12 @@ import dev.youdroid.mobideck.desktop.server.live.MemoryReader
 import dev.youdroid.mobideck.desktop.server.live.MemoryReading
 import dev.youdroid.mobideck.desktop.server.live.NowPlaying
 import dev.youdroid.mobideck.desktop.server.live.NowPlayingReader
+import dev.youdroid.mobideck.desktop.server.live.PressOutcome
+import dev.youdroid.mobideck.desktop.server.live.ToggleActions
 import dev.youdroid.mobideck.desktop.server.live.UnreadMailReader
 import dev.youdroid.mobideck.protocol.ServerMessage
 import dev.youdroid.mobideck.protocol.WireKeyState
+import kotlinx.serialization.json.JsonObject
 
 // Phase 3 KEYSTATE-LIVE owns this file.
 
@@ -111,6 +115,9 @@ class ManualLiveTimer(startMillis: Long = 0L) : LiveTimer {
     /** Tasks scheduled and not yet run or cancelled. */
     val pending: Int @Synchronized get() = tasks.count { !it.cancelled }
 
+    /** How long until each pending task runs, soonest first (e.g. a clock key's wait for the next minute). */
+    val pendingDelays: List<Long> @Synchronized get() = tasks.filter { !it.cancelled }.map { it.at - nowMillis }.sorted()
+
     @Synchronized
     override fun schedule(delayMs: Long, task: () -> Unit): Cancellable {
         val entry = Task(nowMillis + delayMs.coerceAtLeast(0), seq++, task)
@@ -163,4 +170,20 @@ class FakeLiveReaders {
         unreadMail = UnreadMailReader { count("unreadMail"); unreadMail },
         meeting = MeetingStateReader { count("meeting"); meeting },
     )
+}
+
+/** Dry-run [ToggleActions]: records what a toggle press would run and answers [outcome]. */
+class RecordingToggleActions(var outcome: PressOutcome = PressOutcome.OK) : ToggleActions {
+    val actions = mutableListOf<JsonObject>()
+    val commands = mutableListOf<List<Command>>()
+
+    override suspend fun runAction(action: JsonObject): PressOutcome {
+        actions += action
+        return outcome
+    }
+
+    override suspend fun runCommands(commands: List<Command>): PressOutcome {
+        this.commands += commands
+        return outcome
+    }
 }

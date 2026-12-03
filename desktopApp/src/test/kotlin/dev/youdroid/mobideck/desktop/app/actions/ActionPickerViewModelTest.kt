@@ -351,4 +351,57 @@ class ActionPickerViewModelTest {
         )
         return Harness(fake, apps, vm, events, mutableListOf(), mutableListOf())
     }
+
+    // ---- live keys and toggles (KEYSTATE-LIVE; action-catalog-live.test.ts through the picker) ----
+
+    @Test
+    fun `the Live and toggles group offers live keys and toggles, dimming what this computer lacks`() = runTest {
+        val mac = harness()
+        mac.vm.open(PickTarget.AddKey("stream"), PickerTab.Actions)
+        val live = mac.vm.state.value.groups.first { it.name == "Live & toggles" }
+        val ids = live.entries.map { it.id }
+        for (id in listOf("live-cpu", "live-memory", "live-battery", "live-clock", "live-now-playing", "live-unread-mail", "toggle-mute", "toggle-mic")) {
+            assertTrue(id in ids, "$id in $ids")
+        }
+        assertTrue(live.entries.all { it.available }, "all of them work on a Mac")
+
+        val windows = harness(platform = Platform.Windows)
+        windows.vm.open(PickTarget.AddKey("stream"), PickerTab.Actions)
+        val onWindows = windows.vm.state.value.groups.first { it.name == "Live & toggles" }.entries.associateBy { it.id }
+        assertFalse(onWindows.getValue("live-now-playing").available, "now playing reads Spotify / Music on macOS only")
+        assertFalse(onWindows.getValue("toggle-mic").available)
+        assertTrue(onWindows.getValue("live-cpu").available)
+    }
+
+    @Test
+    fun `choosing a live entry adds a live key with no action`() = runTest {
+        val h = harness()
+        h.vm.open(PickTarget.AddKey("stream"), PickerTab.Actions)
+        h.vm.chooseEntry("live-cpu")
+        assertEquals("CPU", h.vm.state.value.form!!.label)
+        h.vm.submit()
+        val key = assertIs<ProfileEdit.AddKey>(h.editor.edits.single()).key
+        assertEquals<Any?>(Json.parseToJsonElement("""{"source":"cpu"}"""), key.live)
+        assertNull(key.action)
+        assertNull(key.toggle)
+        assertEquals("live-cpu", assertIs<KeyActionsEvent.Saved>(h.events.single()).keyId)
+    }
+
+    @Test
+    fun `now playing is a live key that also plays and pauses, a toggle entry carries its on look`() = runTest {
+        val h = harness()
+        h.vm.open(PickTarget.AddKey("stream"), PickerTab.Actions)
+        h.vm.chooseEntry("live-now-playing")
+        h.vm.submit()
+        val playing = assertIs<ProfileEdit.AddKey>(h.editor.edits.last()).key
+        assertEquals<Any?>(Json.parseToJsonElement("""{"source":"nowPlaying"}"""), playing.live)
+        assertEquals<Any?>(Json.parseToJsonElement("""{"type":"media","command":"playPause"}"""), playing.action)
+
+        h.vm.open(PickTarget.Change("site", "Docs"), PickerTab.Actions)
+        h.vm.chooseEntry("toggle-mute")
+        h.vm.submit()
+        val muted = assertIs<ProfileEdit.ReplaceAction>(h.editor.edits.last()).key
+        assertEquals<Any?>(Json.parseToJsonElement("""{"builtin":"mute","onLabel":"Muted","onIcon":"mute"}"""), muted.toggle)
+        assertNull(muted.action)
+    }
 }
