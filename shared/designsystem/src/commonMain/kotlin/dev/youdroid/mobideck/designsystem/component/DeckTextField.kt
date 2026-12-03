@@ -32,7 +32,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 
-/** Single-line input on a raised surface; accent outline when focused, danger when [errorText] is set. */
+/**
+ * Input on a raised surface; accent outline when focused, danger when [errorText] is set. Single-line
+ * by default; [minLines] > 1 makes it a multi-line field (Return inserts a newline) that grows up to
+ * [maxLines] and then scrolls — desktop-only use (snippet text), phone fields keep the default.
+ */
 @Composable
 fun DeckTextField(
     value: String,
@@ -42,7 +46,10 @@ fun DeckTextField(
     errorText: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    minLines: Int = 1,
+    maxLines: Int = if (minLines > 1) Int.MAX_VALUE else 1,
 ) {
+    val multiLine = minLines > 1
     val colors = DeckTheme.colors
     val shape = DeckTheme.shapes.medium
     val interactionSource = remember { MutableInteractionSource() }
@@ -59,7 +66,9 @@ fun DeckTextField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            singleLine = true,
+            singleLine = !multiLine,
+            minLines = minLines,
+            maxLines = if (multiLine) maxLines.coerceAtLeast(minLines) else 1,
             textStyle = DeckTheme.typography.body.copy(color = colors.textPrimary),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = keyboardOptions,
@@ -73,7 +82,7 @@ fun DeckTextField(
                         .background(colors.surfaceRaised, shape)
                         .border(DeckTheme.sizes.focusRingWidth, outline, shape)
                         .padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.md),
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = if (multiLine) Alignment.TopStart else Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) DeckText(placeholder, color = colors.textMuted, maxLines = 1)
                     inner()

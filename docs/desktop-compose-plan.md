@@ -843,7 +843,7 @@ in `A/shell/AppShell.kt`, its line in `A/shell/AppViewModels.kt`, the `clipboard
       `ClipboardHistoryStore`, `FilePicker`, `DownloadsFolder`, `Reveal`, `RelaySessions`,
       `RelayApi` + fakes; edge / app slots, destinations, merge markers
 - [ ] RELAY-ENDPOINT: relay endpoint (receiver, sender, sessions, limits, MDX1), Transfers screen, file picker
-- [ ] CLIPBOARD: AWT clipboard + JXA poller, history store + service, `pasteClip` (D4), snippet edits, Clipboard screen
+- [x] CLIPBOARD: AWT clipboard + JXA poller, history store + service, `pasteClip` (D4), snippet edits, Clipboard screen (`S/clipboard/**`, `S/snippets/**`, `A/clipboard/**`; also `ProfileEdit.AddClipboardPage`; exit check covered by `ST/clipboard/CompanionClipboardTest` with a fake clipboard over a real WebSocket)
 
 ## Remaining to retire Electron
 
@@ -876,7 +876,7 @@ Total: roughly 2½–3½ weeks of focused work.
   is not ported; Kotlin keeps such hosts as written.
 - **D3** (fixed in phase 2 SETTINGS) Accessibility: native trust check (`AXIsProcessTrusted`), "Grant
   access…" button and the responsible-app name in the banner.
-- **D4** (snippet part fixed in phase 2 ACTIONS) `ActionExecution` prepares `snippet` through
+- **D4** (fixed: snippet part in phase 2 ACTIONS, `pasteClip` in phase 4 CLIPBOARD, which passes the history store to `ActionExecution`) `ActionExecution` prepares `snippet` through
   `ActionPreparer` with the profile's snippets. `pasteClip` still answers "not available" until the
   clipboard history lands (phase 4: pass a `ClipboardHistoryView` to `ActionExecution`).
 - **D5** (fixed in phase 3 SECURITY) No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.

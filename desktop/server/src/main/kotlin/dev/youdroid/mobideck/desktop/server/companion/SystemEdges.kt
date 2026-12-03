@@ -75,5 +75,7 @@ fun systemEdges(
         // STRIP-FOLLOW: the monitors are read-only (also in a dry run); the setters go through `runner` (logged in a dry run).
         levelControl = dev.youdroid.mobideck.desktop.server.strip.SystemLevelControl(platform, runner, logger::warn),
         frontmostApp = dev.youdroid.mobideck.desktop.server.follow.ProcessFrontmostApp(platform, logger::warn).takeIf { it.supported },
+        // CLIPBOARD: read only while history is on and a phone is connected, or for `{clipboard}` / the relay (also in a dry run).
+        clipboard = dev.youdroid.mobideck.desktop.server.clipboard.SystemClipboard.forPlatform(platform),
     )
 }

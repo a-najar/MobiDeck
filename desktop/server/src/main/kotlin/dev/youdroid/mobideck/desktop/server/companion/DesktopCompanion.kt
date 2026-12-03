@@ -403,7 +403,7 @@ class DesktopCompanion(
             identity = identity,
             pairing = pairing,
             config = profile,
-            execution = ActionExecution(edges.commandBuilder, edges.actionRunner, edges.platform),
+            execution = ActionExecution(edges.commandBuilder, edges.actionRunner, edges.platform, clipboard = clipboardHistory),
             platform = edges.platform,
             clock = edges.clock,
             logger = logger,
@@ -438,6 +438,7 @@ class DesktopCompanion(
             // -- RELAY-ENDPOINT --
 
             // -- CLIPBOARD --
+            clipboardHistory = newClipboardHistory(),
 
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
@@ -482,6 +483,7 @@ class DesktopCompanion(
         current.jobs.forEach { it.cancel() }
         stopStripFollow()
         current.sessions.closeAll()
+        stopClipboardHistory() // CLIPBOARD: items forgotten, previews cleared (before the hub closes)
         stopLiveKeys() // KEYSTATE-LIVE: readers stop, overrides are dropped with the hub
         try {
             edges.discovery.stop()
@@ -677,7 +679,7 @@ class DesktopCompanion(
         stopLiveKeys()
         val timer = CoroutineLiveTimer(scope)
         val hub = CoalescingKeyStateHub(timer, edges.clock::nowMillis)
-        val execution = ActionExecution(edges.commandBuilder, edges.actionRunner, edges.platform)
+        val execution = ActionExecution(edges.commandBuilder, edges.actionRunner, edges.platform, clipboard = clipboardHistory)
         val service = DefaultLiveKeyService(
             hub = hub,
             sources = edges.liveSources,
@@ -797,6 +799,36 @@ class DesktopCompanion(
     // endregion
 
     // region CLIPBOARD
+
+    /**
+     * The v1.4 clipboard history for the window and press-time `pasteClip` / `{clipboard}` (D4): the
+     * switch in settings.json (written through [settingsStore], the lock every writer shares), the
+     * items in memory only. Lives as long as the companion; each run of the server polls it through
+     * its own [ClipboardHistoryService].
+     */
+    val clipboardHistory: dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryStore by lazy {
+        dev.youdroid.mobideck.desktop.server.clipboard.SettingsClipboardHistoryStore(stores.settings, edges.clipboard, io)
+    }
+
+    @Volatile private var clipboardService: dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService? = null
+
+    /**
+     * Reads the switch and starts the polling service of the server being started (any earlier one
+     * closed), over the run's key-state hub. No clipboard edge ([edges] `NoClipboard`): never polls.
+     */
+    private suspend fun newClipboardHistory(): dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService? {
+        stopClipboardHistory()
+        clipboardHistory.load()
+        val hub = liveKeys?.hub ?: return null
+        val reader = edges.clipboard.takeUnless { it === dev.youdroid.mobideck.desktop.server.clipboard.NoClipboard }
+        return dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService(clipboardHistory, reader, hub, scope)
+            .also { clipboardService = it }
+    }
+
+    private fun stopClipboardHistory() {
+        clipboardService?.close()
+        clipboardService = null
+    }
 
     // endregion
 

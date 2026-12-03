@@ -44,12 +44,16 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
 
     val decks = DecksViewModel(services.profiles, scope)
 
+    // CLIPBOARD (phase 4): the history switch and the snippet library.
+    val clipboard = dev.youdroid.mobideck.desktop.app.clipboard.ClipboardViewModel(services.clipboardHistory, services.editor, scope)
+
     /** First loads, off the UI thread inside each port. */
     fun start() {
         status.start()
         editor.load()
         settings.load()
         decks.load()
+        clipboard.load()
         // The steps editor's load / remove failures show in the deck editor's banner.
         keyActions.steps.state.map { it.notice }.distinctUntilChanged().filterNotNull()
             .onEach { editor.showNotice(it, NoticeTone.Warning) }

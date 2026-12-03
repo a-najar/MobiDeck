@@ -65,6 +65,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         lanAddresses = ::lanIPv4Addresses,
         accessibilityBlocks = companion.accessibilityBlocks,
         strip = companion.strip,
+        clipboardHistory = companion.clipboardHistory, // CLIPBOARD (phase 4)
     )
 }
 
