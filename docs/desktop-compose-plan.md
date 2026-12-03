@@ -645,6 +645,13 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
       pairs (`PairAfterPermission`). `FileJsonDocumentStore.path` is public now (lock key + open).
       Not checked on a device: iOS answering server pings (NSURLSessionWebSocketTask does it itself;
       Ktor Darwin exposes no incoming control frames) — part of D16.
+- [x] INTEGRATION (feat/mobideck-desktop-p3): the four branches merged; fixes: the strip message in
+      `RemoteInputCompanionTest`, `SliderController` takes the first slide of a burst synchronously (a
+      flaky `StripServerTest`), iOS-safe test names. Dev harness `:desktop:server:e2eHarness`
+      (`src/test/.../dev/E2eHarness.kt`: dry run, frontmost app and deck edits from stdin). Checked on
+      the Android 17 emulator and the iOS simulator against it: pairing link (cold and warm), live
+      clock / CPU, built-in and custom toggles, strip volume slider (dry-run setter), follow the app,
+      trackpad (dry-run pointer / click), 403 for a browser Origin, the pairing pause, iOS idle > 40 s.
 
 ## Remaining to retire Electron
 

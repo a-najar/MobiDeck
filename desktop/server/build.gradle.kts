@@ -77,3 +77,13 @@ tasks.named<ProcessResources>("processResources") {
         into("dev/youdroid/mobideck/desktop/server/deck")
     }
 }
+
+// Dev-only end-to-end harness (src/test/.../dev/E2eHarness.kt): a dry-run companion whose frontmost
+// app and deck edits are driven from stdin. Needs MOBIDECK_HOME (a temp folder); never port 7710.
+tasks.register<JavaExec>("e2eHarness") {
+    group = "verification"
+    description = "Dry-run companion driven from stdin, for phone end-to-end checks."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.youdroid.mobideck.desktop.server.dev.E2eHarnessKt")
+    standardInput = System.`in`
+}

@@ -1,0 +1,138 @@
+package dev.youdroid.mobideck.desktop.server.dev
+
+import dev.youdroid.mobideck.desktop.server.ServerConfig
+import dev.youdroid.mobideck.desktop.server.api.ServerStatus
+import dev.youdroid.mobideck.desktop.server.catalog.ActionParams
+import dev.youdroid.mobideck.desktop.server.catalog.CatalogBuild
+import dev.youdroid.mobideck.desktop.server.catalog.CatalogContext
+import dev.youdroid.mobideck.desktop.server.catalog.ReferenceActionCatalog
+import dev.youdroid.mobideck.desktop.server.companion.CompanionEdges
+import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
+import dev.youdroid.mobideck.desktop.server.companion.systemEdges
+import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
+import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
+import dev.youdroid.mobideck.desktop.server.fakes.FakeFrontmostApp
+import dev.youdroid.mobideck.desktop.server.follow.FrontmostAppInfo
+import dev.youdroid.mobideck.desktop.server.input.InputInjector
+import dev.youdroid.mobideck.desktop.server.session.ServerLogger
+import java.nio.file.Paths
+import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+
+/**
+ * Dev-only end-to-end harness: the headless companion in a dry run (key actions, level setters and
+ * remote input are logged, never posted), with the frontmost app driven from stdin instead of the
+ * real watcher, and deck edits through the companion's own editor API. Never the real ~/.mobideck.
+ *
+ * `./gradlew :desktop:server:e2eHarness --args="--port 7712"` with MOBIDECK_HOME set; stdin commands:
+ * - `add <catalogEntryId> [pageId]`  (e.g. `add live-clock`, `add toggle-mute`)
+ * - `customtoggle`                   adds an on/off key with its own state (dry-run openUrl actions)
+ * - `page <name>`                    adds a page
+ * - `strip <control,control,…>`      turns the strip on with these controls
+ * - `follow <pageId> <match>`        follow-the-app rule (and switches following on)
+ * - `front <name> [bundleId]`        reports that app as frontmost
+ * - `applysettings`                  re-reads settings.json (e.g. after switching remote input on)
+ * - `code`                         prints the current pairing code
+ * - `quit`
+ */
+fun main(args: Array<String>): Unit = runBlocking {
+    val home = System.getenv("MOBIDECK_HOME")?.takeIf { it.isNotBlank() } ?: fail("set MOBIDECK_HOME to a temp folder")
+    if (Paths.get(home).toAbsolutePath().normalize() == Paths.get(System.getProperty("user.home"), ".mobideck")) fail("refusing the real ~/.mobideck")
+    val port = args.indexOf("--port").takeIf { it >= 0 }?.let { args[it + 1].toInt() } ?: 7712
+    require(port != 7710) { "7710 is the shipping companion's port" }
+
+    val logger = ServerLogger.STDOUT
+    val frontmost = FakeFrontmostApp()
+    val edges = systemEdges(dryRun = true, logger = logger).let { real ->
+        CompanionEdges(
+            commandBuilder = real.commandBuilder,
+            actionRunner = real.actionRunner,
+            discovery = real.discovery,
+            inputInjector = real.inputInjector?.let { LoggingInputInjector(it, logger) },
+            actionValidator = real.actionValidator,
+            platform = real.platform,
+            clock = real.clock,
+            logger = logger,
+            accessibilityBlocked = real.accessibilityBlocked,
+            responsibleApp = real.responsibleApp,
+            imageLoader = real.imageLoader,
+            liveSources = real.liveSources,
+            levelControl = real.levelControl,
+            frontmostApp = frontmost,
+        )
+    }
+    val companion = DesktopCompanion(ServerConfig(port = port, home = Paths.get(home)), edges)
+    companion.start()
+    val status = companion.status.value as? ServerStatus.Running ?: fail("did not start: ${companion.status.value}")
+    println("E2E harness listening on ${status.port} (data: $home), pairing code ${companion.pairingCode.value}")
+
+    companion.editor.reload()
+    val catalog = ReferenceActionCatalog()
+    val context = object : CatalogContext {
+        override val platform: Platform = edges.platform
+    }
+    while (true) {
+        val line = withContext(Dispatchers.IO) { readlnOrNull() }?.trim() ?: break
+        if (line.isEmpty()) continue
+        val parts = line.split(Regex("\\s+"))
+        val result: Any? = when (parts[0]) {
+            "add" -> when (val built = catalog.build(parts[1], ActionParams(), context)) {
+                is CatalogBuild.Built -> companion.editor.apply(ProfileEdit.AddKey(parts.getOrNull(2) ?: firstPage(companion), built.key))
+                is CatalogBuild.Refused -> built.message
+            }
+            "customtoggle" -> companion.editor.apply(
+                ProfileEdit.AddKey(
+                    firstPage(companion),
+                    dev.youdroid.mobideck.desktop.server.editor.NewKey(
+                        idBase = "toggle-lamp",
+                        label = "Lamp",
+                        icon = "power",
+                        toggle = kotlinx.serialization.json.Json.parseToJsonElement(
+                            """{"on":{"type":"openUrl","url":"https://example.com/on"},"off":{"type":"openUrl","url":"https://example.com/off"},"onLabel":"Lamp on"}""",
+                        ) as kotlinx.serialization.json.JsonObject,
+                    ),
+                ),
+            )
+            "page" -> companion.editor.apply(ProfileEdit.AddPage(parts.drop(1).joinToString(" ")))
+            "strip" -> companion.editor.apply(ProfileEdit.SetStrip(enabled = true, controls = parts.getOrNull(1)?.split(',')))
+            "follow" -> companion.editor.apply(ProfileEdit.SetFollowApp(parts[1], parts.drop(2).joinToString(" ")))
+                .also { companion.editor.apply(ProfileEdit.SetFollowApps(enabled = true)) }
+            "front" -> frontmost.bringToFront(FrontmostAppInfo(parts[1], parts.getOrNull(2)))
+            "applysettings" -> companion.applySettings()
+            "code" -> companion.pairingCode.value
+            "quit" -> break
+            else -> "unknown command"
+        }
+        println("> $line -> ${result?.let { it::class.simpleName } ?: "ok"}${if (result is String) " $result" else ""}")
+    }
+    companion.stop()
+    exitProcess(0)
+}
+
+private fun firstPage(companion: DesktopCompanion): String =
+    (companion.editor.deck.value as? DeckDocument.Ready)?.config?.pages?.first()?.id ?: "main"
+
+private fun fail(message: String): Nothing {
+    System.err.println("e2e-harness: $message")
+    exitProcess(1)
+}
+
+/** Logs every remote-input event (the dry-run helper builds but never posts them). */
+private class LoggingInputInjector(private val inner: InputInjector, private val logger: ServerLogger) : InputInjector by inner {
+    override suspend fun pointer(dx: Double, dy: Double) = inner.pointer(dx, dy).also { logger.info("dry run input: pointer dx=$dx dy=$dy -> $it") }
+
+    override suspend fun scroll(dx: Double, dy: Double) = inner.scroll(dx, dy).also { logger.info("dry run input: scroll dx=$dx dy=$dy -> $it") }
+
+    override suspend fun click(
+        button: dev.youdroid.mobideck.desktop.server.input.PointerButton,
+        state: dev.youdroid.mobideck.desktop.server.input.ClickState,
+    ) = inner.click(button, state).also { logger.info("dry run input: click $button $state -> $it") }
+
+    override suspend fun typeText(text: String) = inner.typeText(text).also { logger.info("dry run input: text (${text.length} chars) -> $it") }
+
+    override suspend fun typeKey(key: String, modifiers: List<dev.youdroid.mobideck.desktop.server.input.Modifier>) =
+        inner.typeKey(key, modifiers).also { logger.info("dry run input: key $key $modifiers -> $it") }
+}
