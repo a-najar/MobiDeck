@@ -27,7 +27,7 @@ import kotlinx.serialization.json.JsonObject
 class ClipboardScreensRenderTest {
     private fun TestScope.uiScope() = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
 
-    private val actions = ClipboardActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val actions = ClipboardActions({}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
 
     private val deck = Json.parseToJsonElement(
         """{"name":"Studio","columns":4,"rows":2,"pages":[{"id":"main","name":"Main","keys":[]}],

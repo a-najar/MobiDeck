@@ -15,18 +15,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.youdroid.mobideck.designsystem.component.DeckBanner
 import dev.youdroid.mobideck.designsystem.component.DeckBannerTone
 import dev.youdroid.mobideck.designsystem.component.DeckButton
@@ -55,7 +64,8 @@ class ClipboardActions(
     val editSnippet: (String) -> Unit,
     val setDraftName: (String) -> Unit,
     val setDraftText: (String) -> Unit,
-    val insertPlaceholder: (String) -> Unit,
+    /** A chip's token and the text field's selection (null = at the end). */
+    val insertPlaceholder: (String, IntRange?) -> Unit,
     val saveDraft: () -> Unit,
     val deleteDraftSnippet: () -> Unit,
     val closeDraft: () -> Unit,
@@ -70,7 +80,7 @@ class ClipboardActions(
             viewModel::editSnippet,
             viewModel::setDraftName,
             viewModel::setDraftText,
-            { token -> viewModel.insertPlaceholder(token) },
+            viewModel::insertPlaceholder,
             viewModel::saveDraft,
             viewModel::deleteDraftSnippet,
             viewModel::closeDraft,
@@ -108,14 +118,14 @@ fun ClipboardScreen(state: ClipboardUiState, actions: ClipboardActions, modifier
 @Composable
 private fun HistoryCard(view: ClipboardSettingsView, actions: ClipboardActions) {
     Card {
-        Box(Modifier.alpha(if (view.available) 1f else DeckTheme.motion.disabledAlpha)) {
-            DeckToggleRow(
-                title = "Clipboard history",
-                subtitle = "Paste your recent copies from the phone.",
-                checked = view.enabled,
-                onCheckedChange = { if (view.available) actions.setHistoryEnabled(it) },
-            )
-        }
+        // Disabled (not just faded) when unavailable: not focusable, announced as disabled.
+        DeckToggleRow(
+            title = "Clipboard history",
+            subtitle = "Paste your recent copies from the phone.",
+            checked = view.enabled,
+            onCheckedChange = actions.setHistoryEnabled,
+            enabled = view.available,
+        )
         DeckDivider()
         Row(
             Modifier.fillMaxWidth().padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.sm),
@@ -225,13 +235,29 @@ private fun SnippetsSection(state: ClipboardUiState, actions: ClipboardActions) 
 @Composable
 private fun SnippetDialog(draft: SnippetDraft, actions: ClipboardActions) {
     val focus = remember { FocusRequester() }
+    val textFocus = remember { FocusRequester() }
     LaunchedEffect(draft.id) { runCatching { focus.requestFocus() } }
+    // The text field's selection, so a chip inserts at the cursor (renderer `insertAtCursor`); the
+    // text itself always comes from the view model.
+    var textField by remember(draft.id) { mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length))) }
+    val shownText = if (textField.text == draft.text) {
+        textField
+    } else {
+        TextFieldValue(draft.text, TextRange(textField.selection.start.coerceIn(0, draft.text.length), textField.selection.end.coerceIn(0, draft.text.length)))
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(DeckTheme.colors.scrim)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.closeDraft)
-            .onPreviewKeyEvent { event -> (event.key == Key.Escape).also { if (it) actions.closeDraft() } },
+            .onPreviewKeyEvent { event ->
+                when {
+                    event.key == Key.Escape -> true.also { actions.closeDraft() }
+                    // Cmd+Return (Ctrl+Enter on Windows / Linux) saves from anywhere in the dialog.
+                    event.key == Key.Enter && (event.isMetaPressed || event.isCtrlPressed) -> true.also { if (event.type == KeyEventType.KeyDown) actions.saveDraft() }
+                    else -> false
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         DeckSurface(
@@ -252,9 +278,12 @@ private fun SnippetDialog(draft: SnippetDraft, actions: ClipboardActions) {
                 )
                 FieldLabel("Text")
                 DeckTextField(
-                    value = draft.text,
-                    onValueChange = actions.setDraftText,
-                    modifier = Modifier.fillMaxWidth(),
+                    value = shownText,
+                    onValueChange = { next ->
+                        textField = next
+                        if (next.text != draft.text) actions.setDraftText(next.text)
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(textFocus),
                     placeholder = "Best regards,\nAhmad",
                     errorText = draft.error,
                     minLines = TEXT_LINES,
@@ -262,7 +291,16 @@ private fun SnippetDialog(draft: SnippetDraft, actions: ClipboardActions) {
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs), verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
                     ClipboardViewModel.PLACEHOLDERS.forEach { (token, _) ->
-                        DeckButton(token, onClick = { actions.insertPlaceholder(token) }, variant = DeckButtonVariant.Secondary)
+                        DeckButton(
+                            token,
+                            onClick = {
+                                val selection = shownText.selection
+                                actions.insertPlaceholder(token, selection.min until selection.max)
+                                textField = shownText.copy(selection = TextRange(selection.min + token.length))
+                                runCatching { textFocus.requestFocus() }
+                            },
+                            variant = DeckButtonVariant.Secondary,
+                        )
                     }
                 }
                 DeckText(
