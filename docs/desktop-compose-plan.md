@@ -386,7 +386,7 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   SetGestureAction) and close with `closePicker()`. Hooks: `onAddAction(pageId, slot)`,
   `onPickAction(keyId, gesture)`. Until then `QuickPicker` lists no-form entries + installed apps.
   Design system (additive): `DeckSizes.inspectorPanel`, `dialogWidth`, `DeckColors.scrim`.
-- [ ] ACTIONS
+- [x] ACTIONS: full catalogue (`ReferenceActionCatalog`), multi-step editing, picker + steps editor + hold/double-tap panel (`desktopApp/.../actions`, entry point `KeyActions` on `AppViewModels.keyActions`), macOS/Windows installed-apps discovery, D4 snippet part
 - [ ] SETTINGS (also closes D3)
 - [ ] PROFILES-IMAGES
 
@@ -399,8 +399,9 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   is not ported; Kotlin keeps such hosts as written.
 - **D3** Accessibility: native trust check (`AXIsProcessTrusted`), "Grant access…" button and the
   responsible-app name in the banner (it says "MobiDeck" today). Phase 2.
-- **D4** `snippet` / `pasteClip` answer "not implemented": `ActionPreparer` is not wired into
-  `ActionExecution` (snippets: phase 2; clipboard history: phase 4).
+- **D4** (snippet part fixed in phase 2 ACTIONS) `ActionExecution` prepares `snippet` through
+  `ActionPreparer` with the profile's snippets. `pasteClip` still answers "not available" until the
+  clipboard history lands (phase 4: pass a `ClipboardHistoryView` to `ActionExecution`).
 - **D5** No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.
   Add `pingPeriod` / `timeout` after checking the phone clients answer pings (OkHttp, Darwin).
 - **D6** (fixed in phase 2 FOUNDATION) `ServerIdentityStore.load()` runs `scutil` on every start and `systemEdges` walks processes

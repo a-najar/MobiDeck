@@ -4,6 +4,7 @@ import dev.youdroid.mobideck.desktop.server.Clock
 import dev.youdroid.mobideck.desktop.server.SystemClock
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.deck.ActionExecution
+import dev.youdroid.mobideck.desktop.server.deck.snippetTemplates
 import dev.youdroid.mobideck.desktop.server.deck.Gestures
 import dev.youdroid.mobideck.desktop.server.deck.KeyRoute
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
@@ -365,8 +366,9 @@ class DeckSessions(
                 return reply(false, "This key no longer exists")
             }
         }
+        val snippets = snippetTemplates(deck.config.snippets) // D4: this profile's snippets, as of the press
         scope.launch(actionDispatcher) {
-            when (val outcome = execution.run(action)) {
+            when (val outcome = execution.run(action, snippets)) {
                 // No command on this computer: answered, but not a key failure (as in the reference).
                 is RunOutcome.Unavailable -> reply(false, outcome.message)
                 is RunOutcome.Ran -> {

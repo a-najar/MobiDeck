@@ -1,8 +1,8 @@
 package dev.youdroid.mobideck.desktop.app
 
 import dev.youdroid.mobideck.desktop.server.ServerConfig
-import dev.youdroid.mobideck.desktop.server.apps.NoInstalledApps
-import dev.youdroid.mobideck.desktop.server.catalog.StarterActionCatalog
+import dev.youdroid.mobideck.desktop.server.apps.systemInstalledApps
+import dev.youdroid.mobideck.desktop.server.catalog.ReferenceActionCatalog
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
 import dev.youdroid.mobideck.desktop.server.companion.systemEdges
 import dev.youdroid.mobideck.desktop.server.images.NoImages
@@ -46,8 +46,8 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
     return AppServices(
         companion = companion,
         editor = companion.editor,
-        catalog = StarterActionCatalog(),
-        apps = NoInstalledApps,
+        catalog = ReferenceActionCatalog(),
+        apps = systemInstalledApps(edges.platform),
         images = NoImages(SourceContext(edges.platform, config.home, Paths.get(System.getProperty("user.home")))),
         settings = StoreSettingsApi(FileSettingsStore(config.home), edges.platform, responsibleApp = edges.responsibleApp),
         profiles = SingleDeckProfiles(),

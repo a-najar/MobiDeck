@@ -1,5 +1,21 @@
 package dev.youdroid.mobideck.desktop.app.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.youdroid.mobideck.desktop.app.actions.ActionPicker
+import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
+import dev.youdroid.mobideck.desktop.app.actions.GesturesPanel
+import dev.youdroid.mobideck.desktop.app.actions.KeyActions
+import dev.youdroid.mobideck.desktop.app.actions.MultiStepActions
+import dev.youdroid.mobideck.desktop.app.actions.MultiStepEditor
+import dev.youdroid.mobideck.desktop.app.actions.PathChooser
+import dev.youdroid.mobideck.desktop.app.actions.PickerTab
+import dev.youdroid.mobideck.desktop.app.actions.ShortcutRecorder
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorActions
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorScreen
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorViewModel
@@ -18,7 +34,12 @@ import dev.youdroid.mobideck.desktop.app.status.StatusViewModel
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
+import dev.youdroid.mobideck.desktop.server.catalog.ActionParams
+import dev.youdroid.mobideck.desktop.server.catalog.ReferenceActionCatalog
 import dev.youdroid.mobideck.desktop.server.catalog.StarterActionCatalog
+import dev.youdroid.mobideck.desktop.server.catalog.StepRequest
+import dev.youdroid.mobideck.desktop.server.editor.KeyGesture
+import dev.youdroid.mobideck.desktop.server.fakes.FakeAppCatalog
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.fakes.FakeCompanionApi
 import dev.youdroid.mobideck.desktop.server.fakes.FakeDeckEditorApi
@@ -137,6 +158,104 @@ class ScreensRenderTest {
             AppFrame(AppDestination.Settings, {}) {
                 SettingsScreen(settings.state.value, SettingsActions({}, {}, {}, {}), decks = { DecksSection(decks.state.value, {}) })
             }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    // ---- ACTIONS: the picker and the steps editor, docked beside the deck editor ----
+
+    private fun TestScope.keyActions(editor: FakeDeckEditorApi = FakeDeckEditorApi()) =
+        KeyActions(editor, ReferenceActionCatalog(), FakeAppCatalog(), Platform.Mac, uiScope(), PathChooser { null })
+
+    @Composable
+    private fun BesideEditor(editor: FakeDeckEditorApi, panel: @Composable () -> Unit) {
+        AppFrame(AppDestination.Deck, {}) {
+            Row {
+                Box(Modifier.weight(1f)) {
+                    DeckEditorScreen(
+                        DeckEditorViewModel(editor, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)).state.value,
+                        DeckEditorActions({}, {}, {}),
+                    )
+                }
+                Box(Modifier.width(400.dp).fillMaxHeight()) { panel() }
+            }
+        }
+    }
+
+    @Test
+    fun `action picker - actions tab`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.pickForNewKey("stream")
+        val file = Screenshots.render("action-picker", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { ActionPicker(actions.picker.state.value, ActionPickerActions.NONE) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `action picker - apps tab`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.pickForKey("site", "Docs", isApp = true)
+        val file = Screenshots.render("action-picker-apps", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { ActionPicker(actions.picker.state.value, ActionPickerActions.NONE) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `action picker - shortcut form`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.pickForNewKey("stream")
+        actions.picker.chooseEntry("shortcut")
+        actions.picker.recordKey(ShortcutRecorder.KeyPress("Digit4", meta = true, shift = true))
+        val file = Screenshots.render("action-picker-form", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { ActionPicker(actions.picker.state.value, ActionPickerActions.NONE) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `action picker - shell form`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.pickForNewKey("stream")
+        actions.picker.chooseEntry("shell-command")
+        actions.picker.setCommand("obs-cli scene switch Live")
+        val file = Screenshots.render("action-picker-shell", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { ActionPicker(actions.picker.state.value, ActionPickerActions.NONE) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `multi-step editor`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.steps.openForKey("play", KeyGesture.Tap)
+        actions.steps.addPause()
+        actions.steps.addStep(StepRequest.Entry("mute", ActionParams()))
+        actions.steps.addStep(StepRequest.App("/Applications/Spotify.app"))
+        val file = Screenshots.render("multi-step-editor", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) {
+                MultiStepEditor(actions.steps.state.value.editor!!, MultiStepActions.NONE)
+            }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `hold and double-tap panel`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        actions.onPickAction("play", "Play", KeyGesture.Hold)
+        actions.picker.chooseEntry("mute")
+        actions.picker.submit()
+        actions.openGestures("play")
+        val file = Screenshots.render("gestures-panel", widthDp = 1100, heightDp = 720) {
+            BesideEditor(editor) { GesturesPanel(actions.steps.state.value.gestures!!, MultiStepActions.NONE) }
         }
         assertTrue(file.length() > 0)
     }

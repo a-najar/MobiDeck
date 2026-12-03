@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.server.catalog
 
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.apps.InstalledApp
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.editor.KeyGesture
 import dev.youdroid.mobideck.desktop.server.editor.NewKey
@@ -9,8 +10,8 @@ import kotlinx.serialization.json.JsonObject
 // The action picker's data: a fixed catalogue of user-level actions ("Play/Pause", "Lock screen",
 // "Keyboard shortcut…") and the ONLY place a key's action is built from what the window picked.
 // Reference: desktop-companion/src/action-catalog.ts (types and views) and src/multi-step.ts (the
-// multi-step editor's steps). The full port belongs to the ACTIONS agent; [StarterActionCatalog] is
-// a small stand-in so the editor has something to add.
+// multi-step editor's steps). The full port is [ReferenceActionCatalog]; [StarterActionCatalog] is
+// a small stand-in kept for tests that only need a few entries.
 
 enum class ActionCategoryId(val title: String) {
     Media("Media"),
@@ -60,6 +61,9 @@ interface CatalogContext {
 
     /** v1.6: the other computers the phone is connected to right now. */
     fun peers(): List<Peer> = emptyList()
+
+    /** Allow-list for "open app" steps: only apps of the app's own installed-apps scan; else null. */
+    fun findApp(path: String): InstalledApp? = null
 }
 
 sealed interface CatalogBuild {
@@ -128,6 +132,13 @@ sealed interface StepsBuild {
     data class Refused(val message: String) : StepsBuild
 }
 
+/** A new step described before saving (multi-step.ts `describeStep`). */
+sealed interface StepDescription {
+    data class Described(val step: StepView) : StepDescription
+
+    data class Refused(val message: String) : StepDescription
+}
+
 sealed interface KeyStepsResult {
     data class Loaded(val view: KeyStepsView) : KeyStepsResult
 
@@ -158,4 +169,8 @@ interface ActionCatalog {
         delayMs: Int,
         context: CatalogContext,
     ): StepsBuild
+
+    /** multi-step.ts `describeStep`: builds and describes one new step (not [StepRequest.Keep]). */
+    fun describeStep(request: StepRequest, context: CatalogContext): StepDescription =
+        StepDescription.Refused("Only new steps can be described.")
 }
