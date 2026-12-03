@@ -48,6 +48,12 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
     val picker = dev.youdroid.mobideck.desktop.app.files.AwtFilePicker() // RELAY-ENDPOINT
     val edges = systemEdges(dryRun = options.dryRun, logger = ServerLogger.STDOUT, filePicker = picker)
     val companion = DesktopCompanion(config = config, edges = edges)
+    // WIN-PACKAGING: the packaged launcher (`…\MobiDeck Beta.exe`) the firewall rule is limited to; null on macOS and in dev runs.
+    val windowsProgram = if (edges.platform == Platform.Windows) {
+        dev.youdroid.mobideck.desktop.server.firewall.WindowsFirewall.packagedProgram(ProcessHandle.current().info().command().orElse(null), build.channel)
+    } else {
+        null
+    }
     return AppServices(
         companion = companion,
         editor = companion.editor,
@@ -61,7 +67,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
             // LOGIN-SWITCH (phase 6): SMAppService through the bundled helper, LaunchAgent fallback, per channel.
             loginItem = when (edges.platform) {
                 Platform.Mac -> macLoginItem(userHome(), build.channel)
-                Platform.Windows -> UnsupportedLoginItem // phase 7 WIN-PACKAGING: HKCU\…\Run with --at-login
+                Platform.Windows -> dev.youdroid.mobideck.desktop.server.settings.WindowsLoginItem.forThisProcess(build.channel) // phase 7 WIN-PACKAGING: HKCU\…\Run with --at-login
                 Platform.Unsupported -> UnsupportedLoginItem
             },
             responsibleApp = edges.responsibleApp,
@@ -81,7 +87,10 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         build = build, // phase 6 FOUNDATION
         systemExtension = dev.youdroid.mobideck.desktop.server.camera.CameraSystemExtension.activatorFor(edges.platform, build.channel.appName), // SIGNING-EXTENSION
         migration = FileMigrationNotes(config.home), // phase 6 LOGIN-SWITCH
-        firewall = dev.youdroid.mobideck.desktop.server.firewall.NoFirewall, // phase 7 WIN-PACKAGING: the Windows Firewall on Windows
+        // phase 7 WIN-PACKAGING: Windows Defender Firewall for the packaged launcher; none on macOS / dev runs.
+        firewall = dev.youdroid.mobideck.desktop.server.firewall.firewallFor(edges.platform == Platform.Windows, windowsProgram),
+        firewallRule = windowsProgram?.let { dev.youdroid.mobideck.desktop.server.firewall.FirewallRule.forChannel(build.channel, options.port, it) },
+        firewallPrompts = dev.youdroid.mobideck.desktop.app.firewall.FileFirewallPrompts(config.home),
         copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }

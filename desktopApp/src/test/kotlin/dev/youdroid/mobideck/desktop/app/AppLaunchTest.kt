@@ -2,10 +2,21 @@ package dev.youdroid.mobideck.desktop.app
 
 import dev.youdroid.mobideck.desktop.server.CliCommand
 import dev.youdroid.mobideck.desktop.server.ReleaseChannel
+import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.fakes.FakeInstanceLock
+import dev.youdroid.mobideck.desktop.server.settings.FileInstanceLock
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppLaunchTest {
     private val noEnv: (String) -> String? = { null }
 
@@ -38,5 +49,79 @@ class AppLaunchTest {
     fun `headless with bad arguments is usage`() {
         assertEquals(AppLaunch.Headless(CliCommand.Usage()), AppLaunch.parse(listOf("--headless"), env = noEnv))
         assertIs<CliCommand.Usage>(assertIs<AppLaunch.Headless>(AppLaunch.parse(listOf("--headless", "start", "--port", "x"), env = noEnv)).command)
+    }
+
+    // ---- WIN-PACKAGING (phase 7): one copy on Windows ----
+
+    private val windowed = AppLaunch.Windowed(AppLaunchOptions(7711, dryRun = false))
+    private val atLogin = windowed.copy(trayOnly = true)
+
+    @Test
+    fun `the first copy runs on every OS`() {
+        for (platform in Platform.entries) {
+            assertEquals(AppLaunch.LaunchDecision.Run, windowed.decide(FakeInstanceLock(), platform))
+            assertEquals(AppLaunch.LaunchDecision.Run, atLogin.decide(FakeInstanceLock(), platform))
+        }
+    }
+
+    @Test
+    fun `Windows - a second user launch hands over to the running copy instead of failing on the busy port`() {
+        assertEquals(AppLaunch.LaunchDecision.HandOver, windowed.decide(FakeInstanceLock(heldElsewhere = true), Platform.Windows))
+    }
+
+    @Test
+    fun `a second login launch quits quietly on every OS`() {
+        for (platform in Platform.entries) {
+            assertEquals(AppLaunch.LaunchDecision.QuitQuietly, atLogin.decide(FakeInstanceLock(heldElsewhere = true), platform))
+        }
+    }
+
+    @Test
+    fun `macOS keeps phase 6 - LaunchServices keeps user launches to one copy`() {
+        val held = FakeInstanceLock(heldElsewhere = true)
+        assertEquals(AppLaunch.LaunchDecision.Run, windowed.decide(held, Platform.Mac))
+        assertEquals(windowed.proceeds(held), windowed.decide(held, Platform.Mac) == AppLaunch.LaunchDecision.Run)
+    }
+
+    @Test
+    fun `show requests - beside the lock, only new ones count`() = runTest {
+        val dir = Files.createTempDirectory("handover")
+        try {
+            val lock = FileInstanceLock.forPlatform("dev.youdroid.mobideck.companion.beta", Platform.Windows, env = { if (it == "LOCALAPPDATA") dir.toString() else null })
+            val requests = FileShowRequests.besideLock(lock.path)
+            assertEquals(dir.resolve("MobiDeck").resolve("dev.youdroid.mobideck.companion.beta.show"), requests.file)
+
+            var counter = 0
+            val io = StandardTestDispatcher(testScheduler)
+            val sender = FileShowRequests(requests.file, newToken = { "token ${++counter}" })
+            assertTrue(sender.send()) // an old request, before the running copy watches
+            val watcher = FileShowRequests(requests.file, pollMs = 100, io = io)
+            var shown = 0
+            val job = watcher.watch(this) { shown++ }
+            advanceTimeBy(350)
+            assertEquals(0, shown, "a request left from earlier is ignored")
+
+            assertTrue(sender.send())
+            advanceTimeBy(150)
+            assertEquals(1, shown)
+            advanceTimeBy(500)
+            assertEquals(1, shown, "one request, one show")
+            sender.send()
+            advanceTimeBy(150)
+            assertEquals(2, shown)
+            job.cancel()
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a request that cannot be written says so`() {
+        val file = Files.createTempFile("not-a-dir", ".tmp")
+        try {
+            assertFalse(FileShowRequests(file.resolve("x.show")).send())
+        } finally {
+            Files.deleteIfExists(file)
+        }
     }
 }

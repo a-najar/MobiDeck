@@ -320,3 +320,65 @@ including concealed copies, key pictures, Outlook unread, the Mute toggle); the 
 TypeScript constants (`helper-scripts-sync.test.ts`). On the Windows CI job `WindowsRunnersTest` also
 runs its guarded check: a real `powershell.exe` gets quotes, spaces and Unicode intact through
 `-EncodedCommand`, `env` and stdin, and `-STA` gives an STA thread (read-only, prints and exits).
+
+### Phase 7 — WIN-PACKAGING (MSI, firewall, mDNS, start at login, one copy, signing)
+
+Needs a Windows 10/11 PC or VM (a standard user account plus an administrator's password for the UAC
+checks), WiX 3 and a JDK 17 with jpackage. Nothing here was run on Windows by the agent: every piece is
+unit-tested on macOS with fakes (`WindowsFirewallTest`, `WindowsLoginItemTest`, `WindowsDiscoveryTest`,
+`FirewallViewModelTest`, `AppLaunchTest`, `WindowsPackagingTest`), the PowerShell scripts were never
+parsed by PowerShell (no `pwsh` on the Mac): the first Windows CI run is their syntax check.
+
+- [ ] **Build**: `powershell -File scripts\package-windows.ps1 -Channel beta -Version 1.0.0 -Plan`
+      prints the four steps; without `-Plan` it writes
+      `desktopApp\build\packaging\main\msi\MobiDeck Beta-1.0.0.msi` and the app image
+      `…\app\MobiDeck Beta\MobiDeck Beta.exe`; `-Channel stable` without `-AllowStable` exits 2.
+- [ ] **Install per user without UAC**: as a standard user, double-click the MSI: no UAC prompt, no
+      folder chooser; the app lands in `%LOCALAPPDATA%\MobiDeck Beta`; Start menu › MobiDeck › MobiDeck
+      Beta and a desktop shortcut exist, both with the MobiDeck icon; Apps & features lists "MobiDeck
+      Beta" with the icon. Launching it shows no console window.
+- [ ] **Upgrade**: build 1.0.1, install it over 1.0.0: one entry in Apps & features (same upgrade code
+      `86BAD44A-…`), version 1.0.1, settings and paired phones kept. A stable MSI installs next to the beta.
+- [ ] **Uninstall** from Apps & features: `%LOCALAPPDATA%\MobiDeck Beta` is gone, `%USERPROFILE%\.mobideck`
+      (decks, paired phones) stays, the `HKCU\…\Run` value is left only if the user had it on (Windows
+      uninstallers do not know it; switch it off in the app first; note for the release notes).
+- [ ] **Firewall prompt, first run**: on a PC whose Wi-Fi is a *Private* network, the first start shows
+      "Let phones on this network connect" above the window (`build/screens/firewall-prompt.png`). If
+      Windows' own "Windows Defender Firewall has blocked some features" dialog appears too, click
+      Cancel (as a standard user would) and check the MobiDeck prompt still works (the cancelled dialog
+      leaves block rules; "Allow…" turns them into allow rules with `netsh … set rule name=all
+      program=… new action=allow` — confirm netsh accepts `name=all` with `set`).
+- [ ] **UAC**: "Allow phones on this network" shows exactly one UAC prompt for netsh.exe; **No** →
+      the banner says Windows did not change the firewall, Settings › Phones on this network still
+      offers "Allow…"; **Yes** → "Phones on this network can now reach MobiDeck Beta", Settings shows
+      Allowed; `Get-NetFirewallRule -DisplayName "MobiDeck Beta (TCP 7711)"` shows one inbound allow rule
+      for `…\MobiDeck Beta.exe`, profiles Private, Domain. The prompt never shows again on the next start.
+- [ ] **A phone connects** over Wi-Fi to the beta on 7711 after the rule exists (and not before, on a
+      PC where the firewall is on), pairing included.
+- [ ] **Public network**: set the Wi-Fi to Public: Settings shows the "This network is set to Public…"
+      text with "Check again"; no prompt, no elevation.
+- [ ] **Firewall off** (Windows Security › Firewall off for every profile): no prompt, no Settings row.
+- [ ] **mDNS from a phone**: with the rule in place the phone lists the PC under Nearby computers, with
+      WSL / Hyper-V / VirtualBox / a VPN (Tailscale, WireGuard) running: the advertised addresses are the
+      Wi-Fi / Ethernet ones only (Status shows them), and with Bonjour (iTunes) installed it still works.
+      Before the rule: the Status screen says Windows is blocking MobiDeck from the local network.
+- [ ] **Start at login**: Settings › Start at login on → `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v "MobiDeck Beta"`
+      shows `"C:\Users\…\AppData\Local\MobiDeck Beta\MobiDeck Beta.exe" --at-login` (quotes intact).
+      Sign out and in: MobiDeck Beta is in the tray with no window. Task Manager › Startup apps lists it;
+      disabling it there turns the Settings toggle off; turning the toggle on again re-enables it in
+      Task Manager. Off removes the value.
+- [ ] **Stable takes over the Electron app's login item** (switch-over only): with the Electron app's
+      start at login on (a Run value `electron.app.MobiDeck` or `dev.youdroid.mobideck.companion`),
+      the first start of the stable MSI replaces it with a `MobiDeck` value (`--at-login`); the beta
+      never touches it.
+- [ ] **Second launch**: with the app in the tray and its window closed, start it again from the Start
+      menu: no second tray icon, no "port in use", the running copy's window comes to the front within
+      ~½ s; the second process exits. A login launch while it runs exits silently.
+      `%LOCALAPPDATA%\MobiDeck\dev.youdroid.mobideck.companion.beta.lock` / `.show` exist.
+- [ ] **Authenticode**: with a code-signing certificate, `WINDOWS_CERT_PFX_BASE64` +
+      `WINDOWS_CERT_PASSWORD` (or `WINDOWS_CERT_SHA1`) set, `package-windows.ps1` signs the launcher
+      before the MSI and then the MSI; `Get-AuthenticodeSignature` on both says Valid with a timestamp;
+      the imported certificate is gone from Cert:\CurrentUser\My afterwards; no password in the log.
+      SmartScreen on a second PC shows the publisher.
+- [ ] **AppCDS on Windows**: measure the packaged start (`--headless start --no-os`, port poll) on the
+      Windows CI job; add a Windows archive only if it pays like on macOS (~13 %).

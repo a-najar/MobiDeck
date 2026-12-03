@@ -38,6 +38,7 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
         // LOGIN-SWITCH (phase 6): the first-run note sits above every screen until "Got it".
         Column(Modifier.fillMaxSize()) {
             dev.youdroid.mobideck.desktop.app.migration.MigrationNoteHost(viewModels.migration)
+            dev.youdroid.mobideck.desktop.app.firewall.FirewallPromptHost(viewModels.firewall) // WIN-PACKAGING
             Box(Modifier.weight(1f).fillMaxSize()) { ShellScreen(destination, viewModels) }
         }
     }
@@ -89,8 +90,13 @@ private fun ShellScreen(destination: AppDestination, viewModels: AppViewModels) 
             LaunchedEffect(Unit) {
                 viewModels.settings.refreshAccessibility()
                 viewModels.settings.refreshLoginItem() // LOGIN-SWITCH: it may have been allowed in System Settings
+                viewModels.firewall.refresh() // WIN-PACKAGING: the rule may have changed outside the app
             }
-            SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) })
+            val firewall by viewModels.firewall.state.collectAsState() // WIN-PACKAGING
+            SettingsScreen(
+                state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) },
+                firewall = firewall, firewallActions = dev.youdroid.mobideck.desktop.app.firewall.FirewallActions.of(viewModels.firewall),
+            )
         }
     }
 }

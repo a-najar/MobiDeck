@@ -31,6 +31,12 @@ import dev.youdroid.mobideck.designsystem.component.DeckToggleRow
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.desktop.app.common.ScreenFrame
 import dev.youdroid.mobideck.desktop.app.common.StatusDot
+import dev.youdroid.mobideck.desktop.app.firewall.FIREWALL_ROW_TITLE
+import dev.youdroid.mobideck.desktop.app.firewall.FirewallActions
+import dev.youdroid.mobideck.desktop.app.firewall.FirewallUiState
+import dev.youdroid.mobideck.desktop.app.firewall.bannerTone
+import dev.youdroid.mobideck.desktop.app.firewall.firewallRowText
+import dev.youdroid.mobideck.desktop.server.firewall.FirewallStatus
 import dev.youdroid.mobideck.desktop.server.settings.AccessibilityGrant
 
 /** Intents of [SettingsScreen], bound to [SettingsViewModel]. */
@@ -66,6 +72,9 @@ fun SettingsScreen(
     actions: SettingsActions,
     modifier: Modifier = Modifier,
     decks: @Composable () -> Unit = {},
+    // WIN-PACKAGING (phase 7): the "Phones on this network" row (Windows Defender Firewall); hidden elsewhere.
+    firewall: FirewallUiState = FirewallUiState(),
+    firewallActions: FirewallActions = FirewallActions.NONE,
 ) {
     ScreenFrame(title = "Settings", modifier = modifier) {
         state.settings.problem?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
@@ -74,6 +83,7 @@ fun SettingsScreen(
             if (state.showAccessibility) AccessibilityCard(state, actions.requestAccessibility)
             RemoteInputCard(state, actions)
             StartAtLoginCard(state, actions)
+            if (firewall.showInSettings) FirewallCard(firewall, firewallActions) // WIN-PACKAGING
             state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
         }
         // The decks section draws its own "Decks" header (with New deck / Import…).
@@ -224,6 +234,41 @@ private fun AllowedTag() {
         ) {
             StatusDot(DeckTheme.colors.success)
             DeckText("Allowed", style = DeckTheme.typography.label)
+        }
+    }
+}
+
+// WIN-PACKAGING (phase 7): Windows Defender Firewall's rule for the server port and mDNS.
+@Composable
+private fun FirewallCard(state: FirewallUiState, actions: FirewallActions) {
+    SettingsCard {
+        CardHead(title = FIREWALL_ROW_TITLE, description = firewallRowText(state)) {
+            when (state.status) {
+                FirewallStatus.Allowed -> AllowedTag()
+                FirewallStatus.Missing -> DeckButton(
+                    text = if (state.working) "Waiting for Windows…" else "Allow…",
+                    onClick = { actions.allow(false) },
+                    variant = DeckButtonVariant.Primary,
+                    enabled = state.canAllow,
+                )
+                is FirewallStatus.Unknown -> DeckButton(
+                    text = if (state.working) "Checking…" else "Check again",
+                    onClick = actions.recheck,
+                    variant = DeckButtonVariant.Secondary,
+                    enabled = !state.working,
+                )
+                else -> Unit
+            }
+        }
+        state.settingsMessage?.let { message ->
+            DeckBanner(
+                message.text,
+                modifier = Modifier.padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.sm),
+                tone = message.tone.bannerTone(),
+            )
+        }
+        if (state.status == FirewallStatus.Missing) {
+            CardFoot("Adds one inbound rule for this app (private and domain networks); Windows asks for an administrator's OK.")
         }
     }
 }

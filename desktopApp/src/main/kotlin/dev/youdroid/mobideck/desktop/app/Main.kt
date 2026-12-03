@@ -59,10 +59,25 @@ private fun runHeadlessApp(command: CliCommand, build: BuildInfo) {
 
 private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
     // LOGIN-SWITCH: a login launch meeting a running copy quits (the lock is held until exit).
-    val lock = FileInstanceLock.forPlatform(build.channel.bundleId, dev.youdroid.mobideck.desktop.server.actions.Platform.current()).also { heldInstanceLock = it }
-    if (!launch.proceeds(lock)) {
-        println("${build.channel.appName} is already running; login launch skipped.")
-        return
+    val platform = dev.youdroid.mobideck.desktop.server.actions.Platform.current()
+    val lock = FileInstanceLock.forPlatform(build.channel.bundleId, platform).also { heldInstanceLock = it }
+    // WIN-PACKAGING (phase 7): on Windows a second launch by the user shows the running copy's window.
+    val handover = FileShowRequests.besideLock(lock.path)
+    when (launch.decide(lock, platform)) {
+        AppLaunch.LaunchDecision.Run -> Unit
+        AppLaunch.LaunchDecision.QuitQuietly -> {
+            println("${build.channel.appName} is already running; login launch skipped.")
+            return
+        }
+        AppLaunch.LaunchDecision.HandOver -> {
+            val sent = handover.send()
+            println("${build.channel.appName} is already running; ${if (sent) "showing its window" else "could not reach it"}.")
+            return
+        }
+    }
+    val externalShows = kotlinx.coroutines.flow.MutableStateFlow(0)
+    if (platform == dev.youdroid.mobideck.desktop.server.actions.Platform.Windows) {
+        handover.watch(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { externalShows.value++ }
     }
     val services = createAppServices(launch.options, build)
     // LOGIN-SWITCH: before the companion's first start writes the data folder, so the first-run note
@@ -79,6 +94,15 @@ private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
         val windowState = rememberWindowState(size = DpSize(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp))
         var showRequests by remember { mutableIntStateOf(0) }
         val status by viewModels.status.state.collectAsState()
+        // WIN-PACKAGING: a second launch on Windows asked for the window (as the tray's "Show window").
+        val handedOver by externalShows.collectAsState()
+        LaunchedEffect(handedOver) {
+            if (handedOver > 0) {
+                windowVisible = true
+                windowState.isMinimized = false
+                showRequests++
+            }
+        }
         DeckTray(
             state = status,
             onShowWindow = {
