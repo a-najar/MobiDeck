@@ -125,7 +125,8 @@ class TransfersViewModelTest {
     @Test
     fun `receive switches and the folder are saved through the api - a failed save shows why`() = runTest {
         val api = FakeRelayApi()
-        val picker = ScriptedFilePicker(listOf(Path.of("/Volumes/Data/In")))
+        val folder = Path.of("/Volumes/Data/In")
+        val picker = ScriptedFilePicker(listOf(folder))
         val vm = viewModel(api, picker)
         assertEquals("/Users/me/Downloads/MobiDeck", vm.state.value.downloadFolder)
         vm.setReceiveFiles(false)
@@ -134,7 +135,8 @@ class TransfersViewModelTest {
         assertEquals(RelaySettings(receiveFiles = false, receiveClipboard = false), vm.state.value.receive)
         vm.changeDownloadFolder()
         assertTrue(picker.requests.single().foldersOnly)
-        assertEquals("/Volumes/Data/In", vm.state.value.downloadFolder)
+        // Stored absolute, as the host spells it (D:\Volumes\Data\In when the tests run on Windows).
+        assertEquals(folder.toAbsolutePath().toString(), vm.state.value.downloadFolder)
         api.saveAnswer = SettingsResult.Failed("settings.json has errors")
         vm.setReceiveFiles(true)
         assertEquals(TransfersMessage("settings.json has errors", true), vm.state.value.message)

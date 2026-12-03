@@ -66,9 +66,12 @@ Write-Output "version:   $Version"
 Write-Output "jdk:       $(if ($Jdk) { $Jdk } else { 'the JDK Gradle runs on' })"
 Write-Output "signing:   $(if ($Signing) { 'yes (certificate from the environment)' } else { 'no (unsigned: SmartScreen warns on other PCs)' })"
 Write-Output "1. gradle: gradlew.bat $($Step1 -join ' ')"
-Write-Output "2. sign launcher: $(if ($Signing) { "scripts\sign-windows.ps1 `"$Launcher`"" } else { 'skip (no certificate)' })"
+# Built first: Windows PowerShell 5.1 cannot parse a "..." string with `" escapes nested in $(...).
+$SignLauncherStep = if ($Signing) { 'scripts\sign-windows.ps1 "' + $Launcher + '"' } else { 'skip (no certificate)' }
+$SignMsiStep = if ($Signing) { 'scripts\sign-windows.ps1 "' + $Msi + '"' } else { 'skip (no certificate)' }
+Write-Output "2. sign launcher: $SignLauncherStep"
 Write-Output "3. gradle: gradlew.bat $($Step3 -join ' ')"
-Write-Output "4. sign msi: $(if ($Signing) { "scripts\sign-windows.ps1 `"$Msi`"" } else { 'skip (no certificate)' })"
+Write-Output "4. sign msi: $SignMsiStep"
 Write-Output "app image: $Launcher"
 Write-Output "msi:       $Msi"
 if ($Plan) { exit 0 }
