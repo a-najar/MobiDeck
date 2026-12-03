@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assume
 
 /** Port of desktop-companion/src/action-catalog.test.ts and action-catalog-live.test.ts. */
 class ReferenceActionCatalogTest {
@@ -219,6 +220,7 @@ class ReferenceActionCatalogTest {
 
     @Test
     fun `shellQuote survives a round trip through sh (printf only)`() {
+        Assume.assumeTrue("runs POSIX tools (/bin/sh, /bin/sleep, ...): not on Windows", Platform.current() != Platform.Windows)
         assertEquals("'a'\\''b'", ShortcutText.shellQuote("a'b"))
         for (value in listOf("it's", "\$(echo pwned) `id` \"z\" \\ ; | & > <", "''", " spaced  out ", "ünïcødé 🎛")) {
             val process = ProcessBuilder("/bin/sh", "-c", "printf %s ${ShortcutText.shellQuote(value)}").start()

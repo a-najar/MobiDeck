@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.storage
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.listDirectoryEntries
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assume
 
 /** File formats in the data folder, as device-store.ts, server-identity.ts and storage.ts write them. */
 class FileStoresTest {
@@ -32,6 +34,7 @@ class FileStoresTest {
 
     @Test
     fun `devices json - same shape as the reference, private, atomic`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val store = FileDeviceStore(home)
         assertEquals(emptyList(), store.list(), "missing file = no devices")
         store.upsert(record("a"))
@@ -94,6 +97,7 @@ class FileStoresTest {
 
     @Test
     fun `server json - created once with a UUID, name override trimmed and capped, unknown keys kept`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val store = FileServerIdentityStore(home, computerName = { "  Ahmad's MacBook  " }, newId = { "0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d" })
         val first = store.load()
         assertEquals(ServerIdentity("0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d", "Ahmad's MacBook"), first)
@@ -120,6 +124,7 @@ class FileStoresTest {
 
     @Test
     fun `json documents - missing, invalid, present`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val store = FileSettingsStore(home)
         assertEquals(JsonDocument.Missing, store.read())
         Files.createDirectories(home)

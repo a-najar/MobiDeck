@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.storage
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.fakes.InMemorySettingsStore
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -12,6 +13,7 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assume
 
 /** Ports settings.test.ts, plus the unknown-key rule. */
 class MachineSettingsTest {
@@ -72,6 +74,7 @@ class MachineSettingsTest {
 
     @Test
     fun `saves privately, round-trips, writes the reference shape`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val settings = MachineSettings(ClipboardHistorySettings(true, 3), RemoteInputSettings(false, 1.0))
         val store = FileSettingsStore(dir)
         saveSettings(store, settings)

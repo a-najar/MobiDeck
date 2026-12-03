@@ -382,3 +382,30 @@ parsed by PowerShell (no `pwsh` on the Mac): the first Windows CI run is their s
       SmartScreen on a second PC shows the publisher.
 - [ ] **AppCDS on Windows**: measure the packaged start (`--headless start --no-os`, port poll) on the
       Windows CI job; add a Windows archive only if it pays like on macOS (~13 %).
+
+### Phase 7 — CI
+
+The workflow (`.github/workflows/mobideck-desktop.yml`, see `docs/ci.md`) cannot run from a Mac
+checkout: agents validated it with `actionlint` 1.7.12 (with shellcheck) only.
+
+- [ ] **First run on a real pull request** (user): both `desktop` jobs and `companion-node` green; the
+      DMG and MSI artifacts download and are named `MobiDeck-Beta-1.0.<run>-macos-dmg` /
+      `…-windows-msi`.
+- [ ] **Windows test steps**: the first Windows run is the first time `:desktop:server:test` and
+      `:desktopApp:test` run on Windows. Tests that assume POSIX beyond the guarded list in
+      `docs/ci.md` (e.g. `/`-separated paths compared as strings) show up there; guard them (guard
+      line only) or fix the production path if it is a real Windows bug.
+- [ ] **Windows smoke test**: `scripts/ci/smoke-windows.ps1` never ran (no PowerShell here). Check
+      that the GUI launcher writes "Pairing code:" to the redirected stdout (then the pairing checks
+      run instead of `skip:`), that `Stop-Process` stops it, and that no `powershell.exe` child shows
+      up with `--no-os`.
+- [ ] **Signing paths** (only with secrets): the macOS keychain import + `CSC_NAME`, and
+      `sign-windows.ps1` on the MSI once WIN-PACKAGING lands. Not exercised by agents.
+
+Covered without permissions (CI): `node --test scripts/ci/*.test.mjs` (21 tests: the smoke client
+against a fake companion with each protocol fault, its CLI, and `smoke-unix.sh` end to end: pass,
+protocol failure, SIGTERM ignored, early exit, bad usage); `smoke-unix.sh --require-pairing` against
+the real `mobideck-server start --port 7799 --no-os` (installDist) and against the packaged
+`MobiDeck Beta.app` launcher (`:desktopApp:createDistributable`, `--headless start --port 7799
+--no-os`, temp `MOBIDECK_HOME`): all six handshake checks ok, stopped on SIGTERM, no osascript; the
+bundle unregistered from LaunchServices afterwards.

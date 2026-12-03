@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.pairing
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.fakes.FakeClock
 import dev.youdroid.mobideck.desktop.server.fakes.InMemoryDeviceStore
 import dev.youdroid.mobideck.desktop.server.storage.DeviceRecord
@@ -17,6 +18,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Assume
 
 /** Ports pairing.test.ts. */
 class PairingServiceTest {
@@ -63,6 +65,7 @@ class PairingServiceTest {
 
     @Test
     fun `pairs with the right code, stores only the hash privately, and rotates`() {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         val outcome = assertIs<PairOutcome.Ok>(service.pair(device, "Pixel 9", "100000"))
         assertEquals("100001", service.code)
         val file = Files.readString(dir.resolve("devices.json"))

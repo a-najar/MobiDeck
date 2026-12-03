@@ -30,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
+import org.junit.Assume
 
 /** Ports images/resolver.test.ts and publisher.test.ts. Nothing is spawned: loaders and launchers are fakes. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -217,6 +218,7 @@ class ImageResolverTest {
 
     @Test
     fun `the default work dir is private`() : Unit = runBlocking {
+        Assume.assumeTrue("POSIX file permissions (none on Windows)", Platform.current() != Platform.Windows)
         var mode: String? = null
         val loader = ProcessImageLoader(Platform.Mac, { command, _ ->
             val dir = Paths.get(command.args.last()).parent
