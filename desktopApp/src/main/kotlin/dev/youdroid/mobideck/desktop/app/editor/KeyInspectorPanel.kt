@@ -59,7 +59,7 @@ internal fun KeyInspectorPanel(state: DeckEditorUiState, actions: DeckEditorActi
             val slot = state.selectedSlot
             val pageId = state.selectedPageId
             when {
-                inspector != null -> KeyDetails(inspector, state.busy, actions)
+                inspector != null -> KeyDetails(inspector, state.busy, state.canEditSteps, actions)
                 slot != null && pageId != null -> EmptySlotDetails(slot, pageId, state.toolbar?.canAddFolder == true, actions)
                 else -> Hint()
             }
@@ -92,7 +92,7 @@ private fun ColumnScope.EmptySlotDetails(slot: Int, pageId: String, canAddFolder
 }
 
 @Composable
-private fun ColumnScope.KeyDetails(inspector: KeyInspector, busy: Boolean, actions: DeckEditorActions) {
+private fun ColumnScope.KeyDetails(inspector: KeyInspector, busy: Boolean, canEditSteps: Boolean, actions: DeckEditorActions) {
     val keyId = inspector.keyId
     DeckSectionHeader("Key")
     DeckText(inspector.kind, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary)
@@ -124,7 +124,7 @@ private fun ColumnScope.KeyDetails(inspector: KeyInspector, busy: Boolean, actio
     if (inspector.folderPageId != null) {
         DeckButton("Open folder", onClick = { actions.openFolder(keyId) }, modifier = Modifier.fillMaxWidth(), variant = DeckButtonVariant.Secondary, leadingIcon = deckSymbol("folder-open"))
     }
-    if (!inspector.isNavigation) GestureRows(inspector, actions)
+    if (!inspector.isNavigation) GestureRows(inspector, canEditSteps, actions)
     if (inspector.moveTargets.isNotEmpty()) {
         DeckSectionHeader("Move to")
         inspector.moveTargets.forEach { page ->
@@ -147,7 +147,7 @@ private fun ColumnScope.KeyDetails(inspector: KeyInspector, busy: Boolean, actio
 }
 
 @Composable
-private fun ColumnScope.GestureRows(inspector: KeyInspector, actions: DeckEditorActions) {
+private fun ColumnScope.GestureRows(inspector: KeyInspector, canEditSteps: Boolean, actions: DeckEditorActions) {
     DeckSectionHeader("Actions")
     val byGesture = inspector.gestures.associateBy { it.gesture }
     for (gesture in KeyGesture.entries) {
@@ -159,8 +159,13 @@ private fun ColumnScope.GestureRows(inspector: KeyInspector, actions: DeckEditor
             subtitle = line?.let { listOfNotNull(it.title, it.detail).joinToString(" · ") } ?: "Nothing yet",
             onClick = if (blocked) null else ({ actions.onPickAction(inspector.keyId, gesture) }),
             trailing = {
-                if (line != null && gesture != KeyGesture.Tap) {
-                    DeckButton("Clear", onClick = { actions.clearGesture(inspector.keyId, gesture) }, variant = DeckButtonVariant.Ghost)
+                Row(horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
+                    if (canEditSteps && !blocked) {
+                        DeckButton("Steps…", onClick = { actions.editSteps(inspector.keyId, gesture) }, variant = DeckButtonVariant.Ghost)
+                    }
+                    if (line != null && gesture != KeyGesture.Tap) {
+                        DeckButton("Clear", onClick = { actions.clearGesture(inspector.keyId, gesture) }, variant = DeckButtonVariant.Ghost)
+                    }
                 }
             },
         )

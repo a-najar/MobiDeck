@@ -232,7 +232,7 @@ class ScreensRenderTest {
                 Box(Modifier.weight(1f)) {
                     DeckEditorScreen(
                         DeckEditorViewModel(editor, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)).state.value,
-                        DeckEditorActions({}, {}, {}),
+                        DeckEditorActions.None,
                     )
                 }
                 Box(Modifier.width(400.dp).fillMaxHeight()) { panel() }
@@ -362,6 +362,53 @@ class ScreensRenderTest {
         val file = Screenshots.render("decks-import", heightDp = 1180) {
             AppFrame(AppDestination.Settings, {}) {
                 ScreenFrame(title = "Settings") { DecksSection(decks.state.value, DecksActions({})) }
+            }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    // ---- Integration: the Deck section as the app wires it (editor + docked picker / steps editor) ----
+
+    @Test
+    fun `deck workspace - inspector with steps and the picker docked`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        val vm = DeckEditorViewModel(
+            editor, ReferenceActionCatalog(), FakeAppCatalog(), FakeImagesApi(), Platform.Mac, uiScope(),
+            dev.youdroid.mobideck.desktop.app.shell.KeyActionsPickerHost(actions),
+        )
+        vm.selectKey("play")
+        vm.onPickAction("play", KeyGesture.Hold)
+        val file = Screenshots.render("deck-workspace-picker", widthDp = 1280, heightDp = 760) {
+            AppFrame(AppDestination.Deck, {}) {
+                dev.youdroid.mobideck.desktop.app.shell.DeckWorkspace(
+                    vm.state.value, DeckEditorActions.None,
+                    actions.picker.state.value, ActionPickerActions.NONE,
+                    actions.steps.state.value, MultiStepActions.NONE,
+                )
+            }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `deck workspace - steps editor docked`() = runTest {
+        val editor = FakeDeckEditorApi()
+        val actions = keyActions(editor)
+        val vm = DeckEditorViewModel(
+            editor, ReferenceActionCatalog(), FakeAppCatalog(), FakeImagesApi(), Platform.Mac, uiScope(),
+            dev.youdroid.mobideck.desktop.app.shell.KeyActionsPickerHost(actions),
+        )
+        vm.selectKey("mute")
+        vm.editSteps("mute", KeyGesture.Tap)
+        actions.steps.addPause()
+        val file = Screenshots.render("deck-workspace-steps", widthDp = 1280, heightDp = 760) {
+            AppFrame(AppDestination.Deck, {}) {
+                dev.youdroid.mobideck.desktop.app.shell.DeckWorkspace(
+                    vm.state.value, DeckEditorActions.None,
+                    actions.picker.state.value, ActionPickerActions.NONE,
+                    actions.steps.state.value, MultiStepActions.NONE,
+                )
             }
         }
         assertTrue(file.length() > 0)

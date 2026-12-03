@@ -1,0 +1,62 @@
+package dev.youdroid.mobideck.desktop.app.shell
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.youdroid.mobideck.desktop.app.actions.ActionPicker
+import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
+import dev.youdroid.mobideck.desktop.app.actions.ActionPickerUiState
+import dev.youdroid.mobideck.desktop.app.actions.GesturesPanel
+import dev.youdroid.mobideck.desktop.app.actions.MultiStepActions
+import dev.youdroid.mobideck.desktop.app.actions.MultiStepEditor
+import dev.youdroid.mobideck.desktop.app.actions.MultiStepUiState
+import dev.youdroid.mobideck.desktop.app.editor.DeckEditorActions
+import dev.youdroid.mobideck.desktop.app.editor.DeckEditorScreen
+import dev.youdroid.mobideck.desktop.app.editor.DeckEditorUiState
+
+/** Which side panel the deck workspace shows; the picker wins (it also picks a step for the steps editor). Pure. */
+internal enum class WorkspacePanel { None, Picker, Steps, Gestures }
+
+internal fun workspacePanel(picker: ActionPickerUiState, steps: MultiStepUiState): WorkspacePanel = when {
+    picker.target != null -> WorkspacePanel.Picker
+    steps.editor != null -> WorkspacePanel.Steps
+    steps.gestures != null -> WorkspacePanel.Gestures
+    else -> WorkspacePanel.None
+}
+
+/**
+ * The Deck section: the deck editor, with the action picker / multi-step editor docked beside it
+ * while one is open (the Electron window shows them as dialogs over the editor). Stateless.
+ */
+@Composable
+fun DeckWorkspace(
+    editor: DeckEditorUiState,
+    editorActions: DeckEditorActions,
+    picker: ActionPickerUiState,
+    pickerActions: ActionPickerActions,
+    steps: MultiStepUiState,
+    stepsActions: MultiStepActions,
+    modifier: Modifier = Modifier,
+) {
+    val panel = workspacePanel(picker, steps)
+    Row(modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight()) { DeckEditorScreen(editor, editorActions) }
+        if (panel != WorkspacePanel.None) {
+            Box(Modifier.width(SidePanelWidth).fillMaxHeight()) {
+                when (panel) {
+                    WorkspacePanel.Picker -> ActionPicker(picker, pickerActions)
+                    WorkspacePanel.Steps -> steps.editor?.let { MultiStepEditor(it, stepsActions, busy = steps.busy) }
+                    WorkspacePanel.Gestures -> steps.gestures?.let { GesturesPanel(it, stepsActions) }
+                    WorkspacePanel.None -> Unit
+                }
+            }
+        }
+    }
+}
+
+private val SidePanelWidth = 400.dp

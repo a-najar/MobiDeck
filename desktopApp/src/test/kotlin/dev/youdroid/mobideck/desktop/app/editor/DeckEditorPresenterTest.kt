@@ -239,4 +239,14 @@ class DeckEditorPresenterTest {
         assertTrue(KEY_COLOURS.all { normaliseColour(it) == it })
         assertEquals(KEY_COLOURS.size, KEY_COLOURS.toSet().size)
     }
+
+    @Test
+    fun `opensApp sees an openApp action, also inside a platform variant`() {
+        val open = kotlinx.serialization.json.buildJsonObject { put("type", kotlinx.serialization.json.JsonPrimitive("openApp")) }
+        val url = kotlinx.serialization.json.buildJsonObject { put("type", kotlinx.serialization.json.JsonPrimitive("openUrl")) }
+        kotlin.test.assertTrue(opensApp(open))
+        kotlin.test.assertTrue(opensApp(kotlinx.serialization.json.buildJsonObject { put("mac", open); put("windows", url) }))
+        kotlin.test.assertFalse(opensApp(url))
+        kotlin.test.assertFalse(opensApp(null))
+    }
 }

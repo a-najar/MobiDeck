@@ -239,6 +239,27 @@ sealed interface ActionPickTarget {
     data class KeyAction(val keyId: String, val gesture: KeyGesture) : ActionPickTarget
 }
 
+/**
+ * Where the editor sends "Add action or app…", "Change…" and "Steps…" when the full ACTIONS picker
+ * is plugged in (`AppViewModels` wires it to `KeyActions`). Without one the editor shows its stand-in
+ * [QuickPicker].
+ */
+interface ActionPickerHost {
+    /** Open the picker for [target]; [keyLabel] / [isApp] describe the key a `KeyAction` changes. */
+    fun pick(target: ActionPickTarget, keyLabel: String, isApp: Boolean)
+
+    /** Open the multi-step editor for [keyId]'s [gesture]. */
+    fun editSteps(keyId: String, gesture: KeyGesture)
+}
+
+/** True when [action] opens an app (directly or in a per-platform variant): its picker opens on Apps. Pure. */
+fun opensApp(action: JsonObject?): Boolean {
+    if (action == null) return false
+    fun JsonObject.type() = (this["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    if (action.type() == "openApp") return true
+    return listOf("mac", "windows", "linux").any { (action[it] as? JsonObject)?.type() == "openApp" }
+}
+
 /** What the picker chose. */
 sealed interface PickResult {
     /** A catalogue-built key (`ActionCatalog.build`). */

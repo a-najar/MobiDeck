@@ -2,22 +2,38 @@ package dev.youdroid.mobideck.desktop.app.shell
 
 import dev.youdroid.mobideck.desktop.app.AppServices
 import dev.youdroid.mobideck.desktop.app.actions.KeyActions
+import dev.youdroid.mobideck.desktop.app.actions.KeyActionsEvent
 import dev.youdroid.mobideck.desktop.app.decks.DecksViewModel
+import dev.youdroid.mobideck.desktop.app.editor.ActionPickTarget
+import dev.youdroid.mobideck.desktop.app.editor.ActionPickerHost
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorViewModel
+import dev.youdroid.mobideck.desktop.app.editor.NoticeTone
 import dev.youdroid.mobideck.desktop.app.phones.PhonesViewModel
 import dev.youdroid.mobideck.desktop.app.settings.SettingsViewModel
 import dev.youdroid.mobideck.desktop.app.status.StatusViewModel
+import dev.youdroid.mobideck.desktop.server.editor.KeyGesture
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 /**
- * One view model per screen, created once for the app's lifetime over [AppServices]. Shared file:
- * each agent edits only its own constructor line (append arguments, never reorder).
+ * One view model per screen, created once for the app's lifetime over [AppServices]. The deck
+ * editor and the action picker / steps editor ([keyActions]) are wired to each other here.
  */
-class AppViewModels(services: AppServices, scope: CoroutineScope) {
+class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
     val navigator = AppNavigator(services.companion, scope)
     val status = StatusViewModel(services.companion, scope, services.qr, services.settings.accessibility, services.lanAddresses)
     val phones = PhonesViewModel(services.companion, scope)
-    val editor = DeckEditorViewModel(services.editor, services.catalog, services.apps, services.images, services.platform, scope)
+
+    /** The action picker and multi-step editor the deck editor opens; saved edits come back to [editor]. */
+    val keyActions: KeyActions = KeyActions(services.editor, services.catalog, services.apps, services.platform, scope, onEvent = ::onKeyActionsEvent)
+
+    val editor: DeckEditorViewModel = DeckEditorViewModel(
+        services.editor, services.catalog, services.apps, services.images, services.platform, scope, KeyActionsPickerHost(keyActions),
+    )
     val settings = SettingsViewModel(services.settings, scope)
     val decks = DecksViewModel(services.profiles, scope)
 
@@ -27,8 +43,26 @@ class AppViewModels(services: AppServices, scope: CoroutineScope) {
         editor.load()
         settings.load()
         decks.load()
+        // The steps editor's load / remove failures show in the deck editor's banner.
+        keyActions.steps.state.map { it.notice }.distinctUntilChanged().filterNotNull()
+            .onEach { editor.showNotice(it, NoticeTone.Warning) }
+            .launchIn(scope)
     }
 
-    /** ACTIONS: the action picker and multi-step editor the deck editor opens (`keyActions.onPickAction(…)`). */
-    val keyActions = KeyActions(services.editor, services.catalog, services.apps, services.platform, scope)
+    private fun onKeyActionsEvent(event: KeyActionsEvent): Unit = when (event) {
+        is KeyActionsEvent.Saved -> editor.showSaved(event.pageId, event.keyId, event.message)
+        is KeyActionsEvent.Conflict -> editor.showNotice(event.message, NoticeTone.Error)
+    }
+}
+
+/** The deck editor's picker hooks, answered by the ACTIONS picker and steps editor. */
+internal class KeyActionsPickerHost(private val keyActions: KeyActions) : ActionPickerHost {
+    override fun pick(target: ActionPickTarget, keyLabel: String, isApp: Boolean) = when (target) {
+        is ActionPickTarget.AddKey -> keyActions.pickForNewKey(target.pageId, target.slot)
+        is ActionPickTarget.KeyAction ->
+            if (target.gesture == KeyGesture.Tap) keyActions.pickForKey(target.keyId, keyLabel, isApp)
+            else keyActions.onPickAction(target.keyId, keyLabel, target.gesture)
+    }
+
+    override fun editSteps(keyId: String, gesture: KeyGesture) = keyActions.editSteps(keyId, gesture)
 }

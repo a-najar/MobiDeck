@@ -34,6 +34,7 @@ class DeckEditorViewModelTest {
         editor: FakeDeckEditorApi = FakeDeckEditorApi(),
         images: FakeImagesApi = FakeImagesApi(),
         apps: FakeInstalledApps = FakeInstalledApps(),
+        host: ActionPickerHost? = null,
     ) = DeckEditorViewModel(
         editor,
         StarterActionCatalog(),
@@ -41,7 +42,61 @@ class DeckEditorViewModelTest {
         images,
         Platform.Mac,
         CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+        host,
     )
+
+    /** Records what the editor asks the full picker for. */
+    private class RecordingHost : ActionPickerHost {
+        val picks = mutableListOf<Triple<ActionPickTarget, String, Boolean>>()
+        val steps = mutableListOf<Pair<String, KeyGesture>>()
+        override fun pick(target: ActionPickTarget, keyLabel: String, isApp: Boolean) {
+            picks += Triple(target, keyLabel, isApp)
+        }
+        override fun editSteps(keyId: String, gesture: KeyGesture) {
+            steps += keyId to gesture
+        }
+    }
+
+    @Test
+    fun `with a picker host, add and change open the full picker instead of the stand-in`() = runTest {
+        val host = RecordingHost()
+        val vm = viewModel(host = host)
+        assertTrue(vm.state.value.canEditSteps)
+        vm.onAddAction("stream", 2)
+        vm.onPickAction("site", KeyGesture.Tap)
+        vm.onPickAction("play", KeyGesture.Hold)
+        assertEquals(
+            listOf(
+                Triple(ActionPickTarget.AddKey("stream", 2), "", false),
+                Triple(ActionPickTarget.KeyAction("site", KeyGesture.Tap), "Docs", false),
+                Triple(ActionPickTarget.KeyAction("play", KeyGesture.Hold), "Play", false),
+            ),
+            host.picks,
+        )
+        assertNull(vm.state.value.picking)
+        assertNull(vm.state.value.quickPicker)
+    }
+
+    @Test
+    fun `steps go to the host, but not for a gesture the key can't have`() = runTest {
+        val host = RecordingHost()
+        val vm = viewModel(host = host)
+        vm.editSteps("play", KeyGesture.Tap)
+        vm.editSteps("folder-tools", KeyGesture.Hold)
+        assertEquals(listOf("play" to KeyGesture.Tap), host.steps)
+        assertEquals(NoticeTone.Warning, vm.state.value.notice?.tone)
+        assertTrue(!viewModel().state.value.canEditSteps)
+    }
+
+    @Test
+    fun `an edit saved by the picker selects the key and says so`() = runTest {
+        val vm = viewModel()
+        vm.showSaved("main", "mute", "That page was full, so the key went to Stream.")
+        assertEquals("mute", vm.state.value.selectedKeyId)
+        assertEquals(EditorNotice("That page was full, so the key went to Stream.", NoticeTone.Info), vm.state.value.notice)
+        vm.showNotice("profile.json changed on disk", NoticeTone.Error)
+        assertEquals(NoticeTone.Error, vm.state.value.notice?.tone)
+    }
 
     private val muteAction = buildJsonObject {
         put("type", JsonPrimitive("media"))

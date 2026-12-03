@@ -144,6 +144,8 @@ data class DeckEditorUiState(
     val quickPicker: QuickPicker? = null,
     /** An edit is being saved; further edits wait (renderer.ts `busy`). */
     val busy: Boolean = false,
+    /** "Steps…" is offered (the full action picker / steps editor is plugged in). */
+    val canEditSteps: Boolean = false,
 ) {
     /** Visible pages (the tabs). */
     val tabs: List<PageTab> get() = pages.filterNot { it.hidden }
@@ -178,6 +180,8 @@ interface DeckEditorActions {
     fun onAddAction(pageId: String, slot: Int?) {}
     /** "Change…" (tap) and "Hold / 2×…" hooks: opens the action picker for [keyId]'s [gesture]. */
     fun onPickAction(keyId: String, gesture: KeyGesture) {}
+    /** "Steps…": the multi-step editor for [keyId]'s [gesture] (needs an [ActionPickerHost]). */
+    fun editSteps(keyId: String, gesture: KeyGesture) {}
     fun clearGesture(keyId: String, gesture: KeyGesture) {}
     fun setPickerQuery(query: String) {}
     fun pickEntry(entryId: String) {}
@@ -201,6 +205,8 @@ class DeckEditorViewModel(
     private val images: ImagesApi,
     private val platform: Platform,
     private val scope: CoroutineScope,
+    /** The full action picker; null = the stand-in [QuickPicker]. */
+    private val pickerHost: ActionPickerHost? = null,
 ) : DeckEditorActions {
     private data class Ui(
         val pageId: String? = null,
@@ -422,6 +428,33 @@ class DeckEditorViewModel(
         openPicker(ActionPickTarget.KeyAction(keyId, gesture))
     }
 
+    override fun editSteps(keyId: String, gesture: KeyGesture) {
+        val host = pickerHost ?: return
+        val key = findKey(keyId) ?: return
+        gestureBlocker(key, gesture)?.let { message ->
+            ui.update { it.copy(notice = EditorNotice(message, NoticeTone.Warning)) }
+            return
+        }
+        host.editSteps(keyId, gesture)
+    }
+
+    /** An edit saved elsewhere (the action picker, the steps editor): select what changed and say so. */
+    fun showSaved(pageId: String?, keyId: String?, message: String?) {
+        ui.update {
+            it.copy(
+                pageId = pageId ?: it.pageId,
+                keyId = keyId ?: it.keyId,
+                slot = if (keyId != null) null else it.slot,
+                notice = message?.let { text -> EditorNotice(text, NoticeTone.Info) },
+            )
+        }
+    }
+
+    /** A message from elsewhere (a conflict, a refusal) shown in the editor's banner. */
+    fun showNotice(message: String, tone: NoticeTone) {
+        ui.update { it.copy(notice = EditorNotice(message, tone)) }
+    }
+
     override fun clearGesture(keyId: String, gesture: KeyGesture) {
         if (gesture == KeyGesture.Tap) return
         save(ProfileEdit.ClearGestureAction(keyId, gesture))
@@ -459,6 +492,11 @@ class DeckEditorViewModel(
     }
 
     private fun openPicker(target: ActionPickTarget) {
+        pickerHost?.let { host ->
+            val key = (target as? ActionPickTarget.KeyAction)?.let { findKey(it.keyId) }
+            host.pick(target, key?.label.orEmpty(), opensApp(key?.action))
+            return
+        }
         ui.update { it.copy(picking = target, pickerQuery = "", iconKeyId = null, prompt = null) }
         if (ui.value.pickerApps == null) {
             scope.launch {
@@ -573,6 +611,7 @@ class DeckEditorViewModel(
             picking = selected.picking,
             quickPicker = selected.picking?.let { quickPicker(config, it, selected) },
             busy = selected.busy,
+            canEditSteps = pickerHost != null,
         )
     }
 

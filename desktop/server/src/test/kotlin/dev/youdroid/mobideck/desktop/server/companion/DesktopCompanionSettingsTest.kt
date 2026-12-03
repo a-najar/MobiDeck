@@ -66,17 +66,17 @@ class DesktopCompanionSettingsTest {
         val port = assertIs<ServerStatus.Running>(companion.status.value).port
         val phone = TestWsClient.connect(port)
         phone.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
-        assertEquals(features("gestures"), phone.nextOfType("welcome")["features"])
+        assertEquals(features("gestures", "profiles"), phone.nextOfType("welcome")["features"])
 
         assertEquals(SettingsResult.Saved, settings.setRemoteInput(true))
-        assertEquals(features("gestures", "pointer", "keyboard"), phone.nextOfType("features")["features"])
+        assertEquals(features("gestures", "profiles", "pointer", "keyboard"), phone.nextOfType("features")["features"])
 
         assertEquals(SettingsResult.Saved, settings.setPointerSpeed(2.5))
         assertEquals(2.5, input.pointerSpeed)
         assertFalse(input.closed)
 
         assertEquals(SettingsResult.Saved, settings.setRemoteInput(false))
-        assertEquals(features("gestures"), phone.nextOfType("features")["features"])
+        assertEquals(features("gestures", "profiles"), phone.nextOfType("features")["features"])
         assertTrue(input.closed, "switching it off ends the input helper")
         assertTrue(input.released > 0, "and releases held buttons")
         assertTrue(Files.readString(home.resolve("settings.json")).contains("\"futureKey\""), "unknown keys survive")

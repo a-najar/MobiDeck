@@ -53,8 +53,8 @@ class SettingsActions(
 
 /**
  * Settings, as the Electron window's Settings tab (index.html `#settings-view`): "This computer"
- * (Accessibility, Remote input with the pointer speed, Start at login) and "Deck content", whose
- * [decks] section belongs to the PROFILES-IMAGES agent (`decks/DecksSection.kt`). Stateless apart from
+ * (Accessibility, Remote input with the pointer speed, Start at login) and then the [decks] section
+ * (`decks/DecksSection.kt`, with its own "Decks" header). Stateless apart from
  * the slider's in-drag position.
  */
 @Composable
@@ -80,10 +80,8 @@ fun SettingsScreen(
             }
             state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.md)) {
-            DeckSectionHeader("Deck content")
-            decks()
-        }
+        // The decks section draws its own "Decks" header (with New deck / Import…).
+        decks()
     }
 }
 
