@@ -80,6 +80,16 @@ class DeckSessions(
     private val handshakeTimeoutMs: Long = ProtocolLimits.HANDSHAKE_TIMEOUT_MS,
     /** v1.4 decks: advertises `profiles`, sends the deck list and answers `selectProfile`. Null = one deck. */
     private val profiles: SessionProfiles? = null,
+    // Phase 3: each agent adds its parameters (always with a default) only under its own marker,
+    // so parallel branches merge cleanly. See docs/desktop-compose-plan.md "Phase 3 — division of work".
+    // -- KEYSTATE-LIVE --
+
+    // -- STRIP-FOLLOW --
+
+    // -- REMOTE-INPUT --
+
+    // -- SECURITY --
+
 ) : SessionHandler {
 
     private class Deck(val config: ProfileConfig, val images: ProfileImages, val wire: ProfileDto, val wireJson: String)

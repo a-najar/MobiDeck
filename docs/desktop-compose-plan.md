@@ -472,7 +472,7 @@ Gates: `:desktop:server:test` 459, `:desktopApp:test` 168, shared and phone suit
 Branch off `feat/mobideck-desktop-app` once its PR is open. Reference (≈5.5k lines incl. tests):
 `desktop-companion/src/live/**`, `strip/**`, `follow/**`, `keystate/hub.ts`, the `setStrip` /
 follow edits of `profile-editor.ts` + `follow/editor.ts`, and the window's strip / follow / live
-panels in `app/renderer`. Package stubs exist: `desktop/server/.../live/Live.kt`.
+panels in `app/renderer`. Seams and the division of work: "Phase 3 — division of work" below.
 
 1. **Key state hub** (`keystate/hub.ts`): `keyState` messages, toggles (`toggle` keys), the
    `FEATURE_DISABLED` answers replaced; port hub.test.ts and the toggle cases of server-v14.test.ts.
@@ -493,6 +493,140 @@ panels in `app/renderer`. Package stubs exist: `desktop/server/.../live/Live.kt`
 6. Exit: the Android and iOS phones show live keys updating, a working strip (slider moves the
    volume, dry run logs it), and switch page when the frontmost app changes; screenshots of the new
    panels; Electron-written decks with strips / follow rules round-trip unchanged.
+
+## Phase 3 — division of work
+
+Branch `feat/mobideck-desktop-p3`. FOUNDATION (done) added the seams below; four agents start from
+that commit in parallel worktrees and merge back with `chore(mobideck): merge <branch>`.
+Abbreviations: `S` = `desktop/server/src/main/kotlin/dev/youdroid/mobideck/desktop/server`,
+`ST` = the same under `src/test`, `SF` = `desktop/server/src/testFixtures/.../server/fakes`,
+`A` = `desktopApp/src/main/kotlin/dev/youdroid/mobideck/desktop/app`, `AT` = the same under
+`src/test`, `TS` = `desktop-companion/src`.
+
+### What FOUNDATION built
+
+| Seam | File | Fake / stand-in |
+|---|---|---|
+| `KeyStateHub` (`set(List<KeyStateUpdate>)`, `clearAll()`, `snapshot(keyIds?)`, `snapshotMessages(keyIds?)` — first says `replace`, `imageBytes(hash)`, `subscribe(listener): AutoCloseable`, `close()`; `MAX_KEY_STATES_PER_MESSAGE` 128, `MAX_KEY_STATE_MESSAGES_PER_SECOND` 10, `MAX_KEY_STATE_TEXT` 24), `KeyStateUpdate(state: WireKeyState, imageBytes: ByteArray?)`, `KeyStateUpdate.clear(id)` | `S/keystate/KeyStateHub.kt` | `SF/LiveFakes.kt` `RecordingKeyStateHub` (uncoalesced, records `writes`) |
+| Live readers: `LiveSourceId` (wire names), `CpuTimesReader` (sync), `MemoryReader`, `BatteryReader`, `NowPlayingReader` (`read`, `artwork`), `UnreadMailReader(app)`, `MeetingStateReader`; data `CpuTimes`, `MemoryReading`, `BatteryReading`, `NowPlaying`, `MeetingState`; bundle `LiveSources` (null reader = "Not available", `LiveSources.NONE`) | `S/live/LiveSources.kt` | `SF/LiveFakes.kt` `FakeLiveReaders` (settable answers, `readsOf(name)`) |
+| `LiveKeyService` (`setProfile`, `hold(reason, active)`, `suspend pressToggle(key): PressOutcome`, `close`; `DEFAULT_INTERVAL_MS`, `TOGGLE_POLL_MS`, `TOGGLE_RECHECK_MS`, `HOLD_PHONES` / `HOLD_WINDOW`), scheduler edge `LiveTimer.schedule(delayMs, task): Cancellable` | `S/live/LiveKeyService.kt` | `NoLiveKeys` (main); `SF/LiveFakes.kt` `ManualLiveTimer` (`advanceBy(ms)`, never sleeps) |
+| `LevelControl` (`sliders: List<SliderSpec>`, `start(onReading)`, `stop()`, `suspend apply(id, target, current): Double`), `SliderId`, `SliderSpec(id, step, relative, needsReading)`, `LevelsReading` | `S/strip/LevelControl.kt` | `NoLevelControl` (main); `SF/StripFakes.kt` `RecordingLevelControl` (dry run: `applied`, `emit`) |
+| `FrontmostApp` (`start(onChange)`, `stop()`), `FrontmostAppInfo(name, bundleId, path, exe, pid)` | `S/follow/FrontmostApp.kt` | `SF/StripFakes.kt` `FakeFrontmostApp` (`bringToFront`, drops repeats) |
+| `ProfileEdit.SetStrip(enabled?, escape?, functionKeys?, controls?)`, `SetFollowApp(pageId, match)`, `RemoveFollowApp(match)`, `SetFollowApps(enabled?, defaultPage?)` (`FollowApps.NO_DEFAULT` removes the default) | `S/editor/ProfileEdit.kt` | `ProfileEdits.apply` answers "not available in this build yet" until STRIP-FOLLOW ports them |
+| `CompanionEdges.liveSources` (default `NONE`), `.levelControl` (default `NoLevelControl`), `.frontmostApp` (default null) | `S/companion/DesktopCompanion.kt` | tests pass the fakes |
+| Per-agent merge markers: `DeckSessions` constructor (`// -- AGENT --`), the `DeckSessions(...)` call in `DesktopCompanion.start`, and `// region AGENT` member regions at the end of `DesktopCompanion` | `S/session/DeckSessions.kt`, `S/companion/DesktopCompanion.kt` | — |
+
+`ST/Phase3SeamsTest.kt` checks the fakes; an agent may move its part next to its own tests.
+
+### KEYSTATE-LIVE agent (plan items 1, 2 and the live part of 5)
+
+Key state hub (coalescing at 10/s, latest wins per key, 128 per message, `normaliseKeyState`
+truncation / clamping, images held while referenced; port `TS/keystate/hub.test.ts`), `keyState`
+snapshot after every layout to phones whose `hello.features` has `keyState` and live broadcasts
+filtered to the layout's keys (server.ts `sendKeyStateSnapshot`, `wantsKeyState`), override images
+served by `getImage`, toggle presses through `LiveKeyService.pressToggle` replacing the
+`FEATURE_DISABLED` answer (port the toggle cases of `TS/server-v14.test.ts`); live keys: typed
+`live` / `toggle` config and validation (live/config.ts), clock (pure, flips on the minute /
+second), CPU / memory / battery via OSHI, now playing / unread mail / meeting state / builtin
+toggles via the reference's scripts as constants or resources, argv only; the service polls only
+what the active deck uses and only while held (`HOLD_PHONES` while a phone is connected); port
+`TS/live/{config,service,sources,meeting,toggles}.test.ts` with `FakeLiveReaders` +
+`ManualLiveTimer`; live key choices in the action picker (port `TS/action-catalog-live.test.ts`).
+
+Owns: `S/keystate/**`, `S/live/**` (+ `src/main/resources/.../live/**`), `ST/keystate/**`,
+`ST/live/**`, `SF/LiveFakes.kt`; `S/deck/KeyPresses.kt` (toggle route); in `S/deck/ProfileConfig.kt`
+only the `toggle` / `live` validation calls (the typed config lives in `S/live/`);
+`S/catalog/**` + `ST/catalog/**` for the live entries; `A/actions/**` + `AT/actions/**` for live
+choices only. OSHI: add to `gradle/libs.versions.toml` (append) and `desktop/server/build.gradle.kts`.
+
+### STRIP-FOLLOW agent (plan items 3, 4 and the strip / follow part of 5)
+
+Touch strip: typed `touchStrip` config (strip/config.ts), compose / builtins / app defaults,
+`strip` messages in the initial state (after the layout, before `profiles`) and on change,
+`slide` → `LevelControl.apply` → `sliderValue` (dry run through `RecordingLevelControl` in tests;
+the 30/s limiter already exists), strip key presses (`strip:` / `fn:` ids in `handlePress`), strip
+images through the phase-2 image resolver; the real `LevelControl` (reference monitor JXA over a
+long-running line process, setters as constant scripts with `MD_VALUE` / `MD_STEPS` env). Follow:
+the real `FrontmostApp` (the reference's JXA loop as a long-running helper over stdout, port
+`line-process.ts`), a frontmost hub (follow/shared-frontmost.ts), `showPage` hints (follow/service.ts),
+per-app strip defaults. Edits: implement `SetStrip`, `SetFollowApp`, `RemoveFollowApp`,
+`SetFollowApps` in `ProfileEdits` (port the cases of `TS/profile-editor.test.ts` and
+`TS/follow/editor.test.ts`). Window: a **Touch strip** destination (preview + switches + controls)
+and the **Follow** panel inside the deck editor (page-level, like `#follow-panel`). Port
+`TS/strip/*.test.ts`, `TS/server-strip.test.ts`, `TS/server-follow.test.ts`, `TS/follow/*.test.ts`.
+
+Owns: `S/strip/**`, `S/follow/**` (+ their resources), `ST/strip/**`, `ST/follow/**`,
+`SF/StripFakes.kt`; `S/editor/ProfileEdits.kt` + `S/editor/ProfileEdit.kt` (phase-3 cases only),
+`ST/editor/**` new test files; in `S/deck/ProfileConfig.kt` only the `touchStrip` / `followApps`
+validation calls; `A/strip/**` (new), `AT/strip/**`, `A/editor/FollowPanel.kt` (+ its VM) and one
+call site in `A/editor/DeckEditorScreen.kt`; `A/shell/AppDestination.kt` (append `Strip`), its own
+`when` branch in `A/shell/AppShell.kt`, its own line in `A/shell/AppViewModels.kt`.
+
+### REMOTE-INPUT agent
+
+Trackpad and keyboard end to end on the Kotlin companion: `pointer` / `scroll` / `click` /
+`typeText` / `typeKey` from the phone through `DeckSessions` to `InputInjector`, pointer speed,
+pacing (30/s motion coalescing as the TS helper does) and the stuck-button release (10 s, and
+`releaseAll` on close) with parity to `TS/remote-input/**`; enabling / disabling in Settings
+re-advertises `pointer` / `keyboard` at once and an Accessibility-blocked helper flows to phones
+and the window as the reference does. Port `TS/remote-input/*.test.ts` and the remote-input cases
+of `TS/server-v14.test.ts`; an end-to-end test with the phone's client (`EndToEndTest` style).
+
+Owns: `S/input/**`, `ST/input/**`, the remote-input parts of `S/session/DeckSessions.kt`
+(`handleRemoteInput`, `inject`, its marker), `S/session/ClientMessageValidator.kt` (input
+messages), `S/settings/StoreSettingsApi.kt` only for the input hook, `featuresFor` +
+`applySettings` + its region in `S/companion/DesktopCompanion.kt`, `A/settings/**` (input section
+only), `SF/EdgeFakes.kt` (`RecordingInputInjector`).
+
+### SECURITY agent (release-blocking follow-ups, both companions)
+
+- **D1**: global pairing backoff across connections (after repeated wrong codes / rotations, every
+  `pair` is refused for a growing window) and browser `Origin` headers rejected on the WebSocket
+  upgrade; in Kotlin (`S/pairing/PairingService.kt`, `S/DeckServer.kt`) **and** in Electron
+  (`TS/pairing.ts`, `TS/server.ts`), tests in both, a PROTOCOL.md note.
+- **D5**: WebSocket `pingPeriod` / `timeout` in `S/DeckServer.kt` after confirming OkHttp (Android)
+  and Ktor Darwin (iOS) answer pings; a test with a client that stops answering.
+- **D12**: one lock per profile.json shared by the editor (`ProfileEditorService`) and
+  `DeckLibrary` (rename / duplicate).
+- **D9**: "Open profile.json" in the deck editor and on its error banner (`DeckDocument.Unavailable`
+  carries the path; a `Desktop.open` port on IO with a fake).
+- **Android deep link**: why `mobideck://pair` opened the app without the pairing prompt in phase 2
+  (`shared/app` deep-link handling, `PendingDeepLinkEffect`, `DeepLinkInbox`); reproduce in a unit
+  test and fix without changing behaviour that works.
+
+Owns: `S/pairing/PairingService.kt`, `S/DeckServer.kt`, `S/session/DeckSessions.kt` (`handlePair`
+and its marker only), `S/editor/ProfileEditorService.kt`, `S/editor/DeckEditorApi.kt`,
+`S/profiles/DeckLibrary.kt`, new `S/desktop/**` (open port), `ST/pairing/**`, `ST/editor/ProfileEditorServiceTest.kt`,
+`SF/EditorFakes.kt`; `A/editor/DeckEditorScreen.kt` (error banner + toolbar button only),
+`A/editor/DeckEditorViewModel.kt` (open intent only); `TS/pairing.ts`, `TS/server.ts` (upgrade /
+pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` deep-link files,
+`androidApp/**` only if the deep link needs it.
+
+### Shared files (append-only, coordinate)
+
+- `S/session/DeckSessions.kt`: constructor params only under your marker; each agent edits only its
+  own handlers (`handleSlide` / strip ids → STRIP-FOLLOW; toggle press + keyState snapshot in
+  `sendLayout` → KEYSTATE-LIVE; input → REMOTE-INPUT; `handlePair` → SECURITY). `sendInitialState`:
+  STRIP-FOLLOW adds the strip line after `sendLayout`. `ClientMessageValidator.kt`: append only.
+- `S/companion/DesktopCompanion.kt`: arguments under your marker in the `DeckSessions(...)` call,
+  members in your region; don't reshape `start` / `stop` (one added line each is fine).
+  `S/companion/SystemEdges.kt`: each agent adds only its own edge argument line.
+- `desktopApp/.../CompanionFactory.kt`, `A/shell/AppViewModels.kt`, `A/shell/AppShell.kt`: your own
+  line / branch only. `AT/screens/ScreensRenderTest.kt`: add tests, don't edit others'.
+- `A/editor/DeckEditorScreen.kt`: STRIP-FOLLOW one call site for the Follow panel; SECURITY the
+  error banner / open button; nobody else.
+- `gradle/libs.versions.toml`, `desktop/server/build.gradle.kts`: append only.
+- `ProfileEdit` signatures above are fixed; adding a member with a default is fine.
+- This plan: each agent ticks its own line below.
+
+### Phase 3 checklist
+
+- [x] FOUNDATION: KeyStateHub, LiveSources / LiveKeyService / LiveTimer, LevelControl, FrontmostApp,
+      phase-3 `ProfileEdit` signatures, fakes, `CompanionEdges` slots, merge markers
+- [ ] KEYSTATE-LIVE
+- [ ] STRIP-FOLLOW
+- [ ] REMOTE-INPUT
+- [ ] SECURITY
 
 ## Remaining to retire Electron
 

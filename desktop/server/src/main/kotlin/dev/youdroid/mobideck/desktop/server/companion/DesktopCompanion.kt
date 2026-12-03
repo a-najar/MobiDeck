@@ -18,6 +18,10 @@ import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.discovery.Discovery
+import dev.youdroid.mobideck.desktop.server.follow.FrontmostApp
+import dev.youdroid.mobideck.desktop.server.live.LiveSources
+import dev.youdroid.mobideck.desktop.server.strip.LevelControl
+import dev.youdroid.mobideck.desktop.server.strip.NoLevelControl
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
 import dev.youdroid.mobideck.desktop.server.images.DiskImagesApi
 import dev.youdroid.mobideck.desktop.server.images.ImageLoader
@@ -112,6 +116,12 @@ class CompanionEdges(
     val responsibleApp: () -> String? = { null },
     /** Key pictures (files via `sips`, app icons); default: none, so tests never spawn a process. */
     val imageLoader: ImageLoader = ImageLoader.NONE,
+    /** Phase 3 (KEYSTATE-LIVE): readers behind live keys; default none ("Not available"), no process spawned. */
+    val liveSources: LiveSources = LiveSources.NONE,
+    /** Phase 3 (STRIP-FOLLOW): volume / brightness sliders; default none. */
+    val levelControl: LevelControl = NoLevelControl,
+    /** Phase 3 (STRIP-FOLLOW): the frontmost-app watcher; null = unsupported (no app region, no follow). */
+    val frontmostApp: FrontmostApp? = null,
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -370,6 +380,15 @@ class DesktopCompanion(
             features = featuresFor(settings),
             handshakeTimeoutMs = handshakeTimeoutMs ?: ProtocolLimits.HANDSHAKE_TIMEOUT_MS,
             profiles = switcher?.let(::sessionProfiles),
+            // Phase 3: each agent adds its arguments only under its own marker.
+            // -- KEYSTATE-LIVE --
+
+            // -- STRIP-FOLLOW --
+
+            // -- REMOTE-INPUT --
+
+            // -- SECURITY --
+
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
         val publisher = LayoutPublisher(imageResolver::resolve, sessions::updateDeck, scope, logger)
@@ -583,6 +602,24 @@ class DesktopCompanion(
             .map { PairedDevice(it.deviceId, it.deviceName, it.pairedAt, it.lastSeenAt, connected = it.deviceId in online) }
             .sortedByDescending { it.pairedAt }
     }
+
+    // ---- Phase 3: each agent adds its members only in its own region below. ----
+
+    // region KEYSTATE-LIVE
+
+    // endregion
+
+    // region STRIP-FOLLOW
+
+    // endregion
+
+    // region REMOTE-INPUT
+
+    // endregion
+
+    // region SECURITY
+
+    // endregion
 
     companion object {
         const val DEFAULT_RELOAD_INTERVAL_MS = 1_000L

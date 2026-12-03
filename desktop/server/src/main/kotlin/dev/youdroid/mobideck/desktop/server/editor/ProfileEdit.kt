@@ -7,8 +7,9 @@ import kotlinx.serialization.json.JsonObject
 // and `T3Edit` (folders) in src/follow/editor.ts. Every edit is applied by the pure
 // [ProfileEdits.apply] to the RAW profile.json object, so fields this build does not know survive.
 //
-// Not ported here (later phases own the blocks they touch): `setStrip` (touch strip, phase 3),
-// follow-app edits (phase 3), snippets and the clipboard page (phase 4).
+// Phase 3 adds `setStrip` and the follow-app edits (signatures here; ProfileEdits answers "not
+// available yet" until STRIP-FOLLOW implements them). Not ported: snippets and the clipboard page
+// (phase 4).
 
 /** An application picked from the installed-apps list. */
 data class AppChoice(
@@ -93,6 +94,35 @@ sealed interface ProfileEdit {
 
     /** v1.4: removes a folder key and its page (only when the folder holds nothing but Back keys). */
     data class RemoveFolder(val keyId: String) : ProfileEdit
+
+    /**
+     * v1.2: the `touchStrip` block (profile-editor.ts `setStrip`). Null leaves a field as is;
+     * [controls] are `strip` control ids (`brightness`, `volume`, `mute`, `playPause`, `previous`,
+     * `next`), written in the given order.
+     */
+    data class SetStrip(
+        val enabled: Boolean? = null,
+        val escape: Boolean? = null,
+        val functionKeys: Boolean? = null,
+        val controls: List<String>? = null,
+    ) : ProfileEdit
+
+    /** v1.4: [match] (app name, bundle id or exe; case-insensitive) shows [pageId] (follow/editor.ts `setFollowApp`). */
+    data class SetFollowApp(val pageId: String, val match: String) : ProfileEdit
+
+    /** v1.4: [match] no longer switches pages. */
+    data class RemoveFollowApp(val match: String) : ProfileEdit
+
+    /**
+     * v1.4: the `followApps` switches (follow/editor.ts `setFollowApps`). Null leaves a field as is;
+     * [defaultPage] = [FollowApps.NO_DEFAULT] removes the default page.
+     */
+    data class SetFollowApps(val enabled: Boolean? = null, val defaultPage: String? = null) : ProfileEdit
+}
+
+object FollowApps {
+    /** Pass as [ProfileEdit.SetFollowApps.defaultPage] to remove the default page. */
+    const val NO_DEFAULT = ""
 }
 
 object KeyStyle {

@@ -24,6 +24,7 @@ object ProfileEdits {
     private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     private val COLOR = Regex("^#[0-9A-Fa-f]{6}$")
     private const val MAX_ID_BASE = 56
+    private const val NOT_AVAILABLE_YET = "This change is not available in this build yet."
 
     fun apply(
         profile: JsonObject,
@@ -89,6 +90,12 @@ object ProfileEdits {
             is ProfileEdit.ClearGestureAction -> clearGestureAction(edit)
             is ProfileEdit.AddFolder -> addFolder(edit)
             is ProfileEdit.RemoveFolder -> removeFolder(edit.keyId)
+            // Phase 3 STRIP-FOLLOW replaces these with the ported transforms.
+            is ProfileEdit.SetStrip,
+            is ProfileEdit.SetFollowApp,
+            is ProfileEdit.RemoveFollowApp,
+            is ProfileEdit.SetFollowApps,
+            -> Draft.Failed(NOT_AVAILABLE_YET)
         }
 
         // -----------------------------------------------------------------------------------------
