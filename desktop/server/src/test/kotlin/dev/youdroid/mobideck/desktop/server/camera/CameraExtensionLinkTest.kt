@@ -229,6 +229,9 @@ class CameraExtensionLinkTest {
         val link = harness.link
         link.start()
         link.awaitState { it.connected }
+        // The link is connected once the kernel accepts; the fake only sends to sockets its accept
+        // thread has registered, so a demand sent before that is lost (raced on Windows CI).
+        ext.until { ext.controls().size >= 2 }
         ext.sendDemand("""{"want":true}""")
         link.awaitState { it.demand.want }
         link.close()

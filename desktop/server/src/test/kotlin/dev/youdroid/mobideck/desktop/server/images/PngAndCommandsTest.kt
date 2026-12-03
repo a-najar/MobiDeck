@@ -51,15 +51,20 @@ class PngAndCommandsTest {
     private val evil = "x\"); do shell script \"rm -rf ~\" --'; Remove-Item -Recurse C:\\ #"
     private val work = Paths.get("/tmp/w")
 
+    // The host's spelling of the work files (`\tmp\w\image.png` when the tests run on Windows): the
+    // commands carry Path.toString(), and only the platform they are planned for matters, not the host.
+    private val iconPng = work.resolve("icon.png").toString()
+    private val imagePng = work.resolve("image.png").toString()
+
     @Test
     fun `mac app icon - constant JXA with the app in MD_APP, then sips -Z 256`() {
         val plan = assertNotNull(imageCommands(ImageSource.App(evil), Platform.Mac, work))
         val (jxa, sips) = plan.commands
         assertEquals(listOf("-l", "JavaScript", "-e", MAC_APP_ICON_JXA), jxa.args)
-        assertEquals(mapOf("MD_APP" to evil, "MD_OUT" to "/tmp/w/icon.png"), jxa.env)
+        assertEquals(mapOf("MD_APP" to evil, "MD_OUT" to iconPng), jxa.env)
         assertEquals("/usr/bin/sips", sips.file)
-        assertEquals(listOf("-Z", "256", "/tmp/w/icon.png", "--out", "/tmp/w/image.png"), sips.args)
-        assertEquals(Paths.get("/tmp/w/image.png"), plan.output)
+        assertEquals(listOf("-Z", "256", iconPng, "--out", imagePng), sips.args)
+        assertEquals(work.resolve("image.png"), plan.output)
         assertFalse(MAC_APP_ICON_JXA.contains("rm -rf"))
         assertTrue(MAC_APP_ICON_JXA.contains("NSMakeSize(256, 256)"))
     }
@@ -67,7 +72,7 @@ class PngAndCommandsTest {
     @Test
     fun `mac file - sips converts to PNG and scales to 256 with the path as its own argv entry`() {
         val plan = imageCommands(ImageSource.File("/Users/me/$evil.png"), Platform.Mac, work)
-        assertEquals(listOf("-s", "format", "png", "-Z", "256", "/Users/me/$evil.png", "--out", "/tmp/w/image.png"), plan?.commands?.single()?.args)
+        assertEquals(listOf("-s", "format", "png", "-Z", "256", "/Users/me/$evil.png", "--out", imagePng), plan?.commands?.single()?.args)
     }
 
     @Test
@@ -75,10 +80,10 @@ class PngAndCommandsTest {
         val app = imageCommands(ImageSource.App(evil), Platform.Windows, work)!!.commands.single()
         assertEquals("powershell.exe", app.file)
         assertEquals(WINDOWS_APP_ICON_SCRIPT, PowerShell.scriptOf(app))
-        assertEquals(mapOf("MD_APP" to evil, "MD_OUT" to "/tmp/w/image.png"), app.env)
+        assertEquals(mapOf("MD_APP" to evil, "MD_OUT" to imagePng), app.env)
         val file = imageCommands(ImageSource.File(evil), Platform.Windows, work)!!.commands.single()
         assertEquals(WINDOWS_FILE_SCRIPT, PowerShell.scriptOf(file))
-        assertEquals(mapOf("MD_IN" to evil, "MD_OUT" to "/tmp/w/image.png"), file.env)
+        assertEquals(mapOf("MD_IN" to evil, "MD_OUT" to imagePng), file.env)
         for (script in listOf(WINDOWS_APP_ICON_SCRIPT, WINDOWS_FILE_SCRIPT)) {
             assertTrue(script.contains("\$env:MD_OUT"))
             assertTrue(script.contains("ImageFormat]::Png"))

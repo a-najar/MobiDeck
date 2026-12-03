@@ -464,8 +464,14 @@ class RelayEndpoint(
 
     /** settings.json `relay` now (defaults when absent or invalid), with the folder resolved. */
     private suspend fun currentSettings(): ReceiveSettings {
-        val relay = withContext(io) { runCatching { loadSettings(settingsStore).settings.relay }.getOrNull() } ?: RelaySettings()
-        mutableReceive.value = relay
+        // Read and publish under the store's lock, as setReceiveSettings saves and publishes: a read that
+        // started before a save must not publish the old settings after it (seen first on Windows CI).
+        val relay = withContext(io) {
+            settingsStore.exclusively {
+                val loaded = runCatching { loadSettings(settingsStore).settings.relay }.getOrNull() ?: RelaySettings()
+                loaded.also { mutableReceive.value = it }
+            }
+        }
         return ReceiveSettings(relay.receiveFiles, relay.receiveClipboard, downloads.folder(relay))
     }
 

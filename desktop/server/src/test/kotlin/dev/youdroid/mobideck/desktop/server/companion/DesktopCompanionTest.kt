@@ -87,10 +87,14 @@ class DesktopCompanionTest {
         companion.start()
 
         val running = assertIs<ServerStatus.Running>(companion.status.value)
-        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(home)))
         val profile = home.resolve("profile.json")
         assertEquals(DesktopCompanion.bundledExampleProfile(), Files.readString(profile), "the example, byte for byte")
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(profile)))
+        // Windows has no POSIX modes: the data folder under the user profile is private already, and the
+        // first run above must not have crashed on that (PrivateFiles degrades to a no-op there).
+        if (Platform.current() != Platform.Windows) {
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(home)))
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(profile)))
+        }
         assertTrue(Files.exists(home.resolve("server.json")))
         assertEquals("My Deck", companion.currentProfile?.name)
         assertTrue(Regex("^\\d{6}$").matches(companion.pairingCode.value!!))

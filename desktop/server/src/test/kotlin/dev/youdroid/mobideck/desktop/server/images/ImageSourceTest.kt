@@ -4,6 +4,7 @@ import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
 import dev.youdroid.mobideck.desktop.server.editor.singleOpenApp
 import java.nio.file.Paths
+import org.junit.Assume
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -36,10 +37,23 @@ class ImageSourceTest {
 
     @Test
     fun `maps paths to absolute file sources`() {
+        Assume.assumeTrue("POSIX paths (the Windows shape is the next test)", Platform.current() != Platform.Windows)
         assertEquals(ImageSource.File("/home/me/icons/obs.png"), source(text("~/icons/obs.png"), hotkey))
         assertEquals(ImageSource.File("/home/me/.mobideck/icons/obs.png"), source(text("icons/obs.png"), hotkey))
         assertEquals(ImageSource.File("/home/me/y.png"), source(text("../x/../y.png"), hotkey))
         assertEquals(ImageSource.File("/abs/a.icns"), source(text("/abs/a.icns"), hotkey))
+    }
+
+    @Test
+    fun `maps Windows paths - drive letters, backslashes and either tilde form - to absolute file sources`() {
+        Assume.assumeTrue("Windows paths need the Windows file system", Platform.current() == Platform.Windows)
+        val windows = SourceContext(Platform.Windows, Paths.get("C:\\Users\\me\\.mobideck"), Paths.get("C:\\Users\\me"))
+        assertEquals(ImageSource.File("C:\\Users\\me\\icons\\obs.png"), source(text("~/icons/obs.png"), hotkey, windows))
+        assertEquals(ImageSource.File("C:\\Users\\me\\icons\\obs.png"), source(text("~\\icons\\obs.png"), hotkey, windows))
+        assertEquals(ImageSource.File("C:\\Users\\me\\.mobideck\\icons\\obs.png"), source(text("icons\\obs.png"), hotkey, windows))
+        assertEquals(ImageSource.File("C:\\Users\\me\\y.png"), source(text("..\\x\\..\\y.png"), hotkey, windows))
+        assertEquals(ImageSource.File("D:\\art\\a.ico"), source(text("D:\\art\\a.ico"), hotkey, windows))
+        assertEquals(ImageSource.File("D:\\art\\a.ico"), source(text("D:/art/a.ico"), hotkey, windows))
     }
 
     @Test

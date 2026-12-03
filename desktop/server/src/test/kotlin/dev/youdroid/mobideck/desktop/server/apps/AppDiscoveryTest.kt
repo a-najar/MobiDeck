@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.apps
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import java.nio.file.Files
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createSymbolicLinkPointingTo
@@ -10,6 +11,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume
 
 /** Port of desktop-companion/src/apps/installed-apps.test.ts. */
 class AppDiscoveryTest {
@@ -199,6 +201,9 @@ class AppDiscoveryTest {
 
     @Test
     fun `the real filesystem treats a symlink to a bundle directory as a directory`() = runBlocking {
+        // macOS app bundles: discoverMacApps joins with "/" as macOS paths do and never runs elsewhere;
+        // Windows symlinks also need admin or developer mode.
+        Assume.assumeTrue("macOS bundle discovery on a POSIX file system", Platform.current() != Platform.Windows)
         val dir = Files.createTempDirectory("mobideck-apps-")
         try {
             val contents = dir.resolve("real/Linked.app/Contents").createDirectories()

@@ -65,8 +65,9 @@ class AwtClipboardTest {
 
     @Test
     fun `file lists are written and read as absolute paths`() = runTest {
-        val a = Paths.get("/tmp/a.txt")
-        val b = Paths.get("/tmp/folder")
+        // Absolute on the host: "/tmp/a.txt" has no drive on Windows, and the reader returns absolute paths.
+        val a = Paths.get("/tmp/a.txt").toAbsolutePath()
+        val b = Paths.get("/tmp/folder").toAbsolutePath()
         assertEquals(ClipboardWrite.Written, clipboard.write(ClipContent.Files(listOf(a, b))))
         assertEquals(ClipContent.Files(listOf(a, b)), clipboard.read())
         val files = board.getData(DataFlavor.javaFileListFlavor) as List<*>

@@ -76,7 +76,10 @@ class ImageResolverTest {
     )
     private val context = SourceContext(Platform.Mac, Paths.get("/home/me/.mobideck"), Paths.get("/home/me"))
 
-    private inner class Setup(fail: Map<String, String> = emptyMap(), val mtimes: MutableMap<String, Long> = mutableMapOf("/home/me/icons/obs.png" to 1L)) {
+    /** Where `~/icons/obs.png` resolves: `/home/me/icons/obs.png`, or `\home\me\icons\obs.png` on Windows. */
+    private val obsPng = context.homeDir.resolve("icons").resolve("obs.png").toString()
+
+    private inner class Setup(fail: Map<String, String> = emptyMap(), val mtimes: MutableMap<String, Long> = mutableMapOf(obsPng to 1L)) {
         val loader = FakeLoader(fail.toMutableMap(), ::pngFor)
         val warnings = Warnings()
         val resolver = ImageResolver(loader, context, warnings, mtime = { mtimes[it] }, io = Dispatchers.Unconfined)
@@ -103,7 +106,7 @@ class ImageResolverTest {
         assertEquals(images.byKey["spotify"], images.byKey["spotify2"])
         assertEquals(2, images.byHash.size)
         images.byHash.forEach { (hash, bytes) -> assertEquals(hash, sha256Hex(bytes)) }
-        assertEquals(listOf("app:Spotify", "file:/home/me/icons/obs.png"), setup.loader.calls.sorted())
+        assertEquals(listOf("app:Spotify", "file:$obsPng"), setup.loader.calls.sorted())
         assertEquals(emptyList(), setup.warnings.lines)
     }
 
@@ -115,7 +118,7 @@ class ImageResolverTest {
         assertEquals(3, setup.warnings.lines.size)
         assertTrue(setup.warnings.lines.single { "\"spotify\"" in it }.contains("icon of \"Spotify\" (Application not found: Spotify)"))
         assertTrue(setup.warnings.lines.single { "\"spotify2\"" in it }.contains("image \"app:Spotify\""))
-        assertTrue(setup.warnings.lines.single { "\"file\"" in it }.contains("file not found: /home/me/icons/obs.png"))
+        assertTrue(setup.warnings.lines.single { "\"file\"" in it }.contains("file not found: $obsPng"))
     }
 
     @Test
@@ -135,9 +138,9 @@ class ImageResolverTest {
         setup.loader.calls.clear()
         setup.resolver.resolve(config)
         assertEquals(emptyList(), setup.loader.calls, "nothing reconverted")
-        setup.mtimes["/home/me/icons/obs.png"] = 2
+        setup.mtimes[obsPng] = 2
         setup.resolver.resolve(config)
-        assertEquals(listOf("file:/home/me/icons/obs.png"), setup.loader.calls)
+        assertEquals(listOf("file:$obsPng"), setup.loader.calls)
     }
 
     @Test

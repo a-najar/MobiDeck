@@ -1,8 +1,13 @@
 package dev.youdroid.mobideck.desktop.server.relay
 
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -13,12 +18,38 @@ import kotlin.test.assertTrue
 class CollectFilesTest {
     private val dirs = mutableListOf<Path>()
 
+    private val windows = Platform.current() == Platform.Windows
+    private val restoreAcls = mutableListOf<() -> Unit>()
+
     @AfterTest
     fun cleanUp() {
+        restoreAcls.forEach { runCatching(it) }
         dirs.forEach { root ->
-            runCatching { Files.setPosixFilePermissions(root.resolve("Folder/secret.txt"), PosixFilePermissions.fromString("rw-------")) }
+            if (!windows) {
+                runCatching { Files.setPosixFilePermissions(root.resolve("Folder/secret.txt"), PosixFilePermissions.fromString("rw-------")) }
+            }
             deleteTreeNoFollow(root)
         }
+    }
+
+    /**
+     * Takes away the right to read [file]: mode 000 on POSIX; on Windows (no POSIX modes) a DENY
+     * READ_DATA entry for the file's owner, first in the ACL so it wins, removed again after the test.
+     */
+    private fun makeUnreadable(file: Path) {
+        if (!windows) {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"))
+            return
+        }
+        val view = Files.getFileAttributeView(file, AclFileAttributeView::class.java)
+        val original = view.acl
+        val deny = AclEntry.newBuilder()
+            .setType(AclEntryType.DENY)
+            .setPrincipal(view.owner)
+            .setPermissions(AclEntryPermission.READ_DATA)
+            .build()
+        view.acl = listOf(deny) + original
+        restoreAcls += { view.acl = original }
     }
 
     /**
@@ -75,7 +106,7 @@ class CollectFilesTest {
         val root = tree()
         val secret = root.resolve("Folder/secret.txt")
         Files.writeString(secret, "x")
-        Files.setPosixFilePermissions(secret, PosixFilePermissions.fromString("---------"))
+        makeUnreadable(secret)
         val result = collectFiles(NioRelayFs, listOf(root.resolve("Folder")))
         result as CollectResult.Ok
         assertTrue(result.files.none { it.path.endsWith("secret.txt") })
@@ -86,9 +117,11 @@ class CollectFilesTest {
     fun `nothing to send - names that break the path rules - and too many files`() {
         val root = tree()
         assertEquals(CollectResult.Failed("Nothing to send.", emptyList()), collectFiles(NioRelayFs, listOf(root.resolve("Empty"))))
-        Files.writeString(root.resolve("Folder/a:b"), "x")
-        val result = collectFiles(NioRelayFs, listOf(root.resolve("Folder")))
-        assertTrue(result is CollectResult.Ok && result.warnings.any { "colon" in it })
+        if (!windows) { // ':' cannot be in a Windows file name at all (InvalidPathException)
+            Files.writeString(root.resolve("Folder/a:b"), "x")
+            val result = collectFiles(NioRelayFs, listOf(root.resolve("Folder")))
+            assertTrue(result is CollectResult.Ok && result.warnings.any { "colon" in it })
+        }
         val many = root.resolve("Many")
         Files.createDirectories(many)
         repeat(1001) { Files.writeString(many.resolve("f$it"), "") }

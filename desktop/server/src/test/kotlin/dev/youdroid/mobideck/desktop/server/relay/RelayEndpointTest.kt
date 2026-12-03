@@ -332,15 +332,17 @@ class RelayEndpointTest {
     fun `receive settings are written to settings json keeping unknown keys - bad folders and broken files refused`() = RelayTestRig().run {
         val store = InMemorySettingsStore(JsonDocument.Present(Json.parseToJsonElement("""{"future":1,"relay":{"x":true}}""").jsonObject))
         val s = setup(store = store)
-        val next = RelaySettings(receiveFiles = false, receiveClipboard = true, downloadDir = "/Volumes/Data/In")
+        // An absolute folder in the host's own spelling: the Windows build stores and shows a drive path.
+        val folder = if (Platform.current() == Platform.Windows) "D:\\Data\\In" else "/Volumes/Data/In"
+        val next = RelaySettings(receiveFiles = false, receiveClipboard = true, downloadDir = folder)
         assertEquals(SettingsResult.Saved, s.relay.setReceiveSettings(next))
         val written = (store.document as JsonDocument.Present).json
         assertEquals(1, written["future"]!!.jsonPrimitive.content.toInt())
         val relayJson = written["relay"] as JsonObject
         assertFalse(relayJson["receiveFiles"]!!.jsonPrimitive.boolean)
-        assertEquals("/Volumes/Data/In", relayJson["downloadDir"]!!.jsonPrimitive.content)
+        assertEquals(folder, relayJson["downloadDir"]!!.jsonPrimitive.content)
         assertEquals(next, s.relay.receiveSettings.value)
-        assertEquals("/Volumes/Data/In", s.relay.downloadFolder(next))
+        assertEquals(folder, s.relay.downloadFolder(next))
         assertEquals(s.dir.resolve("dl").toString(), s.relay.downloadFolder(RelaySettings()))
 
         assertTrue(s.relay.setReceiveSettings(next.copy(downloadDir = "relative/dir")) is SettingsResult.Failed)

@@ -136,7 +136,9 @@ class ProfileEditorServiceTest {
             store.write(sample)
             val backup = dir.resolve("profile.json.bak")
             assertEquals(hand, Files.readString(backup))
-            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(backup)))
+            if (Platform.current() != Platform.Windows) { // no POSIX modes on Windows
+                assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(backup)))
+            }
             assertEquals(encodeStorageJson(sample), Files.readString(path))
 
             Files.delete(backup)
