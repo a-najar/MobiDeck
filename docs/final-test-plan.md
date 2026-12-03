@@ -712,6 +712,38 @@ Run the beta from the MSI on Windows 10 and 11 with a phone paired. None of this
       `runtime\bin\windowsaccessbridge-64.dll` is in the install folder.
       **Report:** D39.
 
+### D6. What the first Windows CI runs could not prove
+
+The CI runner is an administrator on a fresh VM. These depend on a standard user account, real NTFS
+permissions or a real phone on Wi-Fi.
+
+- [ ] **Unreadable file in a relay send (NTFS DENY ACL).** As a standard (non-admin) user, make a
+      folder with two files, and on one of them add a Deny "Read data" entry for yourself
+      (Properties → Security → Advanced, or `icacls file.txt /deny "%USERNAME%:(RD)"`). Send the
+      folder to the other computer.
+      **Expected:** the readable file arrives; the other is skipped with "Skipped "…": cannot read
+      it (…)" in the window, and the transfer does not fail half-way. `CollectFilesTest` checks this
+      with a DENY READ_DATA entry, but only as the runner's administrator. Remove the entry after
+      (`icacls file.txt /remove:d "%USERNAME%"`).
+      **Report:** new D.
+- [ ] **The data folder is private without POSIX modes.** After the first run, run
+      `icacls "%USERPROFILE%\.mobideck"` and `icacls "%USERPROFILE%\.mobideck\devices.json"`.
+      **Expected:** only you, SYSTEM and Administrators have access (inherited from the user
+      profile). On Windows MobiDeck sets no permissions of its own (`PrivateFiles` skips the
+      0700/0600 modes), so a different result means the profile folder itself is shared.
+      **Report:** new D.
+- [ ] **A typing burst arrives whole.** With remote input on, use autocorrect or delete-word on
+      the phone so that it sends 30 or more keys at once (or type a long word fast and delete it).
+      **Expected:** every Backspace and letter arrives. The window shows no "Too many click/typing
+      messages" error. The phone now sends a backlog at one message per 40 ms instead of a second
+      burst (`InputPacer`). Do it over Wi-Fi, not only on the same machine.
+      **Report:** new D.
+- [ ] **Key images with Windows paths.** In `profile.json`, set images to `"~\\icons\\a.png"`,
+      `"D:/art/b.ico"` and a relative `"icons\\c.png"` (next to the profile).
+      **Expected:** all three show on the phone. `ImageSourceTest` covers the path resolution on the
+      runner; this checks the real conversion with PowerShell.
+      **Report:** new D.
+
 ---
 
 ## E. Switch-over and retiring Electron
