@@ -34,7 +34,7 @@ class LoginItemsTest {
     }
 
     private fun launchAgent(channel: ReleaseChannel = ReleaseChannel.Beta) =
-        LaunchAgentLoginItem(LaunchAgentLoginItem.agentFileFor(home, channel), "/Applications/${channel.appName}.app")
+        LaunchAgentLoginItem.forChannel(home, channel, "/Applications/${channel.appName}.app")
 
     private fun agentFile(channel: ReleaseChannel = ReleaseChannel.Beta) = LaunchAgentLoginItem.agentFileFor(home, channel)
 
@@ -52,9 +52,9 @@ class LoginItemsTest {
 
     @Test
     fun `beta and stable write different LaunchAgents`() {
-        assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist"), agentFile(ReleaseChannel.Beta))
-        assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.login.plist"), agentFile(ReleaseChannel.Stable))
-        assertEquals(LaunchAgentLoginItem.LABEL, ReleaseChannel.Beta.loginItemLabel)
+        assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist"), agentFile(ReleaseChannel.Beta))
+        assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.login.fallback.plist"), agentFile(ReleaseChannel.Stable))
+        assertEquals(LaunchAgentLoginItem.LABEL, ReleaseChannel.Beta.fallbackLoginItemLabel)
 
         launchAgent(ReleaseChannel.Beta).setEnabled(true)
         assertTrue(launchAgent(ReleaseChannel.Beta).isEnabled())
@@ -63,6 +63,26 @@ class LoginItemsTest {
         launchAgent(ReleaseChannel.Beta).setEnabled(false)
         assertEquals(LoginItemStatus.Disabled, launchAgent(ReleaseChannel.Beta).status())
         launchAgent(ReleaseChannel.Beta).setEnabled(false) // idempotent
+    }
+
+    @Test
+    fun `the fallback never shares the bundled agent's launchd label, and replaces an old file that did`() {
+        for (channel in ReleaseChannel.entries) {
+            assertTrue(channel.fallbackLoginItemLabel != channel.loginItemLabel)
+            assertTrue("<string>${channel.fallbackLoginItemLabel}</string>" in launchAgentPlist(channel.fallbackLoginItemLabel, "/Applications/x.app"))
+        }
+        // A phase-6 beta wrote the fallback under the agent's label: it still counts as on, and any change removes it.
+        val legacy = LaunchAgentLoginItem.legacyAgentFileFor(home, ReleaseChannel.Beta)
+        Files.createDirectories(legacy.parent)
+        Files.writeString(legacy, "<plist/>")
+        assertTrue(launchAgent().isEnabled())
+        launchAgent().setEnabled(true)
+        assertFalse(Files.exists(legacy))
+        assertTrue(Files.exists(agentFile()))
+        Files.writeString(legacy, "<plist/>")
+        launchAgent().setEnabled(false)
+        assertFalse(Files.exists(legacy) || Files.exists(agentFile()))
+        assertFalse(launchAgent().isEnabled())
     }
 
     @Test
@@ -159,6 +179,76 @@ class LoginItemsTest {
         assertFalse(Files.exists(agentFile()))
     }
 
+    // -- the stable switch: the Electron app's SMAppService.mainApp item under the same bundle ID --
+
+    private fun stableItem(helper: FakeLoginHelper) =
+        SmAppServiceLoginItem(helper, "${ReleaseChannel.Stable.loginItemLabel}.plist", launchAgent(ReleaseChannel.Stable), legacyMainApp = true)
+
+    @Test
+    fun `an Electron login item left under the stable bundle ID counts as on`() {
+        val helper = FakeLoginHelper(legacy = AgentServiceStatus.Enabled)
+        assertEquals(LoginItemStatus.Enabled, stableItem(helper).status(), "it does start the app at login")
+        assertTrue(stableItem(helper).isEnabled())
+    }
+
+    @Test
+    fun `adopting replaces the Electron login item with the agent, once`() {
+        val helper = FakeLoginHelper(legacy = AgentServiceStatus.Enabled)
+        val item = stableItem(helper)
+        item.adoptLegacy()
+        assertEquals(AgentServiceStatus.Enabled, helper.state, "the agent (tray only, --at-login) is registered")
+        assertEquals(AgentServiceStatus.NotRegistered, helper.legacy, "one login launch, not two")
+        assertEquals(LoginItemStatus.Enabled, item.status())
+
+        helper.runs.clear()
+        item.adoptLegacy()
+        assertEquals(listOf(listOf(SmAppServiceLoginItem.LEGACY_STATUS)), helper.runs, "nothing left to adopt")
+
+        // Nothing to adopt: start at login stays off.
+        val off = FakeLoginHelper()
+        stableItem(off).adoptLegacy()
+        assertEquals(AgentServiceStatus.NotRegistered, off.state)
+    }
+
+    @Test
+    fun `switching start at login off in the stable app removes the Electron login item too`() {
+        val helper = FakeLoginHelper(legacy = AgentServiceStatus.Enabled)
+        val item = stableItem(helper)
+        item.setEnabled(false)
+        assertEquals(AgentServiceStatus.NotRegistered, helper.legacy)
+        assertEquals(LoginItemStatus.Disabled, item.status())
+
+        // Switching it on also leaves just the agent.
+        helper.legacy = AgentServiceStatus.Enabled
+        item.setEnabled(true)
+        assertEquals(AgentServiceStatus.NotRegistered, helper.legacy)
+        assertEquals(AgentServiceStatus.Enabled, helper.state)
+    }
+
+    @Test
+    fun `a refused registration keeps the Electron item until the fallback is on`() {
+        val noFallback = FakeLoginHelper(refuseRegister = "Operation not permitted", legacy = AgentServiceStatus.Enabled)
+        val item = SmAppServiceLoginItem(noFallback, "x.plist", legacyMainApp = true)
+        assertFailsWith<IOException> { item.setEnabled(true) }
+        assertEquals(AgentServiceStatus.Enabled, noFallback.legacy, "start at login is not lost on a failure")
+
+        val withFallback = FakeLoginHelper(refuseRegister = "Operation not permitted", legacy = AgentServiceStatus.Enabled)
+        stableItem(withFallback).setEnabled(true)
+        assertTrue(Files.exists(agentFile(ReleaseChannel.Stable)))
+        assertEquals(AgentServiceStatus.NotRegistered, withFallback.legacy)
+    }
+
+    @Test
+    fun `the beta never asks about mainApp`() {
+        val helper = FakeLoginHelper(legacy = AgentServiceStatus.Enabled)
+        val item = SmAppServiceLoginItem(helper, "x.plist", launchAgent())
+        item.adoptLegacy()
+        item.status()
+        item.setEnabled(true)
+        item.setEnabled(false)
+        assertTrue(helper.runs.none { it.first().startsWith("legacy") }, helper.runs.toString())
+    }
+
     // -- the factory --
 
     private fun bundle(name: String, helper: Boolean, agentPlist: Boolean, channel: ReleaseChannel = ReleaseChannel.Beta): String {
@@ -188,8 +278,18 @@ class LoginItemsTest {
         assertIs<LaunchAgentLoginItem>(macLoginItem(home, ReleaseChannel.Beta, full, osVersion = "12.7"))
         assertIs<LaunchAgentLoginItem>(macLoginItem(home, ReleaseChannel.Beta, bundle("NoHelper", helper = false, agentPlist = true), osVersion = "26.0"))
         assertIs<LaunchAgentLoginItem>(macLoginItem(home, ReleaseChannel.Beta, bundle("NoPlist", helper = true, agentPlist = false), osVersion = "26.0"))
-        // The stable app looks for its own plist name.
+        // The stable app looks for its own plist name, and adopts the Electron app's mainApp item.
         assertIs<LaunchAgentLoginItem>(macLoginItem(home, ReleaseChannel.Stable, full, osVersion = "26.0"))
+        val stableHelper = FakeLoginHelper()
+        val stable = macLoginItem(
+            home, ReleaseChannel.Stable, bundle("MobiDeck", helper = true, agentPlist = true, channel = ReleaseChannel.Stable),
+            osVersion = "26.0", helperAt = { stableHelper },
+        )
+        stable.status()
+        assertEquals(listOf(SmAppServiceLoginItem.LEGACY_STATUS), stableHelper.runs.last())
+        val betaHelper = FakeLoginHelper()
+        macLoginItem(home, ReleaseChannel.Beta, full, osVersion = "15.1", helperAt = { betaHelper }).status()
+        assertTrue(betaHelper.runs.none { it.first() == SmAppServiceLoginItem.LEGACY_STATUS })
         assertEquals(
             LoginItemStatus.Unavailable(LaunchAgentLoginItem.DEV_RUN_MESSAGE),
             macLoginItem(home, ReleaseChannel.Beta, "/usr/bin/java", osVersion = "26.0").status(),
@@ -247,6 +347,15 @@ class LoginItemsTest {
     }
 
     // -- the settings api over the login item --
+
+    @Test
+    fun `settings adopt a legacy login item on the first load only`() = runTest {
+        val login = FakeLoginItem()
+        val api = StoreSettingsApi(InMemorySettingsStore(), Platform.Mac, loginItem = login, io = StandardTestDispatcher(testScheduler))
+        api.load()
+        api.load()
+        assertEquals(1, login.legacyAdoptions)
+    }
 
     @Test
     fun `settings show the login item's state, approval included`() = runTest {

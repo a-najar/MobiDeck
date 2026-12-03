@@ -107,8 +107,9 @@ Build with `scripts/package-mac.sh` (ad-hoc) or
 - [ ] **First-run prompts carry the usage strings**: Local Network ("…announces this computer on your
       local network…") when a phone first discovers it; Automation (Apple Events) on the first media /
       keystroke key; Camera, if macOS asks the extension host.
-- [ ] **Gatekeeper with a Developer ID build**: `--notarize` with `NOTARY_KEYCHAIN_PROFILE` (or
-      `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD`) ends with "notarized and stapled"
+- [ ] **Gatekeeper with a Developer ID build**: `--notarize` with `NOTARY_KEYCHAIN_PROFILE` (saved once
+      with `xcrun notarytool store-credentials`; or an App Store Connect API key in `NOTARY_API_KEY` /
+      `NOTARY_API_KEY_ID` / `NOTARY_API_ISSUER` — a password is never passed on argv) ends with "notarized and stapled"
       for the .app and the DMG; `spctl -a -vv -t install <dmg>` and `spctl -a -vv <app>` say
       "Notarized Developer ID"; the app opens on another Mac without the "unidentified developer"
       alert, also offline (stapled ticket). Agents never run it (the user's identity).
@@ -135,11 +136,19 @@ Needs the user's Developer ID (team 9647KTC422), a Developer ID provisioning pro
 system-extension approval. Agents only ran the ad-hoc structure build.
 
 - [ ] **Developer ID signing.** `CSC_NAME="Developer ID Application: … (9647KTC422)"
-      MOBIDECK_PROVISION_PROFILE=<profile> scripts/mac/sign-app.sh "<app>"` (after
-      `embed-camera-extension.sh` with `MOBIDECK_TEAM_ID=9647KTC422`). `codesign -dv --verbose=4` on the
+      MOBIDECK_PROVISION_PROFILE=<profile> scripts/mac/sign-app.sh "<app>"` (sign-app.sh sets the
+      extension's `CMIOExtensionMachServiceName` to `9647KTC422.dev.youdroid.mobideck.camera.extension`
+      from the same team; `check-mac-bundle.sh` fails a team-signed bundle without the prefix). `codesign -dv --verbose=4` on the
       app shows `flags=…(runtime)` and the team; `codesign -d --entitlements - <app>/Contents/MacOS/mobideck-sysext`
       shows `com.apple.developer.system-extension.install`; `spctl -a -vv <app>` after notarization says
       "Notarized Developer ID". The keychain may ask to allow codesign the first time.
+- [ ] **`mobideck-sysext` is allowed to launch with its restricted entitlement** (review finding,
+      phase 6, follow-up D34): run `"<app>/Contents/MacOS/mobideck-sysext" status` from Terminal on
+      the signed, notarized beta. It must print a JSON line. If it is killed at once (no output,
+      Console: AMFI "No matching profile found" / "Restricted entitlements not validated"), the
+      secondary executable cannot use the app's profile: move the activator into an app-like helper
+      bundle (D34) before relying on the Webcam card. Until then the card shows "did not answer …
+      the OBS route below works without it".
 - [ ] **The signed JVM starts under the hardened runtime with the window** (the agents only ran it
       headless): open the installed beta; the window and tray come up (Skiko loads under
       `disable-library-validation`), a key press works, the relay sends a file (JNA).
@@ -190,16 +199,25 @@ Runbook: [switch-over.md](switch-over.md). All of these need the installed, sign
       the row shows "Allow in the background" + **Allow in System Settings**; the button opens Login
       Items and the row turns into a plain "on" toggle within ~2 s of allowing it.
 - [ ] **Registration loads the job at once**: right after switching it on, no second MobiDeck Beta
-      appears in the menu bar (the login launch finds the instance lock and quits; `ps` shows one
-      `MobiDeck Beta` process).
+      appears in the menu bar (the job runs `mobideck-login-helper launch --at-login`, which opens
+      the already running app through LaunchServices; `ps` shows one `MobiDeck Beta` process and no
+      lingering `mobideck-login-helper`).
+- [ ] **Switching it off in a copy that was started at login keeps it running** (review finding,
+      phase 6): log in so the beta starts through the agent, open the window, Settings › Start at
+      login off → the app, its server and phone connections stay up. Same with the item switched off
+      in System Settings › Login Items. (Were the job the app, launchd would terminate it.)
 - [ ] **Login launch is tray only**: log out and in; MobiDeck Beta is in the menu bar with no window;
       "Show window" opens it; phones connect on 7711.
 - [ ] **Ad-hoc build falls back**: an ad-hoc signed beta's toggle still turns on (ServiceManagement
-      refuses; `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist` appears with
+      refuses; `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist` appears with
       `open -a … --args --at-login`); after a re-login the app is in the menu bar without a window;
       switching it off removes the file.
 - [ ] **Switching it off** unregisters the agent (Login Items no longer lists it) and removes any
       fallback plist; a re-login starts nothing.
+- [ ] **Fallback first, Developer ID later** (review finding, phase 6): with the fallback LaunchAgent
+      on (ad-hoc build), install a Developer ID build and switch Start at login off and on: it
+      registers through SMAppService (the fallback's label `…beta.login.fallback` no longer collides
+      with the agent's `…beta.login`), and the fallback plist is gone.
 - [ ] **Helper signature**: `codesign -dv "MobiDeck Beta.app/Contents/MacOS/mobideck-login-helper"`
       shows the app's identity and hardened runtime (SIGNING-EXTENSION's `sign-app.sh`).
 - [ ] **First-run note**: with the Electron app's `~/.mobideck` in place and no `desktop-app.json`,
@@ -207,16 +225,29 @@ Runbook: [switch-over.md](switch-over.md). All of these need the installed, sign
       "Got it" hides it, and it never comes back (also not after a restart). With an empty data
       folder no note appears.
 - [ ] **Stable switch dry run** (on the user's Mac only, Electron quit first): the stable build's
-      Info.plist has `dev.youdroid.mobideck.companion` / "MobiDeck"; `--headless start --dry-run`
-      with a temp `MOBIDECK_HOME` listens on 7710; the Electron login item was switched off before
-      the replacement, so a re-login opens the stable app tray only.
+      Info.plist has `dev.youdroid.mobideck.companion` / "MobiDeck"; `--headless start --no-os`
+      with a temp `MOBIDECK_HOME` listens on 7710 (`--no-os`: no mDNS or osascript under the Electron
+      app's identity); the Electron login item was switched off before the replacement, so a re-login
+      opens the stable app tray only.
+- [ ] **Stable takes over the Electron login item** (review finding, phase 6): leave the Electron
+      app's "Start at login" **on**, replace it with the stable build and open it once. Login Items
+      no longer lists the Electron-style item, the Settings row says on, and a re-login starts the
+      stable app in the menu bar only (no window). `mobideck-login-helper legacy-status` from
+      Terminal prints `notRegistered`.
+- [ ] **Rollbacks leave no login item behind**: stage 1 and stage 2 rollbacks in switch-over.md
+      start with Start at login off in the app being removed; afterwards Login Items lists nothing for
+      it and `~/Library/LaunchAgents` has no `dev.youdroid.mobideck.companion*.plist`.
 
 Covered without permissions: the SMAppService item over a dry-run helper (register / refused →
 LaunchAgent fallback / requires approval / not found / broken helper), the LaunchAgent in a temp
 home, the factory over a temp bundle, the helper process edge with a shell script, the instance lock,
 the Settings row and its re-check loop, the migration record over a temp data folder (unknown keys
-kept), the stable channel table (`ReleaseChannelSwitchTest`); `embed-login-helper.sh` run on a fake
-`.app` under `desktopApp/build/` (arm64 and universal; the helper only ever run with `--help`).
+kept), the stable channel table (`ReleaseChannelSwitchTest`); since the review fixes also
+`EmbedScriptsTest` (the real `embed-login-helper.sh` on a fake `.app` in a temp dir: helper built and
+run with `--help` only, the generated agent plist parsed, `check-mac-bundle.sh`'s login checks pass),
+the adoption of the Electron `.mainApp` item over the fake helper, the separate fallback label, and
+`check-mac-bundle.sh` failing a bundle without the helper / agent plist or with an agent whose job
+is the app. Before the review only the template was checked, not the generated plist.
 
 ### Phase 6 — INTEGRATION
 
@@ -231,3 +262,10 @@ Covered without permissions (INTEGRATION): `scripts/package-mac.sh` ad hoc end t
 helper and the Camera Extension embedded and signed inside-out; the DMG attached `-nobrowse -readonly`
 in the build folder; the packaged launcher `--headless start --no-os` on 7745 paired with the Android
 emulator by deep link, key presses logged as dry runs; the DMG and the .app deleted afterwards.
+
+Covered without permissions (REVIEW FIXES, 2026-12-04): the DMG rebuilt ad hoc and mounted read-only;
+`check-mac-bundle.sh --run` passed on the mounted app (login helper and agent plist checks, headless
+start on 7712 in 0.41 s, no osascript); the embedded agent plist runs `mobideck-login-helper launch
+--at-login` (the helper only ever ran `--help`); the packaged launcher `--headless start --no-os` on
+7745 paired with the Android emulator by deep link and logged two presses as dry runs
+(`build/desktop-p6-final-android-packaged.png`); no osascript, sysext or login-helper process.

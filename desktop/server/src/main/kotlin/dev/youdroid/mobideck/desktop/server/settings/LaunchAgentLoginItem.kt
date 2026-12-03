@@ -17,10 +17,19 @@ import java.nio.file.Path
  *
  * Blocking file I/O: callers run it on the IO dispatcher.
  */
-class LaunchAgentLoginItem(private val agentFile: Path, private val bundle: String) : LoginItem {
-    override fun isEnabled(): Boolean = Files.isRegularFile(agentFile)
+class LaunchAgentLoginItem(
+    private val agentFile: Path,
+    private val bundle: String,
+    /**
+     * Files an earlier build wrote for the same purpose (the phase-6 betas used the bundled agent's
+     * label): counted as on, and removed on every change, so one login launch is left at most.
+     */
+    private val legacyFiles: List<Path> = emptyList(),
+) : LoginItem {
+    override fun isEnabled(): Boolean = (listOf(agentFile) + legacyFiles).any(Files::isRegularFile)
 
     override fun setEnabled(enabled: Boolean) {
+        legacyFiles.forEach(Files::deleteIfExists)
         if (enabled) {
             Files.createDirectories(agentFile.parent)
             Files.writeString(agentFile, launchAgentPlist(agentFile.fileName.toString().removeSuffix(".plist"), bundle))
@@ -30,17 +39,25 @@ class LaunchAgentLoginItem(private val agentFile: Path, private val bundle: Stri
     }
 
     companion object {
-        /** The beta's label ([ReleaseChannel.loginItemLabel]); distinct from the Electron app's login item and bundle ID. */
-        val LABEL: String = ReleaseChannel.Beta.loginItemLabel
+        /** The beta's fallback label ([ReleaseChannel.fallbackLoginItemLabel]); distinct from the Electron app's bundle ID. */
+        val LABEL: String = ReleaseChannel.Beta.fallbackLoginItemLabel
 
         private val BUNDLE_EXECUTABLE = Regex("^(.*?\\.app)/Contents/MacOS/[^/]+$")
 
         /** "/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" → "/Applications/MobiDeck Beta.app"; else null. Pure. */
         fun appBundleOf(executable: String): String? = BUNDLE_EXECUTABLE.find(executable)?.groupValues?.get(1)
 
-        /** `~/Library/LaunchAgents/<channel.loginItemLabel>.plist`. Pure. */
+        /** `~/Library/LaunchAgents/<channel.fallbackLoginItemLabel>.plist`. Pure. */
         fun agentFileFor(userHome: Path, channel: ReleaseChannel): Path =
+            userHome.resolve("Library/LaunchAgents/${channel.fallbackLoginItemLabel}.plist")
+
+        /** The file the phase-6 betas wrote (`<channel.loginItemLabel>.plist`, the bundled agent's label). Pure. */
+        fun legacyAgentFileFor(userHome: Path, channel: ReleaseChannel): Path =
             userHome.resolve("Library/LaunchAgents/${channel.loginItemLabel}.plist")
+
+        /** The fallback for [channel] in [userHome], cleaning up [legacyAgentFileFor]. */
+        fun forChannel(userHome: Path, channel: ReleaseChannel, bundle: String): LaunchAgentLoginItem =
+            LaunchAgentLoginItem(agentFileFor(userHome, channel), bundle, listOf(legacyAgentFileFor(userHome, channel)))
 
         /** The login item for this process: a LaunchAgent when it runs from an app bundle, else unavailable. */
         fun forThisProcess(
@@ -48,7 +65,7 @@ class LaunchAgentLoginItem(private val agentFile: Path, private val bundle: Stri
             executable: String = ProcessHandle.current().info().command().orElse(""),
             channel: ReleaseChannel = ReleaseChannel.DEFAULT,
         ): LoginItem = appBundleOf(executable)
-            ?.let { LaunchAgentLoginItem(agentFileFor(userHome, channel), it) }
+            ?.let { forChannel(userHome, channel, it) }
             ?: UnavailableLoginItem(DEV_RUN_MESSAGE)
 
         const val DEV_RUN_MESSAGE = "Start at login works in the installed app, not in a development run."

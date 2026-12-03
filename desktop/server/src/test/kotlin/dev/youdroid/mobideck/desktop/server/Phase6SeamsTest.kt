@@ -36,9 +36,10 @@ class Phase6SeamsTest {
     }
 
     @Test
-    fun `the beta login label is the one already in use`() {
-        assertEquals(LaunchAgentLoginItem.LABEL, ReleaseChannel.Beta.loginItemLabel)
+    fun `the login labels - bundled agent and per-user fallback apart`() {
+        assertEquals(LaunchAgentLoginItem.LABEL, ReleaseChannel.Beta.fallbackLoginItemLabel)
         assertEquals("dev.youdroid.mobideck.companion.login", ReleaseChannel.Stable.loginItemLabel)
+        assertEquals("dev.youdroid.mobideck.companion.login.fallback", ReleaseChannel.Stable.fallbackLoginItemLabel)
     }
 
     @Test

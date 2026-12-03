@@ -16,7 +16,7 @@ login item or touches `/Applications` and `~/.mobideck` is the user's, on their 
 | Bundle ID | `dev.youdroid.mobideck.companion` | `dev.youdroid.mobideck.companion.beta` | `dev.youdroid.mobideck.companion` |
 | Port | 7710 | 7711 | 7710 |
 | Data folder | `~/.mobideck` | `~/.mobideck` | `~/.mobideck` |
-| Start at login | Electron login item (tray menu) | `SMAppService.agent` `dev.youdroid.mobideck.companion.beta.login`, fallback LaunchAgent `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist` | same with `dev.youdroid.mobideck.companion.login` |
+| Start at login | Electron login item (tray menu; `SMAppService.mainApp` under `dev.youdroid.mobideck.companion`) | `SMAppService.agent` `dev.youdroid.mobideck.companion.beta.login`, fallback LaunchAgent `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist` | same with `dev.youdroid.mobideck.companion.login` / `…companion.login.fallback.plist`; takes over the Electron `.mainApp` item on its first start |
 | Accessibility grant | its own | its own (other bundle ID) | the Electron app's entry, but a new code signature: expect to grant it again |
 
 - **One data folder.** `server.json` (this computer's ID and name), `devices.json` (paired phones,
@@ -53,14 +53,17 @@ On the user's Mac:
    `SMAppService.agent`; macOS may ask for approval — the row then says "Allow in the background"
    with **Allow in System Settings**. An ad-hoc build is usually refused by ServiceManagement and
    falls back to the per-user LaunchAgent (the toggle still turns on).
-6. Log out and in: the beta starts in the menu bar only (`--at-login`, no window). If it was
-   already running (e.g. the job was loaded at registration), the second copy quits at once.
+6. Log out and in: the beta starts in the menu bar only (`--at-login`, no window). The login job
+   is `mobideck-login-helper launch --at-login`, which asks LaunchServices to open the app and
+   exits, so a running beta is not started twice.
+6a. With the beta started at login, switch Start at login **off** in its Settings: the beta must
+   keep running (the job is the helper, not the app).
 7. Run the beta checks in [final-test-plan.md](final-test-plan.md) (every "Needs the user's Mac
    permissions" section, phases 3–6).
 
-Rollback: quit the beta, switch its Start at login off first (or delete
-`~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist`), drag it to the Trash.
-The Electron app and the data folder are unaffected.
+Rollback: in the beta, switch Start at login **off** first (that removes the `SMAppService`
+registration and the fallback LaunchAgent; deleting a plist by hand does not remove a registration),
+then quit it and drag it to the Trash. The Electron app and the data folder are unaffected.
 
 ## Stage 2: the stable switch
 
@@ -74,11 +77,16 @@ Preconditions: stage 1 checks passed; the user's Developer ID identity is set up
    via `scripts/package-mac.sh` with the same properties, then sign, notarize and staple. Check:
    `CFBundleIdentifier` = `dev.youdroid.mobideck.companion`, `CFBundleName` = `MobiDeck`, the
    login helper and `Contents/Library/LaunchAgents/dev.youdroid.mobideck.companion.login.plist`
-   are inside, and `--headless start --dry-run` prints port 7710 (with a temp `MOBIDECK_HOME`,
-   while the Electron app is **not** running).
-2. In the Electron app: tray menu › **Start at login: off**. Its login item points at
-   `/Applications/MobiDeck.app`; left on, it would open the new app at login with its window (no
-   `--at-login`).
+   are inside (`scripts/check-mac-bundle.sh` checks both), and `--headless start --no-os` prints
+   port 7710 (with a temp `MOBIDECK_HOME`, while the Electron app is **not** running). `--no-os`,
+   not `--dry-run`: this run happens under the Electron app's bundle ID, and `--dry-run` would still
+   advertise over mDNS and run the osascript readers (Local Network / Automation prompts recorded
+   against that identity before the switch).
+2. In the Electron app: tray menu › **Start at login: off**. Its login item is
+   `SMAppService.mainApp` for the bundle ID the stable app reuses; left on, it opens the new app at
+   login with its window (no `--at-login`). The stable app takes it over on its first start
+   (registers its own agent, removes the `.mainApp` item) and its Settings row counts it as on, so
+   skipping this step is safe — but switching it off here keeps the switch predictable.
 3. Quit the Electron app (it holds port 7710) and the beta (switch the beta's Start at login off
    first, then remove `MobiDeck Beta.app`).
 4. Replace `/Applications/MobiDeck.app` with the stable build.
@@ -89,8 +97,11 @@ Preconditions: stage 1 checks passed; the user's Developer ID identity is set up
 8. Phones keep working on 7710 without pairing again; phones that were moved to 7711 for the beta
    go back to the discovered entry.
 
-Rollback: quit the stable app, put the last Electron DMG's `MobiDeck.app` back into
-`/Applications`, switch its Start at login on again. The data folder works for both.
+Rollback: in the stable app, switch Start at login **off** first (it removes its agent
+registration, its fallback LaunchAgent — which would otherwise `open -a /Applications/MobiDeck.app`
+the Electron app at login — and any `.mainApp` item), then quit it, put the last Electron DMG's
+`MobiDeck.app` back into `/Applications` and switch its Start at login on again. The data folder
+works for both.
 
 ## Stage 3: Electron removed from the release channel
 
@@ -99,8 +110,10 @@ Rollback: quit the stable app, put the last Electron DMG's `MobiDeck.app` back i
 - `desktop-companion/` stays in the repository, with `npm test` green, as the behavioural reference
   until phase 7 is done; then it is deleted (plan: "Remaining to retire Electron").
 - `desktop-companion/release` and `dist` are not touched by this switch.
-- Release notes: the switch is in place (same data, same port, same name); Accessibility and Start
-  at login may need to be switched on once more.
+- Release notes: the switch is in place (same data, same port, same name). Accessibility may need
+  to be granted once more (new signature). Start at login carries over: the new app replaces the
+  old login item with its own (it now starts in the menu bar only); if macOS asks, allow
+  "MobiDeck" in System Settings › General › Login Items.
 
 ## Engineering notes
 
@@ -109,7 +122,16 @@ Rollback: quit the stable app, put the last Electron DMG's `MobiDeck.app` back i
   fallback, else the LaunchAgent alone; a development run gets `UnavailableLoginItem`. Enabling with
   SMAppService removes a fallback LaunchAgent left from before; disabling always removes it.
 - Why `SMAppService.agent` and not `.mainApp`: `.mainApp` launches the app without arguments, and
-  the login launch must be tray only. The bundled plist runs `Contents/MacOS/<executable> --at-login`.
+  the login launch must be tray only. The bundled plist runs `Contents/MacOS/mobideck-login-helper
+  launch --at-login`; the helper opens the app with `NSWorkspace.openApplication` (arguments
+  `--at-login`, not activated) and exits. The job must not *be* the app: unregistering a running
+  agent terminates its processes, so the toggle off would quit the app.
+- Labels: the bundled agent is `<bundle ID>.login`, the per-user fallback `<bundle ID>.login.fallback`
+  (apart, so a loaded fallback never blocks `register()`); a phase-6 beta's fallback file under the
+  agent's label is counted and removed on the next change.
+- Stable only: `SmAppServiceLoginItem(legacyMainApp = true)` reads `SMAppService.mainApp`
+  (`legacy-status`), counts it as on, and replaces it on the first settings load
+  (`LoginItem.adoptLegacy`) and on every toggle (`legacy-unregister`).
 - The helper (`desktopApp/packaging/macos/helpers/LoginItemHelper/main.swift`) lives in
   `Contents/MacOS/` so `Bundle.main` is the app; `scripts/mac/embed-login-helper.sh` builds and
   embeds it and the agent plist (packaging pipeline step 2). It must be signed with the app

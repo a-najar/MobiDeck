@@ -29,6 +29,8 @@ internal fun runScript(script: File, vararg args: String, env: Map<String, Strin
         listOf(
             "CSC_NAME", "MOBIDECK_CHANNEL", "MOBIDECK_VERSION", "MOBIDECK_JDK", "MOBIDECK_PORT", "CHECK_PORT", "JAVA_TOOL_OPTIONS",
             "NOTARY_KEYCHAIN_PROFILE", "APPLE_ID", "APPLE_TEAM_ID", "APPLE_APP_SPECIFIC_PASSWORD",
+            "NOTARY_API_KEY", "NOTARY_API_KEY_ID", "NOTARY_API_ISSUER",
+            "MOBIDECK_TEAM_ID", "MOBIDECK_PROVISION_PROFILE", "MOBIDECK_EXTENSION_PROFILE", "MOBIDECK_SIGN_JARS",
         ).forEach(::remove)
         putAll(env)
     }

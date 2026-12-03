@@ -61,14 +61,17 @@ class ReleaseChannelSwitchTest {
     }
 
     @Test
-    fun `both login items start the app with --at-login`() {
+    fun `both login items start the app with --at-login, and the bundled job never is the app`() {
         val template = File(assertNotNull(System.getProperty("mobideck.packagingDir")), "helpers/LoginItemHelper/agent.plist.template").readText()
         val args = Regex("<key>ProgramArguments</key>\\s*<array>(.*?)</array>", RegexOption.DOT_MATCHES_ALL).find(template)!!.groupValues[1]
-        assertEquals(listOf("@EXECUTABLE@", AT_LOGIN_ARGUMENT), Regex("<string>(.*?)</string>").findAll(args).map { it.groupValues[1] }.toList())
-        assertTrue("<string>Contents/MacOS/@EXECUTABLE@</string>" in template, "BundleProgram is relative to the bundle")
+        // The job runs the login helper, which opens the app through LaunchServices and exits: unregistering
+        // the job (Start at login off) must not terminate the running app (review finding, phase 6).
+        assertEquals(listOf("@HELPER@", "launch", AT_LOGIN_ARGUMENT), Regex("<string>(.*?)</string>").findAll(args).map { it.groupValues[1] }.toList())
+        assertTrue("<string>Contents/MacOS/@HELPER@</string>" in template, "BundleProgram is the helper, relative to the bundle")
+        assertFalse("@EXECUTABLE@" in template)
         assertTrue("<string>@LABEL@</string>" in template)
         assertTrue("<string>@BUNDLE_ID@</string>" in template)
 
-        assertTrue("<string>$AT_LOGIN_ARGUMENT</string>" in launchAgentPlist(ReleaseChannel.Beta.loginItemLabel, "/Applications/MobiDeck Beta.app"))
+        assertTrue("<string>$AT_LOGIN_ARGUMENT</string>" in launchAgentPlist(ReleaseChannel.Beta.fallbackLoginItemLabel, "/Applications/MobiDeck Beta.app"))
     }
 }

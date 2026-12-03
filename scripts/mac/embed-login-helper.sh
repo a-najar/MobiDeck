@@ -8,7 +8,9 @@
 #   Contents/MacOS/mobideck-login-helper                 (Bundle.main = the app, for SMAppService)
 #   Contents/Library/LaunchAgents/<CFBundleIdentifier>.login.plist
 #                                                        (the agent SMAppService.agent registers: it
-#                                                         runs Contents/MacOS/<CFBundleExecutable> --at-login)
+#                                                         runs `mobideck-login-helper launch --at-login`,
+#                                                         which opens the app through LaunchServices and
+#                                                         exits, so the job never owns the app's process)
 # The label is <bundle ID>.login, as ReleaseChannel.loginItemLabel; the app's SmAppServiceLoginItem
 # looks for exactly that file name.
 #
@@ -79,13 +81,13 @@ install -m 0755 "$OUT/$HELPER_NAME" "$APP/Contents/MacOS/$HELPER_NAME"
 xml_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 sed_escape() { sed -e 's/[\/&|]/\\&/g'; }
 label_x="$(printf '%s' "$LABEL" | xml_escape | sed_escape)"
-exe_x="$(printf '%s' "$EXECUTABLE" | xml_escape | sed_escape)"
+helper_x="$(printf '%s' "$HELPER_NAME" | xml_escape | sed_escape)"
 id_x="$(printf '%s' "$BUNDLE_ID" | xml_escape | sed_escape)"
 
 AGENTS="$APP/Contents/Library/LaunchAgents"
 mkdir -p "$AGENTS"
 AGENT_PLIST="$AGENTS/$LABEL.plist"
-sed -e "s|@LABEL@|$label_x|g" -e "s|@EXECUTABLE@|$exe_x|g" -e "s|@BUNDLE_ID@|$id_x|g" \
+sed -e "s|@LABEL@|$label_x|g" -e "s|@HELPER@|$helper_x|g" -e "s|@BUNDLE_ID@|$id_x|g" \
   "$SRC/agent.plist.template" > "$AGENT_PLIST"
 chmod 0644 "$AGENT_PLIST"
 plutil -lint -s "$AGENT_PLIST" || die "generated an invalid plist: $AGENT_PLIST"

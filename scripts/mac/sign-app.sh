@@ -19,7 +19,9 @@
 # Env:
 #   CSC_NAME                    signing identity (e.g. "Developer ID Application: … (TEAMID)").
 #                               Unset = ad-hoc ("-"): fine locally, cannot activate the Camera Extension.
-#   MOBIDECK_TEAM_ID            team for the extension's app group; default: the "(TEAMID)" in CSC_NAME.
+#   MOBIDECK_TEAM_ID            team for the extension's app group and Mach service name; default: the
+#                               "(TEAMID)" in CSC_NAME. The one place the team is worked out: step 4b
+#                               also writes the extension's CMIOExtensionMachServiceName = <TEAM>.<id>.
 #   MOBIDECK_PROVISION_PROFILE  Developer ID profile with the System Extension capability → copied to
 #                               Contents/embedded.provisionprofile; only then does mobideck-sysext get
 #                               com.apple.developer.system-extension.install (restricted: without a
@@ -119,6 +121,10 @@ for ext in "$APP"/Contents/Library/SystemExtensions/*.systemextension; do
   [[ -d "$ext" ]] || continue
   ext_entitlements="$WORK/camera-extension.entitlements"
   if [[ -n "$TEAM" ]]; then
+    # The sandboxed extension may only register a Mach service inside its app group (<TEAM>.…); the
+    # unsigned build left the prefix empty. Set before signing: Info.plist is sealed by the signature.
+    ext_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ext/Contents/Info.plist")"
+    /usr/libexec/PlistBuddy -c "Set :CMIOExtension:CMIOExtensionMachServiceName $TEAM.$ext_id" "$ext/Contents/Info.plist"
     sed "s/\$(TeamIdentifierPrefix)/$TEAM./g" "$ROOT/mac-camera/CameraExtension/CameraExtension.entitlements" > "$ext_entitlements"
     if [[ -n "${MOBIDECK_EXTENSION_PROFILE:-}" ]]; then cp "$MOBIDECK_EXTENSION_PROFILE" "$ext/Contents/embedded.provisionprofile"; fi
   else

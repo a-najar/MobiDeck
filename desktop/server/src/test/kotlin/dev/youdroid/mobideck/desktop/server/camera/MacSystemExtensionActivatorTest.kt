@@ -76,6 +76,8 @@ class MacSystemExtensionActivatorTest {
         assertEquals(SystemExtensionStatus.Failed("Something odd"), status("{\"state\":\"failed\",\"code\":\"error\",\"detail\":\"Something odd\"}"))
         assertEquals(SystemExtensionStatus.Failed("The camera extension request failed."), status("{\"state\":\"failed\"}"))
         assertIs<SystemExtensionStatus.Failed>(status(null), "no answer is a failure, never a silent no-op")
+        // A helper macOS will not launch never answers: the card points at the route that works, not only "try again".
+        assertTrue("OBS route" in (status(null) as SystemExtensionStatus.Failed).message)
     }
 
     // ---- activator ----

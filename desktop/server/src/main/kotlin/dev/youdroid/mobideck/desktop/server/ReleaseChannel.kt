@@ -26,8 +26,18 @@ enum class ReleaseChannel(
     Stable("stable", "MobiDeck", "dev.youdroid.mobideck.companion", ServerConfig.PROTOCOL_PORT),
     ;
 
-    /** The LaunchAgent label of the login-item fallback (distinct per channel and from Electron's login item). */
+    /**
+     * The label of the login agent bundled in the app (`Contents/Library/LaunchAgents/<label>.plist`,
+     * registered with `SMAppService.agent`); distinct per channel.
+     */
     val loginItemLabel: String get() = "$bundleId.login"
+
+    /**
+     * The label of the per-user fallback LaunchAgent (`~/Library/LaunchAgents/<label>.plist`). Not
+     * [loginItemLabel]: launchd loads that file at every login, and a job already loaded under the
+     * bundled agent's label would make `SMAppService.register()` fail (review finding, phase 6).
+     */
+    val fallbackLoginItemLabel: String get() = "$bundleId.login.fallback"
 
     companion object {
         val DEFAULT = Beta

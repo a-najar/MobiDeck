@@ -12,7 +12,13 @@ import java.util.concurrent.TimeUnit
 // LoginItemHelper, embedded by scripts/mac/embed-login-helper.sh into Contents/MacOS/). It registers
 // the LaunchAgent plist the same script puts in Contents/Library/LaunchAgents/<label>.plist with
 // `SMAppService.agent(plistName:)` — not `.mainApp`, because `.mainApp` launches the app without
-// arguments and the login launch must carry `--at-login` (tray only).
+// arguments and the login launch must carry `--at-login` (tray only). The agent's program is the helper
+// (`launch --at-login`), which opens the app through LaunchServices and exits: were the job the app
+// itself, unregistering it (the toggle off) would terminate the running app.
+//
+// Stable channel only: the Electron app registered "open at login" as `SMAppService.mainApp` under the
+// same bundle ID. [SmAppServiceLoginItem.adoptLegacy] replaces it with the agent, the toggle removes it,
+// and the row counts it as on (it does start the app at login).
 
 /** The helper's file name inside `<app>/Contents/MacOS/` (scripts/mac/embed-login-helper.sh). */
 const val LOGIN_HELPER_NAME = "mobideck-login-helper"
@@ -62,18 +68,25 @@ class SmAppServiceLoginItem(
     /** `<label>.plist` in `Contents/Library/LaunchAgents/`. */
     private val plistName: String,
     private val fallback: LoginItem? = null,
+    /** Stable channel: an Electron-era `SMAppService.mainApp` item may exist under this bundle ID. */
+    private val legacyMainApp: Boolean = false,
 ) : LoginItem {
-    override fun isEnabled(): Boolean = status().let { it == LoginItemStatus.Enabled || it == LoginItemStatus.RequiresApproval }
+    override fun isEnabled(): Boolean = status().isOn()
 
     override fun status(): LoginItemStatus {
         val result = helper.run(listOf(STATUS, plistName))
-        return when (if (result.ok) AgentServiceStatus.parse(result.output) else null) {
+        val agent = when (if (result.ok) AgentServiceStatus.parse(result.output) else null) {
             AgentServiceStatus.Enabled -> LoginItemStatus.Enabled
             AgentServiceStatus.RequiresApproval -> LoginItemStatus.RequiresApproval
             AgentServiceStatus.NotRegistered -> fallback?.status() ?: LoginItemStatus.Disabled
             AgentServiceStatus.NotFound -> fallback?.status() ?: LoginItemStatus.Unavailable(MISSING_AGENT)
             null -> fallback?.status() ?: LoginItemStatus.Unavailable(describe(result))
         }
+        return if (!agent.isOn() && legacyEnabled()) LoginItemStatus.Enabled else agent
+    }
+
+    override fun adoptLegacy() {
+        if (legacyEnabled()) enable()
     }
 
     override fun setEnabled(enabled: Boolean) = if (enabled) enable() else disable()
@@ -90,19 +103,32 @@ class SmAppServiceLoginItem(
             fallback != null -> fallback.setEnabled(true)
             else -> throw IOException(describe(result))
         }
+        // One login launch, ours (tray only): the Electron-era item goes once the agent or fallback is on.
+        removeLegacy()
     }
 
     private fun disable() {
         val result = helper.run(listOf(UNREGISTER, plistName))
         fallback?.setEnabled(false)
+        val legacy = removeLegacy()
         if (!result.ok) throw IOException(describe(result))
+        if (legacy?.ok == false) throw IOException(describe(legacy))
     }
+
+    private fun legacyEnabled(): Boolean = legacyMainApp &&
+        helper.run(listOf(LEGACY_STATUS)).let { it.ok && AgentServiceStatus.parse(it.output) == AgentServiceStatus.Enabled }
+
+    private fun removeLegacy(): LoginHelperResult? = if (legacyMainApp) helper.run(listOf(LEGACY_UNREGISTER)) else null
+
+    private fun LoginItemStatus.isOn() = this == LoginItemStatus.Enabled || this == LoginItemStatus.RequiresApproval
 
     companion object {
         const val STATUS = "status"
         const val REGISTER = "register"
         const val UNREGISTER = "unregister"
         const val OPEN_SETTINGS = "open-settings"
+        const val LEGACY_STATUS = "legacy-status"
+        const val LEGACY_UNREGISTER = "legacy-unregister"
 
         const val MISSING_AGENT = "The login item is missing from the app. Reinstall MobiDeck to use start at login."
 
@@ -147,7 +173,8 @@ const val SM_APP_SERVICE_MIN_MACOS = 13
  * The macOS login item for the app at [executable] (factory; reads only the bundle's structure):
  * - not inside an `.app` (a development run) → [UnavailableLoginItem];
  * - macOS 13+ and the bundle carries the helper and its agent plist → [SmAppServiceLoginItem]
- *   with the per-user LaunchAgent as fallback;
+ *   with the per-user LaunchAgent as fallback (the stable channel also adopts the Electron app's
+ *   `.mainApp` login item);
  * - otherwise the per-user [LaunchAgentLoginItem] alone.
  */
 fun macLoginItem(
@@ -158,13 +185,13 @@ fun macLoginItem(
     helperAt: (Path) -> LoginHelper = { ProcessLoginHelper(it) },
 ): LoginItem {
     val bundle = LaunchAgentLoginItem.appBundleOf(executable) ?: return UnavailableLoginItem(LaunchAgentLoginItem.DEV_RUN_MESSAGE)
-    val launchAgent = LaunchAgentLoginItem(LaunchAgentLoginItem.agentFileFor(userHome, channel), bundle)
+    val launchAgent = LaunchAgentLoginItem.forChannel(userHome, channel, bundle)
     val contents = Paths.get(bundle, "Contents")
     val helper = contents.resolve("MacOS").resolve(LOGIN_HELPER_NAME)
     val plistName = "${channel.loginItemLabel}.plist"
     val bundled = Files.isExecutable(helper) && Files.isRegularFile(contents.resolve("Library/LaunchAgents").resolve(plistName))
     return if (bundled && macOsMajor(osVersion) >= SM_APP_SERVICE_MIN_MACOS) {
-        SmAppServiceLoginItem(helperAt(helper), plistName, fallback = launchAgent)
+        SmAppServiceLoginItem(helperAt(helper), plistName, fallback = launchAgent, legacyMainApp = channel == ReleaseChannel.Stable)
     } else {
         launchAgent
     }

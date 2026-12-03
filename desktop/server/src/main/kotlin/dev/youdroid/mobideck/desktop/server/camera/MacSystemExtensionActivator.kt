@@ -77,7 +77,9 @@ object SystemExtensionReplies {
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     fun status(reply: HelperReply?, appName: String): SystemExtensionStatus {
-        if (reply == null) return SystemExtensionStatus.Failed("The camera extension helper did not answer. Try again.")
+        // No answer: a hang, a crash, or macOS refusing to launch the helper (e.g. a signature its
+        // provisioning profile does not cover; follow-up D34). "Try again" alone could loop.
+        if (reply == null) return SystemExtensionStatus.Failed(NO_ANSWER)
         return when (reply.state) {
             "active" -> SystemExtensionStatus.Active
             "needs-approval" -> SystemExtensionStatus.NeedsApproval
@@ -114,6 +116,8 @@ object SystemExtensionReplies {
     )
 
     private fun String?.suffix() = if (isNullOrBlank()) "." else ": $this"
+
+    const val NO_ANSWER = "The camera extension helper did not answer. Try again; if it keeps failing, the OBS route below works without it."
 }
 
 /**

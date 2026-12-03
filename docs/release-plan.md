@@ -118,11 +118,26 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   freezes the window, clear vs. decode race, disclosure semantics). Checked with the harness (fake
   extension + MJPEG on dev ports) and the Android emulator's camera, the iOS simulator up to Webcam
   mode; gates: `:desktop:server:test` 910, `:desktopApp:test` 284, shared and phone suites green, `npm test` 933. Checks that need the user's Mac: `docs/final-test-plan.md` (D29).
-- **Next: phase 6** (packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
-  embedding, login item, beta side by side, then the switch to 7710) — 3–5 days; then phase 7
-  (Windows), roughly 1½–2½ weeks in all before Electron retires.
-  Checklist: "Remaining to retire Electron" in the plan; open follow-ups D2, D7, D8, D10, D11,
-  D13–D32 there (D16, D17, D19, D22, D27, D29, D32 block the switch).
+- **Phase 6 done, agent side (2026-12-04)** on `feat/mobideck-desktop-p6`: macOS packaging of the
+  Compose companion — `scripts/package-mac.sh` (jpackage + jlinked runtime, AppCDS archive built after
+  the jars are signed, Info.plist usage strings, ULMO DMG of 71 MB), `sign-app.sh` (inside-out,
+  hardened runtime, entitlements), `notarize-mac.sh` (keychain profile or API key, no secret on argv),
+  the Camera Extension and its activator embedded with a Webcam-card status row, start at login
+  through `SMAppService.agent` (the job is a small helper that opens the app, so switching it off
+  never quits the app; LaunchAgent fallback; the stable build adopts the Electron app's login item),
+  tray-only login start, one copy, the migration note and the stable channel (Electron's name, bundle
+  ID and 7710) with the `switch-over.md` runbook. Two reviews' fixes applied (login job, Electron
+  login item, fallback label, the extension's team-prefixed Mach service name, bundle checks,
+  notarization credentials, runbook rollbacks). Checked ad hoc end to end: DMG mounted read-only,
+  packaged launcher `--headless --no-os` paired with the Android emulator by deep link; gates:
+  `:desktop:server:test` 962, `:desktopApp:test` 358, shared and phone suites green, `npm test` 933.
+  **Needs the user** (`docs/final-test-plan.md`, D34–D37): Developer ID signing and notarization,
+  the real Camera Extension activation, SMAppService approval and the login checks, then the stable
+  switch.
+- **Next: phase 7** (Windows: MSI, PowerShell edges, firewall rule, `HKCU\…\Run`, a Windows pass of
+  every phase) — 3–5 days; then `desktop-companion/` is deleted. Checklist: "Remaining to retire
+  Electron" in the plan; open follow-ups D2, D7, D8, D10, D11, D13–D37 there (D16, D17, D19, D22,
+  D27, D29, D32, D34, D35 block the switch).
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

@@ -10,10 +10,9 @@
 # is step 4 (scripts/mac/sign-app.sh), so everything is copied UNSIGNED here: the extension is built
 # with CODE_SIGNING_ALLOWED=NO, which is enough for structure checks.
 #
-# Env:
-#   MOBIDECK_TEAM_ID   the Developer ID team (e.g. 9647KTC422). Sets the extension's
-#                      CMIOExtensionMachServiceName to "<TEAM>.<bundle id>" (its sandbox needs the team
-#                      prefix; Xcode fills it in only when it signs). Unset = an ad-hoc structure build.
+# The extension's CMIOExtensionMachServiceName needs the team prefix ("<TEAM>.<bundle id>": its sandbox
+# may only register names in its app group). Xcode fills $(TeamIdentifierPrefix) in only when it signs,
+# so it is left empty here; scripts/mac/sign-app.sh sets it from the same team it signs with.
 #
 # Idempotent (replaces what it copied before); writes only inside the .app and desktopApp/build/.
 # Never submits an activation request: the helper's only run here is --self-test (no OS calls).
@@ -79,10 +78,6 @@ dest="$APP/Contents/Library/SystemExtensions"
 mkdir -p "$dest"
 rm -rf "$dest/$EXT_ID.systemextension"
 ditto "$BUILT" "$dest/$EXT_ID.systemextension"
-if [[ -n "${MOBIDECK_TEAM_ID:-}" ]]; then
-  $PLISTBUDDY -c "Set :CMIOExtension:CMIOExtensionMachServiceName $MOBIDECK_TEAM_ID.$EXT_ID" \
-    "$dest/$EXT_ID.systemextension/Contents/Info.plist"
-fi
 install -m 0755 "$WORK/mobideck-sysext" "$APP/Contents/MacOS/mobideck-sysext"
 
 log "embedded $EXT_ID ($( $PLISTBUDDY -c 'Print :CFBundleShortVersionString' "$plist" ) build $( $PLISTBUDDY -c 'Print :CFBundleVersion' "$plist" )) and mobideck-sysext ($archs) in $APP"

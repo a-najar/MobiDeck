@@ -101,6 +101,13 @@ interface LoginItem {
 
     /** Phase 6 LOGIN-SWITCH: opens System Settings › General › Login Items, where a [LoginItemStatus.RequiresApproval] item is allowed. */
     fun openApprovalSettings() = Unit
+
+    /**
+     * Phase 6 switch-over: takes over a login item an earlier app left under this app's identity (the
+     * Electron app's `SMAppService.mainApp` item for the stable bundle ID), so the app starts at login
+     * once, tray only. Idempotent; a no-op when there is none. Called once at start, on the IO dispatcher.
+     */
+    fun adoptLegacy() = Unit
 }
 
 /** What the Settings "Start at login" row shows (phase 6). */

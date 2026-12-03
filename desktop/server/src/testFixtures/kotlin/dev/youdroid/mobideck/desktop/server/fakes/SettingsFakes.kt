@@ -145,6 +145,14 @@ class FakeLoginItem(
         approvalSettingsOpened++
         if (approveWhenOpened) approvalNeeded = false
     }
+
+    /** How often [adoptLegacy] ran. */
+    var legacyAdoptions = 0
+        private set
+
+    override fun adoptLegacy() {
+        legacyAdoptions++
+    }
 }
 
 /**
@@ -159,6 +167,8 @@ class FakeLoginHelper(
     var approvalNeeded: Boolean = false,
     /** When set, every run answers this instead (a broken helper). */
     var broken: LoginHelperResult? = null,
+    /** `SMAppService.mainApp`'s status word: the Electron app's "open at login" under the same bundle ID. */
+    var legacy: AgentServiceStatus = AgentServiceStatus.NotRegistered,
 ) : LoginHelper {
     val runs = mutableListOf<List<String>>()
 
@@ -173,6 +183,8 @@ class FakeLoginHelper(
             }
             SmAppServiceLoginItem.UNREGISTER -> LoginHelperResult(0).also { state = AgentServiceStatus.NotRegistered }
             SmAppServiceLoginItem.OPEN_SETTINGS -> LoginHelperResult(0)
+            SmAppServiceLoginItem.LEGACY_STATUS -> LoginHelperResult(0, legacy.word)
+            SmAppServiceLoginItem.LEGACY_UNREGISTER -> LoginHelperResult(0).also { legacy = AgentServiceStatus.NotRegistered }
             else -> LoginHelperResult(64, error = "usage")
         }
     }

@@ -4,11 +4,16 @@
 <dict>
   <key>Label</key>
   <string>@LABEL@</string>
+  <!-- The job is the login helper, not the app: `launch` asks LaunchServices to open the app and
+       exits, so the app is never a process of this job. Unregistering the job (Start at login off,
+       or off in System Settings › Login Items) then cannot terminate the running app, and
+       LaunchServices keeps a single copy. -->
   <key>BundleProgram</key>
-  <string>Contents/MacOS/@EXECUTABLE@</string>
+  <string>Contents/MacOS/@HELPER@</string>
   <key>ProgramArguments</key>
   <array>
-    <string>@EXECUTABLE@</string>
+    <string>@HELPER@</string>
+    <string>launch</string>
     <string>--at-login</string>
   </array>
   <key>AssociatedBundleIdentifiers</key>

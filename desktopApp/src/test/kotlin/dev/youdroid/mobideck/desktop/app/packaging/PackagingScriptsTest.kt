@@ -102,21 +102,38 @@ class PackagingScriptsTest {
     @Test
     fun `notarizing needs credentials and names the missing ones`() {
         val dmg = File(dir, "MobiDeck-Beta-1.0.0-arm64.dmg").apply { writeText("dmg") }
-        val run = notarize(dmg.absolutePath, "--plan", env = mapOf("APPLE_ID" to "dev@example.com"))
-        assertEquals(2, run.exit, run.output)
-        assertContains(run.output, "missing: APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD")
+        val none = notarize(dmg.absolutePath, "--plan")
+        assertEquals(2, none.exit, none.output)
+        assertContains(none.output, "xcrun notarytool store-credentials mobideck-notary")
+
+        val partial = notarize(dmg.absolutePath, "--plan", env = mapOf("NOTARY_API_KEY_ID" to "ABC123"))
+        assertEquals(2, partial.exit, partial.output)
+        assertContains(partial.output, "missing: NOTARY_API_KEY NOTARY_API_ISSUER")
     }
 
     @Test
-    fun `a DMG is submitted and stapled as is, the password never printed`() {
+    fun `an app-specific password is never put on a command line`() {
         val dmg = File(dir, "MobiDeck-Beta-1.0.0-arm64.dmg").apply { writeText("dmg") }
         val env = mapOf("APPLE_ID" to "dev@example.com", "APPLE_TEAM_ID" to "TEAM123456", "APPLE_APP_SPECIFIC_PASSWORD" to "abcd-efgh-ijkl-mnop")
         val run = notarize(dmg.absolutePath, "--plan", env = env)
-        assertEquals(0, run.exit, run.output)
-        assertContains(run.output, "xcrun notarytool submit \"${dmg.absolutePath}\" --apple-id dev@example.com --team-id TEAM123456 --password ******** --wait")
-        assertContains(run.output, "xcrun stapler staple \"${dmg.absolutePath}\"")
+        assertEquals(2, run.exit, run.output)
+        assertContains(run.output, "APPLE_APP_SPECIFIC_PASSWORD is not used")
         assertFalse("abcd-efgh" in run.output)
+        assertFalse("--password" in run.output)
+    }
+
+    @Test
+    fun `a DMG is submitted and stapled as is, with an API key passed as its file`() {
+        val dmg = File(dir, "MobiDeck-Beta-1.0.0-arm64.dmg").apply { writeText("dmg") }
+        val key = File(dir, "AuthKey_ABC123.p8").apply { writeText("-----BEGIN PRIVATE KEY-----") }
+        val env = mapOf("NOTARY_API_KEY" to key.absolutePath, "NOTARY_API_KEY_ID" to "ABC123", "NOTARY_API_ISSUER" to "issuer-uuid")
+        val run = notarize(dmg.absolutePath, "--plan", env = env)
+        assertEquals(0, run.exit, run.output)
+        assertContains(run.output, "xcrun notarytool submit \"${dmg.absolutePath}\" --key ${key.absolutePath} --key-id ABC123 --issuer issuer-uuid --wait")
+        assertContains(run.output, "xcrun stapler staple \"${dmg.absolutePath}\"")
+        assertFalse("PRIVATE KEY" in run.output)
         assertFalse("ditto" in run.output)
+        assertEquals(2, notarize(dmg.absolutePath, "--plan", env = env + ("NOTARY_API_KEY" to File(dir, "missing.p8").absolutePath)).exit)
     }
 
     @Test

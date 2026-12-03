@@ -36,6 +36,9 @@ class StoreSettingsApi(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : SettingsApi {
     private val lock = Mutex()
+
+    /** [LoginItem.adoptLegacy] runs on the first [load] only. */
+    private var legacyAdopted = false
     private val mutableSettings = MutableStateFlow(DesktopSettings())
     override val settings: StateFlow<DesktopSettings> = mutableSettings.asStateFlow()
 
@@ -45,6 +48,10 @@ class StoreSettingsApi(
     override suspend fun load() = withContext(io) {
         lock.withLock {
             val loaded = loadSettings(store)
+            if (!legacyAdopted) {
+                legacyAdopted = true
+                runCatching { loginItem.adoptLegacy() } // the row then shows what is left
+            }
             val login = readLoginItem()
             mutableSettings.value = DesktopSettings(
                 remoteInputEnabled = loaded.settings.remoteInput.enabled,

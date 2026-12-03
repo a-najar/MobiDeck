@@ -1449,6 +1449,58 @@ LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.k
       4.76 s to "listening" on the first run from a fresh mount, then 0.32-0.36 s (5 runs). The
       Android emulator paired by the `mobideck://pair` deep link (10.0.2.2:7745) and its key presses
       were logged as dry runs; no osascript / helper process spawned.
+- [x] REVIEW FIXES (two reviews, 2026-12-04). Fixed, with tests:
+      (1) **The login job no longer is the app**: `agent.plist.template` runs
+      `mobideck-login-helper launch --at-login`; the helper opens the app with
+      `NSWorkspace.openApplication` (not activated, `--at-login`) and exits, so unregistering the job
+      (toggle off, or off in System Settings) can't terminate the running app, and LaunchServices
+      keeps one copy. (2) **Electron's `SMAppService.mainApp` item under the stable bundle ID**: new
+      helper commands `legacy-status` / `legacy-unregister`; `SmAppServiceLoginItem(legacyMainApp =
+      true)` for stable counts it as on, replaces it on the first settings load (`LoginItem.adoptLegacy`)
+      and on every toggle; a failed registration without fallback leaves it alone. (3) **Separate
+      fallback label** `<bundleId>.login.fallback` (`ReleaseChannel.fallbackLoginItemLabel`); a file a
+      phase-6 beta wrote under the agent's label counts as on and is removed on any change.
+      (4) **Team prefix on the extension's Mach service**: `sign-app.sh` step 4b sets
+      `CMIOExtensionMachServiceName = <TEAM>.<id>` from the team it signs with (one place;
+      `embed-camera-extension.sh` no longer reads `MOBIDECK_TEAM_ID`); `check-mac-bundle.sh` fails a
+      team-signed bundle without it (`--team`, else the signature's TeamIdentifier). (5)
+      `check-mac-bundle.sh` checks the login helper and the agent plist (Label, BundleProgram,
+      `launch --at-login`, bundle ID); `EmbedScriptsTest` runs the real `embed-login-helper.sh` and
+      `sign-app.sh` (stand-in `codesign`) on fake bundles. (6) `notarize-mac.sh` never puts a secret on
+      argv: keychain profile or App Store Connect API key (`NOTARY_API_KEY*`); an
+      `APPLE_APP_SPECIFIC_PASSWORD` is refused. (7) Docs: rollbacks start with Start at login off, the
+      stable dry run uses `--no-os`, release notes say the login item carries over. (8) A helper that
+      never answers (e.g. killed by AMFI) now points at the OBS route on the Webcam card.
+      Deferred: the `mobideck-sysext` restricted-entitlement structure (D34; needs a Developer ID build
+      to decide). Gates: server 962, app 358, `npm test` 933, shared / phone suites green; packaged
+      e2e again (ad hoc, DMG 71 MB, mounted read-only, bundle check `--run` 0.41 s, launcher
+      `--headless start --no-os` on 7745, Android paired by deep link, two presses logged as dry runs,
+      no osascript / helper processes).
+
+## Phase 6 status (2026-12-04): done (agent side)
+
+Everything an agent can do without the user's identity or Mac permissions is done and reviewed:
+ad-hoc DMG pipeline, signing order, embedded Camera Extension and login helper, start at login, the
+migration note and the stable channel. What remains is the user's (`final-test-plan.md`, phase 6
+sections): Developer ID signing + notarization, the real extension activation (and D34), the
+SMAppService registration and the login / toggle-off / stable-takeover checks, then the switch itself
+(`switch-over.md` stages 2-3).
+
+## Next: phase 7 — Windows
+
+Branch `feat/mobideck-desktop-p7` off `feat/mobideck-desktop-p6`. Reference: `desktop-companion/`
+(`electron-builder` Windows config, `src/**/win*`, the PowerShell helpers).
+
+1. jpackage MSI (per-user install, `%LOCALAPPDATA%`), the same build-time channel (beta side by side
+   with the Electron app on 7711), JVM options as on macOS (D20, D26), AppCDS if it pays off.
+2. Windows OS edges behind the existing ports, each with its dry-run fake: PowerShell key presses /
+   media keys / text, clipboard history reader, foreground app, volume / brightness readers,
+   installed apps; the remote-input helper.
+3. Firewall rule for the server port (installer custom action or first-run prompt), mDNS on Windows.
+4. Start at login through `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`LoginItem`
+   already has the port; `--at-login` tray-only), one copy (`FileInstanceLock`).
+5. A Windows pass of every phase's checks (a Windows VM or the user's PC), Authenticode signing
+   (the user's certificate), then the Windows switch and deleting `desktop-companion/`.
 
 ## Remaining to retire Electron
 
@@ -1462,20 +1514,23 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
 - [x] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
       Webcam" window (done 2026-12-03, review fixes applied; the real Camera Extension and OBS checks
       are in `docs/final-test-plan.md`).
-- [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
-      embedding, LaunchAgent from the bundle, beta side by side, then the switch to 7710 and the
-      real bundle id — 3–5 days
-      (signing and notarization round trips dominate).
+- [x] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization script, Camera Extension
+      embedding, start at login from the bundle, migration note, stable channel (agent side done
+      2026-12-04, review fixes applied). Left for the user: Developer ID signing + notarization, the
+      real extension activation (D34), the login-item checks, then the switch (`switch-over.md`)
+      — about 1 day of round trips on the user's Mac.
 - [ ] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, a Windows pass of
       every phase — 3–5 days; then delete `desktop-companion/` — ½ day.
 - [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
       tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
       the pairing pause), D22 (drag and drop onto Transfers), D27 (the phase-4 hand checks in
       `final-test-plan.md`), D29 (the phase-5 hand checks: real Camera Extension, OBS, the window
-      on screen, a real phone camera), D32 (the webcam window's memory over a long call).
+      on screen, a real phone camera), D32 (the webcam window's memory over a long call), D34 (the
+      camera activation helper under a Developer ID signature), D35 (the phase-6 hand checks:
+      notarization, SMAppService, the stable takeover of the Electron login item).
       D1, D5, D9, D12 are done.
 
-Total: roughly 1½–2½ weeks of focused work left (phases 6–7).
+Total: roughly 1–1½ weeks of focused work left (the phase-6 user checks and phase 7).
 
 ## Follow-ups
 
@@ -1564,3 +1619,24 @@ Total: roughly 1½–2½ weeks of focused work left (phases 6–7).
   hung for 20 minutes. Nothing under /etc is user-writable, so nothing was lost. It now deletes
   without following links. Never use `deleteRecursively` on a tree that holds symlinks to outside
   folders; `AppDiscoveryTest`'s links point inside its own temp folder.
+- **D34** `mobideck-sysext` (the Camera Extension activator) is a bare executable in `Contents/MacOS`
+  signed with the restricted `com.apple.developer.system-extension.install`. AMFI only honours a
+  restricted entitlement a provisioning profile authorizes, and the app's
+  `Contents/embedded.provisionprofile` likely does not cover a secondary executable (no
+  `application-identifier` / `team-identifier`, identifier `<bundleId>.sysext`): macOS may kill it
+  at launch, and the card then says "did not answer … the OBS route below works without it".
+  Check on the first Developer ID build (`final-test-plan.md`); if it is killed, move the activator
+  into an app-like helper bundle (`Contents/Library/Helpers/MobiDeck Camera Installer.app`, its own
+  profile and those entitlements, the extension in *its* `Contents/Library/SystemExtensions`) or
+  issue the request from the launcher itself. Only `CameraSystemExtension.helperIn` changes on the
+  Kotlin side. Deferred from the phase-6 review: unverifiable without the user's identity.
+- **D35** Phase-6 checks that need the user's identity or Mac: Developer ID signing, notarization
+  (keychain profile or API key), the extension activation, SMAppService registration, the login
+  launch and toggle-off in a copy started at login, the stable takeover of the Electron `.mainApp`
+  item (and whether the helper may unregister `.mainApp` for the bundle), the rollbacks, mDNS of the
+  packaged app: `docs/final-test-plan.md`.
+- **D36** Only an arm64 DMG was built; an x86_64 (or universal) DMG needs an x86_64 JDK for jpackage
+  / jlink and a separate AppCDS dump (archives are per-arch).
+- **D37** Whether the AppCDS archive maps under a Developer ID hardened runtime, and whether the
+  4.8 s first start from a freshly mounted DMG repeats on the first launch of the installed,
+  notarized app (Gatekeeper's first assessment).

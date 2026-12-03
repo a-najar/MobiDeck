@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks a packaged MobiDeck desktop app (phase 6, PACKAGING). Read-only unless --run is given.
 #
-#   scripts/check-mac-bundle.sh <App.app> [--channel beta|stable] [--version X.Y.Z] [--skip-signature] [--run]
+#   scripts/check-mac-bundle.sh <App.app> [--channel beta|stable] [--version X.Y.Z] [--team TEAMID] [--skip-signature] [--run]
 #
 # - Info.plist: name, executable and bundle ID agree with the build-info.properties baked into the app
 #   (generated from -Pmobideck.channel, which BuildInfoTest ties to ReleaseChannel); LSUIElement; the
@@ -10,6 +10,11 @@
 # - Launcher .cfg: --enable-native-access=ALL-UNNAMED (D20), an -Xmx (D26), the AppCDS archive named
 #   exactly when it is there, and no absolute path (everything through $APPDIR: no file outside the bundle).
 # - Runtime: the jlink modules the app needs. No symlink that leaves the bundle.
+# - Start at login (LOGIN-SWITCH): Contents/MacOS/mobideck-login-helper and the agent plist
+#   Contents/Library/LaunchAgents/<bundle ID>.login.plist (the name SmAppServiceLoginItem looks for):
+#   its Label, BundleProgram = the helper, ProgramArguments = helper launch --at-login, the bundle ID.
+# - Camera Extension, when embedded: on a team-signed bundle its CMIOExtensionMachServiceName starts with
+#   the team (the team from --team, else from the app's signature; ad-hoc: noted, not checked).
 # - Signature: codesign --verify --deep --strict (any identity, ad-hoc included) unless --skip-signature.
 # - --run: the headless check. The bundle's executable with --headless start --no-os (every OS edge off, no mDNS), a temp
 #   MOBIDECK_HOME (seeded with a deck without openApp keys, so no osascript icon lookups), camera ports
@@ -19,13 +24,14 @@
 # Prints "ok: …" / "FAIL: …" lines; exits 1 if any check failed, 2 on bad usage.
 set -uo pipefail
 
-usage() { echo "usage: $0 <App.app> [--channel beta|stable] [--version X.Y.Z] [--skip-signature] [--run]" >&2; exit 2; }
+usage() { echo "usage: $0 <App.app> [--channel beta|stable] [--version X.Y.Z] [--team TEAMID] [--skip-signature] [--run]" >&2; exit 2; }
 
-APP="" CHANNEL="" VERSION="" SKIP_SIGNATURE=0 RUN=0
+APP="" CHANNEL="" VERSION="" TEAM="" SKIP_SIGNATURE=0 RUN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --channel) [ $# -ge 2 ] || usage; CHANNEL="$2"; shift 2 ;;
     --version) [ $# -ge 2 ] || usage; VERSION="$2"; shift 2 ;;
+    --team) [ $# -ge 2 ] || usage; TEAM="$2"; shift 2 ;;
     --skip-signature) SKIP_SIGNATURE=1; shift ;;
     --run) RUN=1; shift ;;
     -*) usage ;;
@@ -116,6 +122,39 @@ while IFS= read -r -d '' link; do
   case "$target" in "$APP_REAL"|"$APP_REAL"/*) ;; *) OUTSIDE="$OUTSIDE $link" ;; esac
 done < <(find "$APP" -type l -print0)
 check "no symlink leaves the bundle" test -z "$OUTSIDE"
+
+# ---- start at login (the bundled agent SMAppService registers) ----
+LOGIN_HELPER="mobideck-login-helper"
+check "login helper Contents/MacOS/$LOGIN_HELPER" test -x "$CONTENTS/MacOS/$LOGIN_HELPER"
+AGENT="$CONTENTS/Library/LaunchAgents/$BUNDLE_ID.login.plist"
+if [ -f "$AGENT" ]; then
+  agent() { /usr/bin/plutil -extract "$1" raw -o - "$AGENT" 2>/dev/null; }
+  check "login agent plist is valid" /usr/bin/plutil -lint -s "$AGENT"
+  check "login agent Label = $BUNDLE_ID.login" test "$(agent Label)" = "$BUNDLE_ID.login"
+  check "login agent BundleProgram = Contents/MacOS/$LOGIN_HELPER" test "$(agent BundleProgram)" = "Contents/MacOS/$LOGIN_HELPER"
+  AGENT_ARGS="$(agent ProgramArguments.0) $(agent ProgramArguments.1) $(agent ProgramArguments.2)|$(agent ProgramArguments.3)"
+  check "login agent runs $LOGIN_HELPER launch --at-login" test "$AGENT_ARGS" = "$LOGIN_HELPER launch --at-login|"
+  check "login agent AssociatedBundleIdentifiers = $BUNDLE_ID" test "$(agent AssociatedBundleIdentifiers.0)" = "$BUNDLE_ID"
+else
+  fail "login agent Contents/Library/LaunchAgents/$BUNDLE_ID.login.plist"
+fi
+
+# ---- camera extension ----
+EXTENSION="$CONTENTS/Library/SystemExtensions/dev.youdroid.mobideck.camera.extension.systemextension"
+if [ -d "$EXTENSION" ]; then
+  MACH_NAME="$(/usr/bin/plutil -extract CMIOExtension.CMIOExtensionMachServiceName raw -o - "$EXTENSION/Contents/Info.plist" 2>/dev/null)"
+  if [ -z "$TEAM" ] && [ "$SKIP_SIGNATURE" = 0 ]; then
+    TEAM="$(/usr/bin/codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -n 1)"
+    [ "$TEAM" != "not set" ] || TEAM=""
+  fi
+  if [ -n "$TEAM" ]; then
+    check "camera extension Mach service $MACH_NAME starts with the team $TEAM" test "${MACH_NAME#"$TEAM".}" != "$MACH_NAME"
+  else
+    echo "note: camera extension Mach service $MACH_NAME not checked (no team: ad-hoc build)"
+  fi
+else
+  echo "note: no camera extension embedded"
+fi
 
 # ---- signature ----
 if [ "$SKIP_SIGNATURE" = 1 ]; then

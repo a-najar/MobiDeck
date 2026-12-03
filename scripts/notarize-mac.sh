@@ -4,15 +4,19 @@
 #
 #   scripts/notarize-mac.sh <MobiDeck Beta.app | file.dmg> [--plan]
 #
-# Credentials, from the environment (never arguments, never written anywhere):
-#   NOTARY_KEYCHAIN_PROFILE   a profile saved with `xcrun notarytool store-credentials` (preferred), or
-#   APPLE_ID + APPLE_TEAM_ID + APPLE_APP_SPECIFIC_PASSWORD   (the names electron-builder uses; the
-#                             password is an app-specific password from appleid.apple.com).
+# Credentials, from the environment; no secret is ever put on a command line (argv is readable by every
+# local process with `ps` for the whole `--wait`, which takes minutes):
+#   NOTARY_KEYCHAIN_PROFILE   a profile saved once with
+#                               xcrun notarytool store-credentials mobideck-notary --apple-id <id> --team-id <team>
+#                             (it asks for the app-specific password itself and keeps it in the keychain), or
+#   NOTARY_API_KEY + NOTARY_API_KEY_ID + NOTARY_API_ISSUER   an App Store Connect API key: the .p8 file's
+#                             path, its key ID and the issuer ID (only the path is passed on).
+# APPLE_APP_SPECIFIC_PASSWORD (electron-builder's way) is refused: notarytool would only take it as an argument.
 #
 # An .app is zipped (ditto --keepParent) into desktopApp/build/packaging/notarize/, submitted, and the
 # ticket stapled to the .app; a .dmg is submitted and stapled as is. `notarytool submit --wait` blocks
 # until Apple answers; a rejection prints the notary log and exits 1. --plan prints the commands
-# (password masked) and runs nothing.
+# and runs nothing.
 set -euo pipefail
 
 usage() { echo "usage: $0 <App.app | file.dmg> [--plan]" >&2; exit 2; }
@@ -33,17 +37,24 @@ esac
 
 if [ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
   AUTH=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
-  AUTH_SHOWN="--keychain-profile $NOTARY_KEYCHAIN_PROFILE"
-else
+elif [ -n "${NOTARY_API_KEY:-}${NOTARY_API_KEY_ID:-}${NOTARY_API_ISSUER:-}" ]; then
   missing=()
-  for var in APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD; do [ -n "${!var:-}" ] || missing+=("$var"); done
+  for var in NOTARY_API_KEY NOTARY_API_KEY_ID NOTARY_API_ISSUER; do [ -n "${!var:-}" ] || missing+=("$var"); done
   if [ ${#missing[@]} -gt 0 ]; then
-    echo "notarize-mac: set NOTARY_KEYCHAIN_PROFILE, or APPLE_ID, APPLE_TEAM_ID and APPLE_APP_SPECIFIC_PASSWORD (missing: ${missing[*]})." >&2
+    echo "notarize-mac: an App Store Connect API key needs NOTARY_API_KEY, NOTARY_API_KEY_ID and NOTARY_API_ISSUER (missing: ${missing[*]})." >&2
     exit 2
   fi
-  AUTH=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD")
-  AUTH_SHOWN="--apple-id $APPLE_ID --team-id $APPLE_TEAM_ID --password ********"
+  [ -f "$NOTARY_API_KEY" ] || { echo "notarize-mac: NOTARY_API_KEY is not a file: $NOTARY_API_KEY" >&2; exit 2; }
+  AUTH=(--key "$NOTARY_API_KEY" --key-id "$NOTARY_API_KEY_ID" --issuer "$NOTARY_API_ISSUER")
+else
+  if [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]; then
+    echo "notarize-mac: APPLE_APP_SPECIFIC_PASSWORD is not used (notarytool would get it on the command line, visible in ps)." >&2
+  fi
+  echo "notarize-mac: set NOTARY_KEYCHAIN_PROFILE (once: xcrun notarytool store-credentials mobideck-notary --apple-id <id> --team-id <team>)," \
+    "or NOTARY_API_KEY, NOTARY_API_KEY_ID and NOTARY_API_ISSUER." >&2
+  exit 2
 fi
+AUTH_SHOWN="${AUTH[*]}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/desktopApp/build/packaging/notarize"

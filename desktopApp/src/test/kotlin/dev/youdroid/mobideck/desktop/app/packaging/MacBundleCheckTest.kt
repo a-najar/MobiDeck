@@ -172,12 +172,52 @@ class MacBundleCheckTest {
         assertFails(check("--run", env = mapOf("CHECK_PORT" to "7799")), "headless start")
     }
 
+    @Test
+    fun `start at login needs the helper and the bundled agent, and the agent must run the helper`() {
+        File(contents, "MacOS/mobideck-login-helper").delete()
+        assertFails(check(), "login helper Contents/MacOS/mobideck-login-helper")
+
+        writeBundle()
+        File(contents, "Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist").delete()
+        assertFails(check(), "login agent Contents/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist")
+
+        // The pre-review agent: the job WAS the app (unregistering it terminated the running app).
+        writeBundle()
+        val agent = File(contents, "Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist")
+        agent.writeText(
+            agent.readText()
+                .replace("<string>Contents/MacOS/mobideck-login-helper</string>", "<string>Contents/MacOS/MobiDeck Beta</string>")
+                .replace("<string>mobideck-login-helper</string>\n    <string>launch</string>", "<string>MobiDeck Beta</string>"),
+        )
+        val run = check()
+        assertFails(run, "login agent BundleProgram = Contents/MacOS/mobideck-login-helper")
+        assertFails(run, "login agent runs mobideck-login-helper launch --at-login")
+
+        writeBundle()
+        agent.writeText(agent.readText().replace("dev.youdroid.mobideck.companion.beta.login<", "dev.youdroid.mobideck.companion.login<"))
+        assertFails(check(), "login agent Label = dev.youdroid.mobideck.companion.beta.login")
+    }
+
+    @Test
+    fun `a team-signed camera extension's Mach service carries the team prefix`() {
+        writeBundle(extensionMachName = "dev.youdroid.mobideck.camera.extension")
+        assertContains(check().output, "note: camera extension Mach service dev.youdroid.mobideck.camera.extension not checked (no team: ad-hoc build)")
+        assertFails(check("--team", "9647KTC422"), "camera extension Mach service dev.youdroid.mobideck.camera.extension starts with the team 9647KTC422")
+
+        writeBundle(extensionMachName = "9647KTC422.dev.youdroid.mobideck.camera.extension")
+        val run = check("--team", "9647KTC422")
+        assertEquals(0, run.exit, run.output)
+        assertContains(run.output, "ok: camera extension Mach service 9647KTC422.dev.youdroid.mobideck.camera.extension starts with the team 9647KTC422")
+        assertFails(check("--team", "ABCDE12345"), "camera extension Mach service 9647KTC422.dev.youdroid.mobideck.camera.extension starts with the team ABCDE12345")
+    }
+
     private fun writeBundle(
         bundleId: String = "dev.youdroid.mobideck.companion.beta",
         version: String = "1.2.3",
         minimumSystem: String = "13.0",
         fragments: String = PackagingFiles.infoPlistDir.listFiles { f -> f.name.endsWith(".xml") }!!.sortedBy { it.name }.joinToString("\n") { it.readText().trim() },
         archive: Boolean = true,
+        extensionMachName: String? = null,
         modules: String = "java.base java.datatransfer java.xml java.prefs java.desktop java.instrument java.logging java.management java.net.http jdk.crypto.ec jdk.unsupported",
     ) {
         app.deleteRecursively()
@@ -239,5 +279,29 @@ class MacBundleCheckTest {
             zip.closeEntry()
         }
         File(contents, "runtime/Contents/Home/release").writeText("JAVA_VERSION=\"17.0.18\"\nMODULES=\"$modules\"\n")
+        // Start at login: as scripts/mac/embed-login-helper.sh lays it out (EmbedScriptsTest runs the script itself).
+        File(contents, "MacOS/mobideck-login-helper").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
+        File(contents, "Library/LaunchAgents").mkdirs()
+        File(contents, "Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist").writeText(
+            File(PackagingFiles.root, "desktopApp/packaging/macos/helpers/LoginItemHelper/agent.plist.template").readText()
+                .replace("@LABEL@", "dev.youdroid.mobideck.companion.beta.login")
+                .replace("@HELPER@", "mobideck-login-helper")
+                .replace("@BUNDLE_ID@", "dev.youdroid.mobideck.companion.beta"),
+        )
+        if (extensionMachName != null) {
+            val ext = File(contents, "Library/SystemExtensions/dev.youdroid.mobideck.camera.extension.systemextension/Contents").apply { mkdirs() }
+            File(ext, "Info.plist").writeText(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                <plist version="1.0">
+                <dict>
+                <key>CFBundleIdentifier</key><string>dev.youdroid.mobideck.camera.extension</string>
+                <key>CMIOExtension</key><dict><key>CMIOExtensionMachServiceName</key><string>$extensionMachName</string></dict>
+                </dict>
+                </plist>
+                """.trimIndent() + "\n",
+            )
+        }
     }
 }
