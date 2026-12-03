@@ -1062,8 +1062,14 @@ Desktop-only design-system additions stay additive (phone visuals unchanged).
       `MjpegServer` / `MjpegServerStarter`, `CameraEdges`, `WebcamApi`), extension-link framing with
       golden vectors (Kotlin + Node), `FakeCameraExtension` / `FakeCameraExtensionLink` /
       `FakeCameraFeed` / `FakeWebcamApi`, harness camera flags, edge / app slots, merge markers
-- [ ] CAMERA-CORE: camera service, `WebcamApi`, sessions (`camera` feature, `cameraStatus`,
-      `cameraDemand`, JPEG frames, limiters, binary dispatch next to MDX1)
+- [x] CAMERA-CORE: camera service, `WebcamApi`, sessions (`camera` feature, `cameraStatus`,
+      `cameraDemand`, JPEG frames, limiters, binary dispatch next to MDX1). `DefaultCameraService`
+      (service.ts; `status.fps` is the rate as of its last ~1/s refresh), `CompanionWebcam` (survives
+      restarts: an open window is re-registered as demand on the next run), `DeckSessions(camera =, cameraScope =)`
+      (Ktor frame cap 2 MiB with the camera), one camera run per server run in `DesktopCompanion`
+      (`startCamera` after the server is up, `stopCamera` in stop; a failed MJPEG start only warns).
+      Tests: `CameraServiceTest` (10), `ServerCameraTest` (14, real WebSocket + `FakeCameraExtensionLink`),
+      `CompanionWebcamTest` (7, incl. the companion wiring)
 - [ ] CAMERA-IO: extension link (back-off, framing, drop when backed up), MJPEG server, system edges
 - [ ] WEBCAM-UI: Webcam card + view model, "MobiDeck Webcam" window content, screenshots
 - [ ] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports

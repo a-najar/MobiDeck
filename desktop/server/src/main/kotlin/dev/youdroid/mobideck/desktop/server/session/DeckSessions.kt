@@ -3,6 +3,11 @@ package dev.youdroid.mobideck.desktop.server.session
 import dev.youdroid.mobideck.desktop.server.Clock
 import dev.youdroid.mobideck.desktop.server.SystemClock
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.camera.CameraDemand
+import dev.youdroid.mobideck.desktop.server.camera.CameraFacing
+import dev.youdroid.mobideck.desktop.server.camera.CameraLimits
+import dev.youdroid.mobideck.desktop.server.camera.CameraService
+import dev.youdroid.mobideck.desktop.server.camera.CameraSource
 import dev.youdroid.mobideck.desktop.server.deck.ActionExecution
 import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
 import dev.youdroid.mobideck.desktop.server.keystate.KeyStateHub
@@ -55,6 +60,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -128,6 +134,10 @@ class DeckSessions(
 
     // Phase 5 (docs/desktop-compose-plan.md "Phase 5 — division of work"): same rule, own marker only.
     // -- CAMERA-CORE --
+    /** v1.5 webcam (macOS): `cameraStatus`, binary JPEG frames and `cameraDemand` while `camera` is advertised. Null = no camera. */
+    private val camera: CameraService? = null,
+    /** CAMERA-CORE: where the camera demand is followed (each change becomes `cameraDemand` to `camera` phones). */
+    cameraScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 
 ) : SessionHandler {
 
@@ -146,8 +156,11 @@ class DeckSessions(
     private val sessions = CopyOnWriteArraySet<Session>()
 
     /** RELAY-ENDPOINT: binary frames up to a full MDX1 chunk when the relay is on; text frames stay at 64 KiB (checked on arrival). */
-    override val maxFrameBytes: Long =
-        if (relay.available) maxOf(SessionHandler.TEXT_FRAME_BYTES, RelayWire.MAX_RELAY_FRAME_BYTES.toLong()) else SessionHandler.TEXT_FRAME_BYTES
+    override val maxFrameBytes: Long = maxOf(
+        SessionHandler.TEXT_FRAME_BYTES,
+        if (relay.available) RelayWire.MAX_RELAY_FRAME_BYTES.toLong() else 0L,
+        if (camera != null) CameraLimits.MAX_BINARY_FRAME_BYTES.toLong() else 0L, // CAMERA-CORE: protocol.ts maxPayloadFor
+    )
 
     // KEYSTATE-LIVE: live broadcasts reach only phones that render keyState, filtered to the layout's keys.
     private val keyStateSubscription: AutoCloseable? = keyStates?.subscribe(::broadcastKeyState)
@@ -201,6 +214,7 @@ class DeckSessions(
         broadcast { send(it, ServerMessages.features(unique)) }
         // RELAY-ENDPOINT: relay routes follow the feature (server.ts setFeatures).
         authenticatedSessions().forEach { if (relayEnabled()) attachRelay(it) else detachRelay(it) }
+        cameraFeaturesChanged() // CAMERA-CORE
     }
 
     /** v1.4: the deck list or the active deck changed; every phone gets a fresh `profiles` message. */
@@ -219,11 +233,15 @@ class DeckSessions(
 
     /** Closes the device's connections with PAIRING_REQUIRED (used right after revoking it). */
     fun disconnectDevice(deviceId: String) {
-        sessions.filter { it.device?.deviceId == deviceId && !it.closing }.forEach { fail(it, ErrorCodes.PAIRING_REQUIRED, UNPAIRED, CloseCodes.PAIRING_REQUIRED) }
+        sessions.filter { it.device?.deviceId == deviceId && !it.closing }.forEach {
+            fail(it, ErrorCodes.PAIRING_REQUIRED, UNPAIRED, CloseCodes.PAIRING_REQUIRED)
+            stopCameraStreamOf(it) // CAMERA-CORE: a revoked streamer stops at once
+        }
     }
 
     /** Server shutdown: closes every connection with 1001. */
     fun closeAll() {
+        cameraDemandWatcher?.cancel() // CAMERA-CORE: server.ts close unsubscribes the camera
         sessions.forEach { session ->
             val wasCounted = synchronized(session) {
                 val counted = session.device != null && !session.closing
@@ -271,6 +289,13 @@ class DeckSessions(
         val motionLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_MOTION_PER_SECOND, clock)
         val inputLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_INPUT_PER_SECOND, clock)
 
+        // CAMERA-CORE (server.ts Session "v1.5 camera")
+        val cameraFrameLimiter = SlidingWindowLimiter(CameraLimits.MAX_CAMERA_FPS, clock)
+        val cameraStatusLimiter = SlidingWindowLimiter(CameraLimits.MAX_CAMERA_STATUS_PER_SECOND, clock)
+        @Volatile var lastCameraErrorAt: Long? = null
+        /** The last `cameraDemand` sent (guarded by `cameraLock`), so unchanged demands aren't re-sent. */
+        var lastCameraDemand: CameraDemand? = null
+
         /**
          * Accepted remote-input messages, injected one at a time in arrival order. Bounded like the
          * reference helper's pending queue: past it the phone hears "busy" instead of input piling up.
@@ -310,6 +335,7 @@ class DeckSessions(
                 val wasCounted = synchronized(session) { session.device != null && !session.closing }
                 sessions -= session
                 detachRelay(session) // RELAY-ENDPOINT: its transfers pause and wait for a resume
+                stopCameraStreamOf(session) // CAMERA-CORE: the other phones may stream again
                 // Input still queued for a phone that went away is dropped, not injected.
                 session.input.close()
                 injector.cancelAndJoin()
@@ -341,10 +367,13 @@ class DeckSessions(
         }
     }
 
-    /** v1.6 dispatch (server.ts onMessage): "MDX1" → transfers, FF D8 → camera (phase 5: dropped), anything else dropped. */
+    /** v1.6 dispatch (server.ts onMessage): "MDX1" → transfers, FF D8 → camera (v1.5), anything else dropped. */
     private fun onBinary(session: Session, frame: ByteArray) {
         if (session.device == null) return fail(session, ErrorCodes.BAD_MESSAGE, "Binary frames are not supported", CloseCodes.NOT_AUTHENTICATED)
-        if (!Mdx1.isRelayFrame(frame)) return
+        if (!Mdx1.isRelayFrame(frame)) {
+            if (camera != null && CameraLimits.isJpeg(frame)) handleCameraFrame(session, frame) // CAMERA-CORE
+            return
+        }
         val link = session.relayLink ?: return
         if (relayEnabled()) relay.onFrame(link, frame)
     }
@@ -359,6 +388,95 @@ class DeckSessions(
             counted
         }
         if (wasAuthenticated) notifyConnections()
+    }
+
+    // ---- v1.5 camera (CAMERA-CORE) ----
+
+    /** Guards [cameraStreamer] and every session's `lastCameraDemand`; never held while calling the service. */
+    private val cameraLock = Any()
+
+    /** The one phone whose frames go to the consumers (the latest `cameraStatus streaming:true`). */
+    @Volatile private var cameraStreamer: Session? = null
+
+    /** Each change of the union becomes `cameraDemand` to the phones that have `camera` (server.ts subscribeDemand). */
+    private val cameraDemandWatcher = camera?.let { service ->
+        cameraScope.launch { service.demand.collect { broadcastCameraDemand() } }
+    }
+
+    private fun cameraEnabled(): Boolean = camera != null && ServerFeatureNames.CAMERA in advertised
+
+    /** Every phone but the streamer is told `want: false`, so only one camera is ever on (server.ts sendCameraDemand). */
+    private fun sendCameraDemand(session: Session) {
+        val service = camera ?: return
+        if (!cameraEnabled() || ServerFeatureNames.CAMERA !in session.clientFeatures || session.device == null || session.closing) return
+        synchronized(cameraLock) {
+            val demand = service.demand.value
+            val streamer = cameraStreamer
+            val effective = if (streamer != null && streamer !== session) demand.copy(want = false) else demand
+            if (session.lastCameraDemand == effective) return
+            session.lastCameraDemand = effective
+            send(session, effective.toMessage())
+        }
+    }
+
+    private fun broadcastCameraDemand() = broadcast(::sendCameraDemand)
+
+    /** [session] stopped streaming, closed or was revoked: the stream ends and the others may stream. */
+    private fun stopCameraStreamOf(session: Session) {
+        val stopped = synchronized(cameraLock) {
+            if (cameraStreamer !== session) return
+            cameraStreamer = null
+            true
+        }
+        if (stopped) {
+            camera?.streamStopped()
+            broadcastCameraDemand()
+        }
+    }
+
+    /** server.ts setFeatures: switching the camera off ends any stream; switching it on tells phones the demand. */
+    private fun cameraFeaturesChanged() {
+        if (camera == null) return
+        if (cameraEnabled()) return broadcastCameraDemand()
+        val hadStreamer = synchronized(cameraLock) {
+            val had = cameraStreamer != null
+            cameraStreamer = null
+            sessions.forEach { it.lastCameraDemand = null }
+            had
+        }
+        if (hadStreamer) camera.streamStopped()
+    }
+
+    private fun handleCameraStatus(session: Session, message: ClientMessage.CameraStatus) {
+        if (!stillPaired(session)) return
+        val service = camera ?: return
+        if (!session.cameraStatusLimiter.tryAcquire()) return rateLimitedQuietly(session, "cameraStatus")
+        if (!message.streaming) return stopCameraStreamOf(session)
+        val facing = CameraFacing.fromWire(message.facing) ?: return
+        val device = session.device ?: return
+        val previous = synchronized(cameraLock) { cameraStreamer.also { cameraStreamer = session } }
+        service.streamStarted(CameraSource(device.deviceName, facing))
+        if (previous !== session) broadcastCameraDemand()
+    }
+
+    /** At most one camera-frame error per second, so a misbehaving stream can't flood the phone. */
+    private fun cameraFrameError(session: Session, message: String) {
+        val now = clock.nowMillis()
+        val last = session.lastCameraErrorAt
+        if (last != null && now - last < CameraLimits.FRAME_ERROR_INTERVAL_MS) return
+        session.lastCameraErrorAt = now
+        sendError(session, ErrorCodes.BAD_MESSAGE, message)
+    }
+
+    /** A binary message starting FF D8: one JPEG, accepted only from the streaming phone while a Mac consumer wants video. */
+    private fun handleCameraFrame(session: Session, frame: ByteArray) {
+        val service = camera ?: return
+        if (session !== cameraStreamer || !cameraEnabled() || !service.demand.value.want) return // dropped silently
+        if (frame.size > CameraLimits.MAX_CAMERA_FRAME_BYTES) {
+            return cameraFrameError(session, "Camera frames must be at most ${CameraLimits.MAX_CAMERA_FRAME_BYTES} bytes")
+        }
+        if (!session.cameraFrameLimiter.tryAcquire()) return // over 30 fps: dropped silently
+        service.frame(frame)
     }
 
     // ---- v1.6 relay (RELAY-ENDPOINT) ----
@@ -444,7 +562,7 @@ class DeckSessions(
             is ClientMessage.GetImage -> handleGetImage(session, message.hash)
             is ClientMessage.Slide -> handleSlide(session, message)
             is ClientMessage.SelectProfile -> handleSelectProfile(session, message.id, scope)
-            is ClientMessage.CameraStatus -> Unit
+            is ClientMessage.CameraStatus -> handleCameraStatus(session, message) // CAMERA-CORE
             else -> handleRemoteInput(session, message)
         }
     }
@@ -505,11 +623,12 @@ class DeckSessions(
         notifyConnections()
     }
 
-    /** layout, then (v1.2) the current strip, then the deck list (then, with its phase: camera demand). */
+    /** layout, then (v1.2) the current strip, then the deck list, then (v1.5) the camera demand. */
     private fun sendInitialState(session: Session) {
         sendLayout(session)
         strip?.let { send(session, it.current()) }
         sendProfiles(session)
+        sendCameraDemand(session) // CAMERA-CORE
     }
 
     /**

@@ -446,6 +446,7 @@ class DesktopCompanion(
 
             // Phase 5: each agent adds its arguments only under its own marker.
             // -- CAMERA-CORE --
+            camera = newCameraService(),
 
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
@@ -469,6 +470,7 @@ class DesktopCompanion(
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { edges.accessibilityBlocked.collect { accessibilityBlockedNow() } },
         )
         running = Running(server, sessions, pairing, jobs, publisher)
+        startCamera() // CAMERA-CORE: the extension link and the OBS stream, once the server is up (companion.ts)
         refreshDevices()
         try {
             edges.discovery.advertise(identity, port)
@@ -490,6 +492,7 @@ class DesktopCompanion(
         current.jobs.forEach { it.cancel() }
         stopStripFollow()
         current.sessions.closeAll()
+        stopCamera() // CAMERA-CORE: the card goes away, the OBS stream and the extension link close
         relayEndpoint.close() // RELAY-ENDPOINT: running transfers end with the server, as the reference's do
         stopClipboardHistory() // CLIPBOARD: items forgotten, previews cleared (before the hub closes)
         stopLiveKeys() // KEYSTATE-LIVE: readers stop, overrides are dropped with the hub
@@ -550,6 +553,7 @@ class DesktopCompanion(
 
     private fun featuresFor(settings: MachineSettings): List<String> = buildList {
         addAll(DeckSessions.DEFAULT_FEATURES)
+        if (edges.camera != null) add(ServerFeatureNames.CAMERA) // CAMERA-CORE: macOS only (server.ts defaultFeatures), before relay
         add(ServerFeatureNames.RELAY) // RELAY-ENDPOINT: always on (server.ts defaultFeatures), before pointer / keyboard
         if (settings.remoteInput.enabled && edges.inputInjector != null) {
             add(ServerFeatureNames.POINTER)
@@ -873,11 +877,69 @@ class DesktopCompanion(
 
     // region CAMERA-CORE
 
+    private val companionWebcam = dev.youdroid.mobideck.desktop.server.camera.CompanionWebcam()
+
     /**
-     * v1.5 webcam for the window (Status card, "MobiDeck Webcam" window): [NoWebcamApi] until
-     * CAMERA-CORE wires the camera service (only when [CompanionEdges.camera] is set).
+     * v1.5 webcam for the window (Status card, "MobiDeck Webcam" window): the running server's camera
+     * service; [NoWebcamApi][dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi] without
+     * [CompanionEdges.camera] (not macOS). Its status is null while the server is stopped.
      */
-    val webcam: dev.youdroid.mobideck.desktop.server.camera.WebcamApi get() = dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi
+    val webcam: dev.youdroid.mobideck.desktop.server.camera.WebcamApi =
+        if (edges.camera != null) companionWebcam else dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi
+
+    /** One camera run per server run (companion.ts): the service over a not-yet-started link, then the OBS stream. */
+    private class CameraRun(
+        val service: dev.youdroid.mobideck.desktop.server.camera.CameraService,
+        val link: dev.youdroid.mobideck.desktop.server.camera.CameraExtensionLink,
+    ) {
+        var mjpeg: dev.youdroid.mobideck.desktop.server.camera.MjpegServer? = null
+    }
+
+    @Volatile private var cameraRun: CameraRun? = null
+
+    /** A fresh service for the server being started (any earlier, never-started one closed); null = no camera. */
+    private fun newCameraService(): dev.youdroid.mobideck.desktop.server.camera.CameraService? {
+        cameraRun?.service?.close() // a start that failed before startCamera
+        cameraRun = null
+        val camera = edges.camera ?: return null
+        val link = camera.extensionLink(camera.ports.extension)
+        val service = dev.youdroid.mobideck.desktop.server.camera.DefaultCameraService(link, edges.clock)
+        cameraRun = CameraRun(service, link)
+        return service
+    }
+
+    /** The server is up: connect to the extension, start the OBS stream (a failure only costs that route), show the card. */
+    private suspend fun startCamera() {
+        val run = cameraRun ?: return
+        val camera = edges.camera ?: return
+        run.link.start()
+        camera.mjpeg?.let { starter ->
+            try {
+                run.mjpeg = starter.start(run.service, camera.ports.mjpeg).also { run.service.setStreamUrl(it.pageUrl) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: BindException) {
+                logger.warn("Webcam: port ${camera.ports.mjpeg} is already in use; the local stream for OBS is off.")
+            } catch (e: Exception) {
+                logger.warn("Webcam: the local stream for OBS is off (${e.message}).")
+            }
+        }
+        companionWebcam.attach(run.service)
+    }
+
+    private suspend fun stopCamera() {
+        val run = cameraRun ?: return
+        cameraRun = null
+        companionWebcam.detach()
+        try {
+            run.mjpeg?.close()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Webcam: closing the local stream failed: ${e.message}")
+        }
+        run.service.close()
+    }
 
     // endregion
 
