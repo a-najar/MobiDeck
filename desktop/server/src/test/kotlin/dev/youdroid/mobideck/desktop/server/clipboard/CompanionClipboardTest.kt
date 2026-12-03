@@ -55,7 +55,7 @@ class CompanionClipboardTest {
         root.toFile().deleteRecursively()
     }
 
-    private fun start(settings: String?): Int = runBlocking {
+    private fun start(settings: String?, edge: Clipboard = clip): Int = runBlocking {
         Files.createDirectories(home)
         Files.writeString(
             home.resolve("profile.json"),
@@ -67,7 +67,7 @@ class CompanionClipboardTest {
         settings?.let { Files.writeString(home.resolve("settings.json"), it) }
         companion = DesktopCompanion(
             config = ServerConfig(port = ServerSocket(0).use { it.localPort }, home = home, host = "127.0.0.1"),
-            edges = CompanionEdges(ReferenceCommandBuilder(), runner, FakeDiscovery(), platform = Platform.Mac, clipboard = clip),
+            edges = CompanionEdges(ReferenceCommandBuilder(), runner, FakeDiscovery(), platform = Platform.Mac, clipboard = edge),
             scope = scope,
             handshakeTimeoutMs = 2_000,
         )
@@ -109,6 +109,17 @@ class CompanionClipboardTest {
         until { companion.clipboardHistory.item(0) == "copied on the Mac" }
         assertTrue(phone.press("clip-1")["ok"]!!.jsonPrimitive.boolean)
         assertEquals("copied on the Mac", runner.runs.last().single().env["MD_TEXT"])
+        phone.close()
+    }
+
+    @Test
+    fun `no native reader (Linux) - history on never polls AWT, which can't see password-manager markers`(): Unit = runBlocking {
+        val port = start("""{"clipboardHistory":{"enabled":true,"maxItems":4}}""", edge = SystemClipboard(null, clip))
+        clip.copy("a password from KeePassXC")
+        val phone = connect(port)
+        delay(200)
+        assertTrue(clip.polls.isEmpty(), "never polled without a native reader")
+        assertNull(companion.clipboardHistory.item(0))
         phone.close()
     }
 

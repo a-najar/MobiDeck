@@ -844,13 +844,14 @@ class DesktopCompanion(
 
     /**
      * Reads the switch and starts the polling service of the server being started (any earlier one
-     * closed), over the run's key-state hub. No clipboard edge ([edges] `NoClipboard`): never polls.
+     * closed), over the run's key-state hub. A clipboard the history may not poll (`NoClipboard`, or
+     * no native reader on this platform): never polls.
      */
     private suspend fun newClipboardHistory(): dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService? {
         stopClipboardHistory()
         clipboardHistory.load()
         val hub = liveKeys?.hub ?: return null
-        val reader = edges.clipboard.takeUnless { it === dev.youdroid.mobideck.desktop.server.clipboard.NoClipboard }
+        val reader = edges.clipboard.takeIf { it.canPollHistory }
         return dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService(clipboardHistory, reader, hub, scope)
             .also { clipboardService = it }
     }

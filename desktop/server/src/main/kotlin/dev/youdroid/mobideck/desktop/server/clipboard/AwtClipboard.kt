@@ -47,11 +47,15 @@ class AwtClipboard(
         val board = clipboard() ?: return@withContext ClipContent.Unsupported
         try {
             val contents = board.getContents(null) ?: return@withContext ClipContent.Empty
+            // Text if there is any, else a picture (app/relay-electron.ts): many macOS apps put a
+            // rendered image next to copied text (Numbers cells, Pages / Word text), and that copy
+            // must still travel as text. Copied Finder files come last (their names are text on macOS).
+            val text = if (contents.isDataFlavorSupported(DataFlavor.stringFlavor)) contents.getTransferData(DataFlavor.stringFlavor) as? String else null
             when {
-                contents.isDataFlavorSupported(DataFlavor.javaFileListFlavor) -> files(contents)
+                !text.isNullOrEmpty() -> ClipContent.Text(text)
                 contents.isDataFlavorSupported(DataFlavor.imageFlavor) -> image(contents)
-                contents.isDataFlavorSupported(DataFlavor.stringFlavor) -> ClipContent.Text(contents.getTransferData(DataFlavor.stringFlavor) as String)
-                contents.transferDataFlavors.isEmpty() -> ClipContent.Empty
+                contents.isDataFlavorSupported(DataFlavor.javaFileListFlavor) -> files(contents)
+                contents.transferDataFlavors.isEmpty() || text != null -> ClipContent.Empty
                 else -> ClipContent.Unsupported
             }
         } catch (_: UnsupportedFlavorException) {

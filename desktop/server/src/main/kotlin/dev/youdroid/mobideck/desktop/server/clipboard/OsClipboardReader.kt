@@ -28,33 +28,61 @@ fun interface CaptureRunner {
 
 /**
  * [ProcessBuilder] runner: argv only (no shell), the command's env on top of ours, a 5 s timeout and
- * at most 64 KiB of output (os-reader.ts `runCapture`).
+ * at most 64 KiB of output (os-reader.ts `runCapture`, `execFile(..., { timeout })`).
+ *
+ * The deadline covers the whole run, not just the wait after stdout closes: stdout is drained on a
+ * daemon thread while this thread waits, so a helper that stalls (a hung app owing lazy pasteboard
+ * data, a loaded system) is killed after [timeoutMs] instead of blocking the poll forever. Output
+ * past [maxOutput] kills the helper at once.
  */
 class ProcessCaptureRunner(
     private val timeoutMs: Long = RUN_TIMEOUT_MS,
     private val maxOutput: Int = MAX_OUTPUT,
+    private val start: (Command) -> Process = ::startProcess,
 ) : CaptureRunner {
     override fun run(command: Command): String {
-        val builder = ProcessBuilder(listOf(command.file) + command.args).redirectError(ProcessBuilder.Redirect.DISCARD)
-        builder.environment().putAll(command.env)
-        val process = builder.start()
+        val process = start(command)
         try {
             val out = ByteArrayOutputStream()
-            // The helper prints one small JSON line; read it fully (bounded) before waiting.
+            val overflow = java.util.concurrent.atomic.AtomicBoolean(false)
+            val drain = Thread({ drainInto(process, out, overflow) }, "clipboard-helper-stdout").apply {
+                isDaemon = true
+                start()
+            }
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                if (overflow.get()) throw IOException("clipboard helper output too large")
+                throw IOException("clipboard helper timed out")
+            }
+            // Exited: stdout reaches EOF unless a grandchild still holds it; never wait past the deadline.
+            drain.join(timeoutMs)
+            if (overflow.get()) throw IOException("clipboard helper output too large")
+            if (drain.isAlive) throw IOException("clipboard helper timed out")
+            if (process.exitValue() != 0) throw IOException("clipboard helper exited with ${process.exitValue()}")
+            return synchronized(out) { out.toString(Charsets.UTF_8) }
+        } finally {
+            process.destroyForcibly()
+        }
+    }
+
+    private fun drainInto(process: Process, out: ByteArrayOutputStream, overflow: java.util.concurrent.atomic.AtomicBoolean) {
+        try {
             process.inputStream.use { input ->
                 val buffer = ByteArray(BUFFER)
                 while (true) {
                     val n = input.read(buffer)
-                    if (n < 0) break
-                    if (out.size() + n > maxOutput) throw IOException("clipboard helper output too large")
-                    out.write(buffer, 0, n)
+                    if (n < 0) return
+                    synchronized(out) {
+                        if (out.size() + n > maxOutput) {
+                            overflow.set(true)
+                            process.destroyForcibly()
+                            return
+                        }
+                        out.write(buffer, 0, n)
+                    }
                 }
             }
-            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) throw IOException("clipboard helper timed out")
-            if (process.exitValue() != 0) throw IOException("clipboard helper exited with ${process.exitValue()}")
-            return out.toString(Charsets.UTF_8)
-        } finally {
-            process.destroyForcibly()
+        } catch (_: IOException) {
+            // The stream was closed under us (the helper was killed): the waiting thread reports it.
         }
     }
 
@@ -62,6 +90,12 @@ class ProcessCaptureRunner(
         const val RUN_TIMEOUT_MS = 5_000L
         const val MAX_OUTPUT = 64 * 1024
         private const val BUFFER = 8 * 1024
+
+        private fun startProcess(command: Command): Process {
+            val builder = ProcessBuilder(listOf(command.file) + command.args).redirectError(ProcessBuilder.Redirect.DISCARD)
+            builder.environment().putAll(command.env)
+            return builder.start()
+        }
     }
 }
 

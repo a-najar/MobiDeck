@@ -5,11 +5,13 @@ import dev.youdroid.mobideck.desktop.server.fakes.FakeClipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.awt.image.BufferedImage
 import java.nio.file.Paths
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -120,11 +122,44 @@ class AwtClipboardTest {
     }
 
     @Test
-    fun `SystemClipboard - without a native reader everything goes through AWT`() = runTest {
+    fun `SystemClipboard - without a native reader the history never polls and the relay still uses AWT`() = runTest {
         val transfer = FakeClipboard(withChangeCount = false, pollIntervalMs = 1_500).apply { copy("linux") }
         val system = SystemClipboard(null, transfer)
-        assertEquals(1_500L, system.pollIntervalMs)
-        assertEquals(ClipboardSnapshot(text = "linux"), system.poll(null, 2000))
-        assertEquals("linux", system.readText())
+        assertFalse(system.canPollHistory)
+        assertEquals(ClipboardSnapshot(), system.poll(null, 2000))
+        assertNull(system.readText(), "{clipboard} reads nothing without a native reader, as in the reference")
+        assertTrue(transfer.polls.isEmpty())
+        assertEquals(ClipContent.Text("linux"), system.read())
+        assertTrue(SystemClipboard(OsClipboardReader(Platform.Mac, { "{}" }, Dispatchers.Unconfined), transfer).canPollHistory)
+        assertFalse(NoClipboard.canPollHistory)
+    }
+
+    private class MultiFlavor(private val data: Map<DataFlavor, Any>) : Transferable {
+        override fun getTransferDataFlavors(): Array<DataFlavor> = data.keys.toTypedArray()
+
+        override fun isDataFlavorSupported(flavor: DataFlavor): Boolean = flavor in data
+
+        override fun getTransferData(flavor: DataFlavor): Any = data[flavor] ?: throw UnsupportedFlavorException(flavor)
+    }
+
+    @Test
+    fun `text next to a rendered picture is read as text (Numbers cells, Pages text)`() = runTest {
+        val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+        board.setContents(MultiFlavor(mapOf(DataFlavor.imageFlavor to image, DataFlavor.stringFlavor to "cell A1")), null)
+        assertEquals(ClipContent.Text("cell A1"), clipboard.read())
+    }
+
+    @Test
+    fun `empty text next to a picture sends the picture`() = runTest {
+        val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+        board.setContents(MultiFlavor(mapOf(DataFlavor.imageFlavor to image, DataFlavor.stringFlavor to "")), null)
+        assertIs<ClipContent.Image>(clipboard.read())
+    }
+
+    @Test
+    fun `copied Finder files travel as their names, as in the reference`() = runTest {
+        val file = Paths.get("/tmp/report.pdf").toFile()
+        board.setContents(MultiFlavor(mapOf(DataFlavor.javaFileListFlavor to listOf(file), DataFlavor.stringFlavor to "report.pdf")), null)
+        assertEquals(ClipContent.Text("report.pdf"), clipboard.read())
     }
 }

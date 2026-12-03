@@ -64,6 +64,12 @@ interface Clipboard {
     val pollIntervalMs: Long get() = DEFAULT_POLL_MS
 
     /**
+     * Whether the history may poll this clipboard at all. False where it could not see the password
+     * managers' concealed markers (no native reader: the reference never polls there).
+     */
+    val canPollHistory: Boolean get() = true
+
+    /**
      * History polling: when the platform's change count still equals [since], the adapter may answer
      * just `ClipboardSnapshot(changeCount)` without reading the text. Text longer than [maxTextChars]
      * is reported [ClipboardSnapshot.tooLong]; concealed items [ClipboardSnapshot.concealed].
@@ -85,6 +91,8 @@ interface Clipboard {
 
 /** Stand-in until the AWT adapter is wired: an empty clipboard that writes nothing. */
 object NoClipboard : Clipboard {
+    override val canPollHistory: Boolean get() = false
+
     override suspend fun poll(since: Long?, maxTextChars: Int) = ClipboardSnapshot()
 
     override suspend fun readText(): String? = null
