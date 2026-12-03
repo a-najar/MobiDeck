@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  MobiDeck (Compose Desktop / JVM) under the hardened runtime, signed with a Developer ID
+  (scripts/mac/sign-app.sh with CSC_NAME). Applied to the launcher, the app bundle and every JRE
+  executable; dylibs are signed without entitlements. Reference: desktop-companion/build/entitlements.mac.plist.
+  Not sandboxed (like the Electron app): actions run osascript / open / user scripts.
+-->
+<plist version="1.0">
+  <dict>
+    <!-- HotSpot's JIT writes and executes code pages (the Electron app needed the same for V8). -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <!-- Native libraries the JVM extracts from jars at run time (Skiko, JNA) load from a temp folder;
+         sign-app.sh signs the copies inside the jars, but a library that is not re-signed (a newer
+         dependency) must not crash the app at start. Compose Desktop's default entitlements keep it on too. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- Media keys, keystrokes and the JXA readers talk to other apps as Apple Events (osascript). -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <!-- No-ops outside the App Sandbox; listed so a sandboxed build later keeps the companion's server
+         (7710/7711, the MJPEG page on 127.0.0.1:7720) and its client links (Camera Extension 7719, relay). -->
+    <key>com.apple.security.network.server</key>
+    <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <!-- No com.apple.security.device.camera: the companion never captures from a Mac camera; the
+         Camera Extension (its own entitlements, mac-camera/CameraExtension) provides one. -->
+  </dict>
+</plist>

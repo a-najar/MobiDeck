@@ -127,3 +127,55 @@ Covered without permissions (PACKAGING, 2026-12-03): `scripts/package-mac.sh` ad
 options, runtime modules, `codesign --verify --deep --strict`, the headless start listening on 7712
 in 0.39 s with no osascript child); the DMG mounted `-nobrowse` inside the build folder (signature
 valid, AppCDS mapped from there); never registered with LaunchServices; `notarize-mac.sh --plan` only.
+
+### Phase 6 — SIGNING-EXTENSION (hardened runtime, signing, the embedded Camera Extension)
+
+Needs the user's Developer ID (team 9647KTC422), a Developer ID provisioning profile for
+`dev.youdroid.mobideck.companion.beta` with the System Extension capability, and the Mac's
+system-extension approval. Agents only ran the ad-hoc structure build.
+
+- [ ] **Developer ID signing.** `CSC_NAME="Developer ID Application: … (9647KTC422)"
+      MOBIDECK_PROVISION_PROFILE=<profile> scripts/mac/sign-app.sh "<app>"` (after
+      `embed-camera-extension.sh` with `MOBIDECK_TEAM_ID=9647KTC422`). `codesign -dv --verbose=4` on the
+      app shows `flags=…(runtime)` and the team; `codesign -d --entitlements - <app>/Contents/MacOS/mobideck-sysext`
+      shows `com.apple.developer.system-extension.install`; `spctl -a -vv <app>` after notarization says
+      "Notarized Developer ID". The keychain may ask to allow codesign the first time.
+- [ ] **The signed JVM starts under the hardened runtime with the window** (the agents only ran it
+      headless): open the installed beta; the window and tray come up (Skiko loads under
+      `disable-library-validation`), a key press works, the relay sends a file (JNA).
+- [ ] **Notarization** (`scripts/notarize-mac.sh`, PACKAGING): accepted with no "binary not signed" /
+      "hardened runtime not enabled" issues for the jar-embedded `libskiko-*.dylib` and
+      `libjnidispatch.jnilib` (sign-app.sh signs them inside the jars).
+- [ ] **Install the camera from the Webcam card.** With MobiDeck Beta in /Applications: the card's
+      "MobiDeck Camera extension" row says "Not installed" → "Install camera" → "Needs approval" →
+      "Open System Settings" opens Login Items & Extensions → allow it under Camera Extensions → within
+      5 s the row says "Active", and "MobiDeck Camera" is listed in FaceTime / Photo Booth.
+      Check that `mobideck-sysext` as a second executable in `Contents/MacOS` is accepted as the
+      requesting app (its main bundle is MobiDeck Beta.app, the profile is the app's). **If sysextd
+      rejects it** (missing entitlement / extension not found), the fallback is to make the helper a
+      nested app (`Contents/Library/Helpers/MobiDeck Camera Installer.app` with its own profile and the
+      extension inside it) — the Kotlin side only needs the helper path changed.
+- [ ] **Run from outside /Applications** (e.g. the DMG or Downloads): "Install camera" ends in "Move
+      “MobiDeck Beta” to the Applications folder, open it from there, and try again."
+- [ ] **Replacement next to the Electron-era MobiDeckCamera.app** (same extension ID, same team):
+      with MobiDeckCamera.app's extension active, the beta's row says "Active" without a new request.
+      After a newer extension build is embedded in the beta, "Install camera" replaces it (no second
+      camera, FaceTime keeps the device); with an *older* one embedded, the beta keeps the installed
+      copy ("kept-newer" → the row re-checks and stays "Active").
+- [ ] **Ownership after deleting a host**: the extension belongs to the app that last activated it.
+      Delete that app from /Applications → "MobiDeck Camera" disappears from FaceTime; the other app's
+      card says "Not installed" and re-installs it.
+- [ ] **Restart required**: replacing an extension in use may answer `willCompleteAfterReboot` → the
+      row says "Restart required" until the restart.
+- [ ] **The real camera after activation**: the beta's log says "connected to the MobiDeck camera
+      extension (127.0.0.1:7719)" (CAMERA-IO checks above, now with the embedded copy).
+
+Covered without permissions (agent run): `createDistributable` (beta, Corretto 17) → `embed-camera-extension.sh`
+(extension built with `CODE_SIGNING_ALLOWED=NO`, structure checks, helper `--self-test`) →
+`sign-app.sh` ad hoc → `codesign --verify --deep --strict` ok, launcher `flags=adhoc,runtime` with
+the entitlements; `MOBIDECK_SYSEXT_DRY_RUN=1 mobideck-sysext check|status` inside the bundle →
+`{"state":"unsupported","code":"adhoc-signature"}` (no request submitted); the headless check of the
+signed bundle (temp `MOBIDECK_HOME`, camera ports 7721/7722, port 7712) listened and stopped on
+SIGTERM; no `osascript` or helper process; `lsregister -u` afterwards. The activator, the reply
+mapping and the card's states are unit-tested over `ScriptedHelperCommand` / `FakeSystemExtensionActivator`;
+renders in `desktopApp/build/screens/webcam-extension-*.png`.

@@ -48,3 +48,21 @@ class FakeSystemExtensionActivator(
 }
 
 // ---- FOUNDATION end ----
+
+// ---- SIGNING-EXTENSION ----
+
+/**
+ * Stands in for `mobideck-sysext` (and `open`) behind [dev.youdroid.mobideck.desktop.server.settings.ShortCommand]:
+ * answers by the argv's last word ("status", "activate", or the System Settings URL) from [answers],
+ * records every argv in [ran]. Nothing is launched.
+ */
+class ScriptedHelperCommand(
+    val answers: MutableMap<String, String?> = mutableMapOf(),
+) : dev.youdroid.mobideck.desktop.server.settings.ShortCommand {
+    val ran = mutableListOf<List<String>>()
+
+    override fun run(argv: List<String>): String? {
+        ran += argv
+        return answers[argv.last()]
+    }
+}

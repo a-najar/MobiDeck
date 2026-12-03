@@ -73,6 +73,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         clipboardHistory = companion.clipboardHistory, // CLIPBOARD (phase 4)
         webcam = companion.webcam, // phase 5 (CAMERA-CORE implements it, WEBCAM-UI shows it)
         build = build, // phase 6 FOUNDATION
+        systemExtension = dev.youdroid.mobideck.desktop.server.camera.CameraSystemExtension.activatorFor(edges.platform, build.channel.appName), // SIGNING-EXTENSION
         copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }

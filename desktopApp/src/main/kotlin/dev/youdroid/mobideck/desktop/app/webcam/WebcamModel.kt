@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.webcam
 
 import dev.youdroid.mobideck.desktop.server.camera.CameraStatus
+import dev.youdroid.mobideck.desktop.server.camera.SystemExtensionStatus
 
 // v1.5 webcam: the Status screen's "Webcam" card. Pure, ported from
 // desktop-companion/app/webcam-model.ts (the texts are the reference's; TypeScript wins).
@@ -51,3 +52,49 @@ fun webcamView(status: CameraStatus?): WebcamView? {
 }
 
 private const val NONE = "—"
+
+// ---- Phase 6 SIGNING-EXTENSION: the embedded Camera Extension's install row ----
+// Texts from mac-camera/MobiDeckCamera/ExtensionManager.swift (the separate camera app's status view).
+
+/** What the install row's button does. */
+enum class ExtensionAction(val label: String) {
+    Install("Install camera"),
+    OpenSettings("Open System Settings"),
+    Retry("Try again"),
+}
+
+data class ExtensionRowView(
+    /** Short state ("Needs approval"). */
+    val value: String,
+    /** One sentence under it: what to do, or why not. */
+    val detail: String,
+    val action: ExtensionAction?,
+    val tone: WebcamTone,
+)
+
+/** Pure: the install row for [status]. Every state says something (an ad-hoc build explains itself). */
+fun extensionRow(status: SystemExtensionStatus): ExtensionRowView = when (status) {
+    SystemExtensionStatus.Unknown -> ExtensionRowView("Checking…", "Looking for the MobiDeck camera extension.", null, WebcamTone.Idle)
+    SystemExtensionStatus.NotInstalled -> ExtensionRowView(
+        "Not installed",
+        "Click “Install camera” to add “MobiDeck Camera” to your Mac.",
+        ExtensionAction.Install,
+        WebcamTone.Idle,
+    )
+    SystemExtensionStatus.Activating -> ExtensionRowView("Installing…", "macOS is checking the camera extension.", null, WebcamTone.Idle)
+    SystemExtensionStatus.NeedsApproval -> ExtensionRowView(
+        "Needs approval",
+        "Open System Settings → General → Login Items & Extensions → Camera Extensions and allow MobiDeck Camera.",
+        ExtensionAction.OpenSettings,
+        WebcamTone.Idle,
+    )
+    SystemExtensionStatus.Active -> ExtensionRowView(
+        "Active",
+        "“MobiDeck Camera” is available in FaceTime, Zoom, Meet, Photo Booth and other video apps.",
+        null,
+        WebcamTone.Ok,
+    )
+    SystemExtensionStatus.RestartRequired -> ExtensionRowView("Restart required", "Restart your Mac to finish the change.", null, WebcamTone.Idle)
+    is SystemExtensionStatus.Failed -> ExtensionRowView("Error", status.message, ExtensionAction.Retry, WebcamTone.Idle)
+    is SystemExtensionStatus.Unsupported -> ExtensionRowView("Not available", status.reason, null, WebcamTone.Idle)
+}

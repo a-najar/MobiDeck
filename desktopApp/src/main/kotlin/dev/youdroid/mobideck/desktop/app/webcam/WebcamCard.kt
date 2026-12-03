@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.app.webcam
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,12 +33,16 @@ class WebcamActions(
     val openWindow: () -> Unit = {},
     val copyUrl: () -> Unit = {},
     val toggleHowTo: () -> Unit = {},
+    val installExtension: () -> Unit = {},
+    val openExtensionSettings: () -> Unit = {},
 ) {
     companion object {
         fun of(viewModel: WebcamViewModel) = WebcamActions(
             openWindow = { viewModel.onIntent(WebcamIntent.OpenWindow) },
             copyUrl = { viewModel.onIntent(WebcamIntent.CopyUrl) },
             toggleHowTo = { viewModel.onIntent(WebcamIntent.ToggleHowTo) },
+            installExtension = { viewModel.onIntent(WebcamIntent.InstallExtension) },
+            openExtensionSettings = { viewModel.onIntent(WebcamIntent.OpenExtensionSettings) },
         )
     }
 }
@@ -68,6 +73,7 @@ fun WebcamCard(state: WebcamUiState, actions: WebcamActions, modifier: Modifier 
                 WebcamPill(view.pill, view.tone)
             }
             WebcamRows(view.rows)
+            ExtensionInstallRow(state.extension, actions)
             DeckButton(
                 "Open webcam window",
                 onClick = actions.openWindow,
@@ -125,6 +131,46 @@ private fun WebcamRows(rows: List<WebcamRow>) {
         }
     }
 }
+
+/**
+ * Phase 6: the embedded "MobiDeck Camera" system extension — its state, what to do next and the one
+ * button that does it (Install / Open System Settings / Try again). Announced politely as it changes.
+ */
+@Composable
+private fun ExtensionInstallRow(row: ExtensionRowView, actions: WebcamActions) {
+    val spacing = DeckTheme.spacing
+    val colors = DeckTheme.colors
+    // Same surface as the card (a Secondary button would vanish on surfaceHigh); a divider line sets it apart.
+    DeckSurface(Modifier.fillMaxWidth(), shape = DeckTheme.shapes.small, border = BorderStroke(DeckTheme.sizes.focusRingWidth, colors.divider)) {
+        Column(Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = "$EXTENSION_TITLE: ${row.value}"
+                },
+            ) {
+                StatusDot(if (row.tone == WebcamTone.Ok) colors.success else colors.textSecondary)
+                DeckText(EXTENSION_TITLE, style = DeckTheme.typography.label, modifier = Modifier.weight(1f))
+                DeckText(row.value, style = DeckTheme.typography.label)
+            }
+            DeckText(row.detail, style = DeckTheme.typography.caption, color = colors.textSecondary)
+            row.action?.let { action ->
+                DeckButton(
+                    action.label,
+                    onClick = when (action) {
+                        ExtensionAction.Install, ExtensionAction.Retry -> actions.installExtension
+                        ExtensionAction.OpenSettings -> actions.openExtensionSettings
+                    },
+                    variant = DeckButtonVariant.Secondary,
+                )
+            }
+        }
+    }
+}
+
+internal const val EXTENSION_TITLE = "MobiDeck Camera extension"
 
 @Composable
 private fun StreamUrl(url: String, onCopy: () -> Unit) {
