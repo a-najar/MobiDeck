@@ -378,7 +378,14 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
 ### Phase 2 checklist
 
 - [x] FOUNDATION: app structure, editor seam + port, other seams, screenshot harness, D6
-- [ ] EDITOR-UI
+- [x] EDITOR-UI: `editor/` screen (tabs, folder bar, grid with drag-and-drop, inspector, prompt /
+  icon chooser / stand-in picker dialogs), pure `DeckEditorPresenter` (folders.test.ts ported).
+  **Picker seam for ACTIONS:** `DeckEditorScreen(actionPicker = { target -> … })` renders your picker
+  while `state.picking` is set; save with `DeckEditorViewModel.applyPicked(target, PickResult.Key |
+  App | Action)` (pure `pickEdit` maps it to AddKey / AddApp / ReplaceAction / SetApp /
+  SetGestureAction) and close with `closePicker()`. Hooks: `onAddAction(pageId, slot)`,
+  `onPickAction(keyId, gesture)`. Until then `QuickPicker` lists no-form entries + installed apps.
+  Design system (additive): `DeckSizes.inspectorPanel`, `dialogWidth`, `DeckColors.scrim`.
 - [ ] ACTIONS
 - [ ] SETTINGS (also closes D3)
 - [ ] PROFILES-IMAGES
