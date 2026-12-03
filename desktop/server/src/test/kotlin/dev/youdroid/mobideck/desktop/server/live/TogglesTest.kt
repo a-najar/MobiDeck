@@ -13,7 +13,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -79,6 +85,51 @@ class TogglesTest {
         now = 501
         toggles.getValue(ToggleBuiltinId.MicMute).read!!()
         assertEquals(3, runner.calls.size, "older than 500 ms")
+    }
+
+    @Test
+    fun `mute and mic read in parallel share one osascript process`() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        val runner = OutputRunner {
+            calls.incrementAndGet()
+            gate.await()
+            OutputResult(0, "output volume:44, input volume:60, alert volume:100, output muted:true")
+        }
+        val toggles = systemToggleBackends(Platform.Mac, runner, RecordingToggleActions(), home, now = { 0L })
+        val mute = async(Dispatchers.Default) { toggles.getValue(ToggleBuiltinId.Mute).read!!() }
+        val mic = async(Dispatchers.Default) { toggles.getValue(ToggleBuiltinId.MicMute).read!!() }
+        withTimeout(5_000) { while (calls.get() == 0) delay(5) }
+        delay(100) // the second reader has joined the read in flight
+        gate.complete(Unit)
+        assertEquals(true, mute.await())
+        assertEquals(false, mic.await())
+        assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun `a read in flight when a key is pressed is not cached, so the next read sees the press`() = runBlocking<Unit> {
+        val firstGate = CompletableDeferred<Unit>()
+        val muted = java.util.concurrent.atomic.AtomicBoolean(false)
+        val calls = AtomicInteger()
+        val runner = OutputRunner {
+            val state = muted.get() // what the process sees when it starts
+            if (calls.incrementAndGet() == 1) firstGate.await()
+            OutputResult(0, "output volume:44, input volume:60, alert volume:100, output muted:$state")
+        }
+        val actions = RecordingToggleActions()
+        val toggles = systemToggleBackends(Platform.Mac, runner, actions, home, now = { 0L })
+        val mute = toggles.getValue(ToggleBuiltinId.Mute)
+        val pollBeforePress = async(Dispatchers.Default) { mute.read!!() } // started before the press
+        withTimeout(5_000) { while (calls.get() == 0) delay(5) }
+        mute.press(false)
+        muted.set(true)
+        // The older read completes now with the state from before the press...
+        firstGate.complete(Unit)
+        assertEquals(false, pollBeforePress.await())
+        // ...but the read after the press runs a fresh process and sees the new state.
+        assertEquals(true, mute.read!!())
+        assertEquals(2, calls.get())
     }
 
     @Test

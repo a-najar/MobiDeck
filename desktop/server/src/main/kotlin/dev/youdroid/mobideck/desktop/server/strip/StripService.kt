@@ -153,6 +153,9 @@ class StripService(
         updateWatching()
     }
 
+    /** How many listeners are subscribed (tests: nothing leaks after a stop or a failed start). */
+    internal val listenerCount: Int get() = listeners.size
+
     fun subscribe(listener: StripListener): AutoCloseable {
         listeners += listener
         return AutoCloseable { listeners -= listener }

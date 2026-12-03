@@ -39,6 +39,9 @@ class FakeDeckEditorApi(
         private set
     var conflictNext = false
 
+    /** Thrown by the next [apply] (a store or listener failure the editor does not map to a result). */
+    var throwNext: Exception? = null
+
     /** How often "Open profile.json" was asked for, and what it answers. */
     var opens = 0
         private set
@@ -61,6 +64,10 @@ class FakeDeckEditorApi(
     override suspend fun apply(edit: ProfileEdit, guard: EditGuard?): EditResult {
         edits += edit
         guards += guard
+        throwNext?.let {
+            throwNext = null
+            throw it
+        }
         if (conflictNext) {
             conflictNext = false
             return EditResult.Conflict("profile.json changed on disk — reloaded. Your last change was not applied; try it again.")

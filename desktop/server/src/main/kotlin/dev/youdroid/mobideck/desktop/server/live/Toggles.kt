@@ -8,8 +8,10 @@ import dev.youdroid.mobideck.desktop.server.actions.MacCommands
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.osascript
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -85,33 +87,29 @@ fun systemToggleBackends(
     if (platform != Platform.Mac) return emptyMap()
 
     // `get volume settings` is cheap, but mute and mic keys refresh together: share one read.
-    var cached: Pair<Long, VolumeSettings?>? = null
-    suspend fun volume(): VolumeSettings? {
-        val at = now()
-        cached?.let { (readAt, value) -> if (at - readAt <= VOLUME_CACHE_MS) return value }
+    val volumeRead = SharedRead(VOLUME_CACHE_MS, now) {
         val out = run.run(osascript(listOf("get volume settings")))
-        val value = if (out.code == 0) parseVolumeSettings(out.stdout) else null
-        cached = at to value
-        return value
+        if (out.code == 0) parseVolumeSettings(out.stdout) else null
     }
-    var lastMicLevel = DEFAULT_MIC_LEVEL
+    suspend fun volume(): VolumeSettings? = volumeRead.get()
+    val lastMicLevel = AtomicInteger(DEFAULT_MIC_LEVEL)
     val focusFile = home.resolve("Library").resolve("DoNotDisturb").resolve("DB").resolve("Assertions.json")
 
     return mapOf(
         ToggleBuiltinId.Mute to ToggleBackend(
             read = { volume()?.outputMuted },
-            press = { actions.runAction(mute).also { cached = null } },
+            press = { actions.runAction(mute).also { volumeRead.invalidate() } },
         ),
         ToggleBuiltinId.MicMute to ToggleBackend(
             read = {
                 volume()?.inputVolume?.let { input ->
-                    if (input > 0) lastMicLevel = input
+                    if (input > 0) lastMicLevel.set(input)
                     input == 0
                 }
             },
             press = { current ->
-                val target = if (current == true) lastMicLevel else 0
-                actions.runCommands(listOf(osascript(MAC_SET_INPUT_VOLUME, mapOf("MD_VALUE" to target.toString())))).also { cached = null }
+                val target = if (current == true) lastMicLevel.get() else 0
+                actions.runCommands(listOf(osascript(MAC_SET_INPUT_VOLUME, mapOf("MD_VALUE" to target.toString())))).also { volumeRead.invalidate() }
             },
         ),
         ToggleBuiltinId.KeepAwake to ToggleBackend(
@@ -151,4 +149,44 @@ fun meetingToggleBackends(actions: ToggleActions, state: MeetingStateReader?): M
         ToggleBuiltinId.MeetingCamera to backend("toggleVideo") { it.cameraOn },
         ToggleBuiltinId.MeetingHand to backend("raiseHand") { it.handRaised },
     )
+}
+
+/**
+ * One read shared by every caller for [maxAgeMs] from when it started, in flight or done, like the
+ * reference's cached `volumeRead` Promise (toggles.ts): readers running in parallel on the JVM share
+ * one process. [invalidate] drops it, and a read already in flight then never becomes the cached one,
+ * so a press is never followed by the state from before it. A read that throws gives its waiters null
+ * ("can't tell") and is not cached.
+ */
+internal class SharedRead<T : Any>(
+    private val maxAgeMs: Long,
+    private val now: () -> Long,
+    private val read: suspend () -> T?,
+) {
+    private class Entry<T>(val startedAt: Long, val value: CompletableDeferred<T?>)
+
+    private val lock = Any()
+    private var entry: Entry<T>? = null
+
+    suspend fun get(): T? {
+        val at = now()
+        var mine: Entry<T>? = null
+        val shared = synchronized(lock) {
+            entry?.takeIf { at - it.startedAt <= maxAgeMs } ?: Entry<T>(at, CompletableDeferred()).also {
+                entry = it
+                mine = it
+            }
+        }
+        val owned = mine ?: return shared.value.await()
+        try {
+            owned.value.complete(read())
+        } catch (e: Throwable) {
+            synchronized(lock) { if (entry === owned) entry = null }
+            owned.value.complete(null)
+            throw e
+        }
+        return owned.value.await()
+    }
+
+    fun invalidate() = synchronized(lock) { entry = null }
 }

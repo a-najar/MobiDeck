@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import dev.youdroid.mobideck.designsystem.component.DeckButton
@@ -116,11 +120,15 @@ private fun Expanded(state: FollowUiState, actions: FollowActions) {
     }
     if (state.suggestions.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-            state.suggestions.forEach { name -> Option(name, selected = false, enabled = editable) { actions.addApp(name) } }
+            state.suggestions.forEach { name -> Suggestion(name, enabled = editable) { actions.addApp(name) } }
         }
     }
     DeckText("Other apps:", style = DeckTheme.typography.label, color = DeckTheme.colors.textSecondary)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+    FlowRow(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
         state.options.forEach { option ->
             Option(option.label, selected = option.pageId == state.defaultPageId, enabled = editable) { actions.setDefaultPage(option.pageId) }
         }
@@ -142,35 +150,62 @@ private fun Label(text: String, muted: Boolean = false) {
 private fun AppChip(match: String, enabled: Boolean, onRemove: () -> Unit) {
     val spacing = DeckTheme.spacing
     DeckSurface(color = DeckTheme.colors.surfaceRaised, shape = DeckTheme.shapes.pill) {
-        Row(Modifier.padding(start = spacing.md, end = spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = spacing.md), verticalAlignment = Alignment.CenterVertically) {
             DeckText(match, style = DeckTheme.typography.label, maxLines = 1)
-            DeckSurface(
+            // The small cross sits in a full-size touch target (the pill grows to fit it).
+            Box(
                 Modifier
-                    .padding(start = spacing.xs)
+                    .size(DeckTheme.sizes.minTouchTarget)
                     .clickable(enabled = enabled, role = Role.Button, interactionSource = null, indication = rememberDeckIndication(DeckTheme.shapes.pill), onClick = onRemove)
                     .semantics { contentDescription = "Stop showing this page for $match" },
-                color = DeckTheme.colors.surfaceRaised,
-                shape = DeckTheme.shapes.pill,
+                contentAlignment = Alignment.Center,
             ) {
-                DeckIcon(deckSymbol("close") ?: DeckIcons.Home, contentDescription = null, size = DeckTheme.sizes.iconSmall, modifier = Modifier.padding(spacing.xs))
+                DeckIcon(deckSymbol("close") ?: DeckIcons.Home, contentDescription = null, size = DeckTheme.sizes.iconSmall)
             }
         }
     }
 }
 
-/** A choosable pill (a suggestion, or the page for other apps). */
+/** The page for other apps: one radio pill of a [selectableGroup]. */
 @Composable
 private fun Option(text: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val spacing = DeckTheme.spacing
+    Pill(
+        text,
+        highlighted = selected,
+        modifier = Modifier.selectable(
+            selected = selected,
+            enabled = enabled,
+            role = Role.RadioButton,
+            interactionSource = null,
+            indication = rememberDeckIndication(DeckTheme.shapes.pill),
+            onClick = onClick,
+        ),
+    )
+}
+
+/** An installed app matching the draft: a button that adds it. */
+@Composable
+private fun Suggestion(name: String, enabled: Boolean, onClick: () -> Unit) {
+    Pill(
+        name,
+        highlighted = false,
+        modifier = Modifier
+            .clickable(enabled = enabled, role = Role.Button, interactionSource = null, indication = rememberDeckIndication(DeckTheme.shapes.pill), onClick = onClick)
+            .semantics { contentDescription = "Add $name" },
+    )
+}
+
+@Composable
+private fun Pill(text: String, highlighted: Boolean, modifier: Modifier) {
     DeckSurface(
-        Modifier
-            .clickable(enabled = enabled, role = Role.RadioButton, interactionSource = null, indication = rememberDeckIndication(DeckTheme.shapes.pill), onClick = onClick)
-            .semantics { this.selected = selected },
-        color = if (selected) DeckTheme.colors.accent else DeckTheme.colors.surfaceRaised,
-        contentColor = if (selected) DeckTheme.colors.background else DeckTheme.colors.textPrimary,
+        modifier.defaultMinSize(minHeight = DeckTheme.sizes.minTouchTarget),
+        color = if (highlighted) DeckTheme.colors.accent else DeckTheme.colors.surfaceRaised,
+        contentColor = if (highlighted) DeckTheme.colors.background else DeckTheme.colors.textPrimary,
         shape = DeckTheme.shapes.pill,
     ) {
-        DeckText(text, style = DeckTheme.typography.label, maxLines = 1, modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs))
+        Box(Modifier.defaultMinSize(minHeight = DeckTheme.sizes.minTouchTarget).padding(horizontal = DeckTheme.spacing.md), contentAlignment = Alignment.Center) {
+            DeckText(text, style = DeckTheme.typography.label, maxLines = 1)
+        }
     }
 }
 

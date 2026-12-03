@@ -153,7 +153,7 @@ class DeckSessions(
         val previous = deck
         val next = deckOf(config, images)
         deck = next
-        if (next.wireJson != previous.wireJson) authenticatedSessions().forEach(::sendLayout)
+        if (next.wireJson != previous.wireJson) broadcast(::sendLayout)
         liveKeys.setProfile(config) // KEYSTATE-LIVE: after the layout, as the reference's updateConfig
         // After the layout: the strip re-sends itself only if what phones see changed.
         strip?.setProfile(config, images)
@@ -162,7 +162,7 @@ class DeckSessions(
 
     /** Sends [message] to every authenticated phone (strip changes, slider values, `showPage` hints). */
     fun sendToPhones(message: ServerMessage) {
-        authenticatedSessions().forEach { send(it, message) }
+        broadcast { send(it, message) }
     }
 
     /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
@@ -170,12 +170,12 @@ class DeckSessions(
         val unique = withProfiles(features)
         if (unique.toSet() == advertised.toSet() && unique.size == advertised.size) return
         advertised = unique
-        authenticatedSessions().forEach { send(it, ServerMessages.features(unique)) }
+        broadcast { send(it, ServerMessages.features(unique)) }
     }
 
     /** v1.4: the deck list or the active deck changed; every phone gets a fresh `profiles` message. */
     fun profilesChanged() {
-        authenticatedSessions().forEach(::sendProfiles)
+        broadcast(::sendProfiles)
     }
 
     /** `profiles` is advertised exactly when there is a deck switcher (server.ts `defaultFeatures`). */
@@ -221,6 +221,12 @@ class DeckSessions(
         @Volatile var closing = false
         @Volatile var clientFeatures: Set<String> = emptySet()
         @Volatile var usedRemoteInput = false
+        /**
+         * Set (under the session's lock) once `welcome` and the initial state are queued. Until then
+         * broadcasts wait in [heldBroadcasts], so nothing reaches a phone before its `welcome`.
+         */
+        var ready = false
+        val heldBroadcasts = mutableListOf<() -> Unit>()
         /** KEYSTATE-LIVE: set with the first keyState snapshot; live broadcasts only after it (never before welcome). */
         @Volatile var keyStateReady = false
         @Volatile var lastRateLimitedErrorAt = Long.MIN_VALUE
@@ -367,6 +373,7 @@ class DeckSessions(
         authenticate(session, AuthenticatedDevice(device.deviceId, device.deviceName, device.tokenHash), message.features)
         send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = null, features = advertised))
         sendInitialState(session)
+        markReady(session)
         logger.info("\"${device.deviceName}\" connected")
     }
 
@@ -390,6 +397,7 @@ class DeckSessions(
                 authenticate(session, AuthenticatedDevice(device.deviceId, device.deviceName, device.tokenHash), message.features)
                 send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = outcome.token, features = advertised))
                 sendInitialState(session)
+                markReady(session)
                 logger.info("Paired \"${device.deviceName}\" (${device.deviceId})")
                 events.devicePaired(ConnectedDevice(device.deviceId, device.deviceName))
             }
@@ -410,6 +418,36 @@ class DeckSessions(
         sendLayout(session)
         strip?.let { send(session, it.current()) }
         sendProfiles(session)
+    }
+
+    /**
+     * Delivers a broadcast to every authenticated phone. One that has been authenticated but has not
+     * had its `welcome` and initial state queued yet gets it right after them ([markReady]): Node's
+     * single thread gives the reference that order for free; here the strip / follow watchers and
+     * the hub's replay run on other threads.
+     */
+    private fun broadcast(deliver: (Session) -> Unit) {
+        for (session in authenticatedSessions()) {
+            val now = synchronized(session) {
+                if (!session.ready) session.heldBroadcasts += { deliver(session) }
+                session.ready
+            }
+            if (now) deliver(session)
+        }
+    }
+
+    /** After `welcome` + the initial state: delivers what was held, in order, then lets broadcasts through. */
+    private fun markReady(session: Session) {
+        while (true) {
+            val held = synchronized(session) {
+                if (session.heldBroadcasts.isEmpty()) {
+                    session.ready = true
+                    return
+                }
+                session.heldBroadcasts.toList().also { session.heldBroadcasts.clear() }
+            }
+            held.forEach { it() }
+        }
     }
 
     private fun sendProfiles(session: Session) {

@@ -121,6 +121,25 @@ class DesktopCompanionTest {
     }
 
     @Test
+    fun `a start that fails on a taken port leaves no strip, follow or live-key wiring behind`(): Unit = runBlocking {
+        val companion = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).use { taken ->
+            companion(port = taken.localPort).also { c ->
+                repeat(3) {
+                    c.start()
+                    assertEquals(ServerStatus.PortInUse(taken.localPort), c.status.value)
+                    assertEquals(Triple(0, 0, false), c.wiringForTests, "after failed start ${it + 1}")
+                }
+            }
+        }
+        // The port is free again: one start wires exactly one set, and stop releases it.
+        companion.start()
+        assertIs<ServerStatus.Running>(companion.status.value)
+        assertEquals(Triple(1, 1, true), companion.wiringForTests)
+        companion.stop()
+        assertEquals(Triple(0, 0, false), companion.wiringForTests)
+    }
+
+    @Test
     fun `pairing, paired devices with connection state, rotate and revoke`(): Unit = runBlocking {
         val companion = companion()
         companion.start()

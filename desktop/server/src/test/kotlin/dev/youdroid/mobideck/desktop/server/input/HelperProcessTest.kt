@@ -94,6 +94,21 @@ class HelperProcessTest {
     }
 
     @Test
+    fun `the gate is asked under the lock - refused sends nothing, and letting go never starts a helper`() = runTest {
+        val fake = FakeHelperSpawner { "ok" }
+        val helper = HelperProcess(spec, fake)
+        assertEquals(HelperReply.Refused, helper.send("m 1 2") { SendGate.Refuse })
+        assertEquals(HelperReply.Ok(""), helper.send("b l u") { SendGate.OnlyToRunningHelper })
+        assertEquals(0, fake.specs.size, "no helper started while off")
+        assertIs<HelperReply.Ok>(helper.send("m 1 2"))
+        assertIs<HelperReply.Ok>(helper.send("b l u") { SendGate.OnlyToRunningHelper })
+        assertEquals(listOf("m 1 2", "b l u"), fake.lines, "a running helper still gets the release")
+        helper.close()
+        assertEquals(HelperReply.Refused, helper.send("m 1 2") { SendGate.Refuse })
+        assertEquals(1, fake.specs.size, "closed and switched off: no fresh helper")
+    }
+
+    @Test
     fun `times out a silent helper, kills it, and starts fresh`() = runTest {
         val fake = FakeHelperSpawner { null }
         val helper = HelperProcess(spec, fake, replyTimeoutMs = 10)

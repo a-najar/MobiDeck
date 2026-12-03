@@ -109,6 +109,28 @@ class RemoteDeckViewModelTest {
     }
 
     @Test
+    fun `local network ready twice - a grant from Pair plus the route's effect - is the same as once`() = runTest(dispatcher) {
+        // What one call does, with fakes of its own.
+        val onceRemote = FakeDeckRemote()
+        val onceDiscovery = FakeDesktopDiscovery(listOf(mac))
+        val onceStore = InMemoryPairingStore().apply { saveToken(mac, "srv-1", "token") }
+        val once = RemoteDeckViewModel(singleComputer(onceRemote, onceStore), onceDiscovery, onceStore, dev.youdroid.mobideck.testing.InMemoryDeckPreferences(), feedbackHoldMs = 500)
+        once.state.launchIn(backgroundScope)
+        once.onLocalNetworkReady()
+        advanceUntilIdle()
+
+        store.saveToken(mac, "srv-1", "token")
+        val vm = newViewModel()
+        vm.onLocalNetworkReady()
+        vm.onLocalNetworkReady()
+        advanceUntilIdle()
+        assertEquals(onceDiscovery.browsesStarted, discovery.browsesStarted)
+        assertEquals(onceDiscovery.activeCollectors, discovery.activeCollectors)
+        assertEquals(listOf(mac), onceRemote.connected)
+        assertEquals(onceRemote.connected, remote.connected, "reconnected once")
+    }
+
+    @Test
     fun `does not auto-connect to a desktop it has no token for`() = runTest(dispatcher) {
         store.rememberServer(mac, "srv-1")
         newViewModel().onLocalNetworkReady()

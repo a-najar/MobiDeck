@@ -87,10 +87,19 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   reviews' fixes applied (stale edits after a deck switch, editor following outside changes,
   settings.json writers, lost label drafts, layout at the default window size). Android checked end
   to end against 7711; gates: server 459, app 168, `npm test` 872, phone suites green.
-- **Next: phase 3** (live keys, key state, touch strip, follow the frontmost app) — 3–4 days; then
-  phases 4–7 (clipboard + relay, camera, packaging, Windows), roughly 3–4 weeks in all before
-  Electron retires. Checklist: "Remaining to retire Electron" in the plan. Follow-ups D1–D16 are
-  listed there; D1 (pairing brute force) needs a fix in both companions before a public beta.
+- **Phase 3 done (2026-12-03)** on `feat/mobideck-desktop-p3`: key state and toggles, live keys
+  (clock, CPU, memory, battery, now playing, mail, meetings), the touch strip with volume /
+  brightness sliders, follow the frontmost app, remote input on / off with the Accessibility
+  re-check, and the security follow-ups in both companions (pairing pause against brute force,
+  browser `Origin` refused, WebSocket ping, one lock per deck file, "Open profile.json"). Two
+  reviews' fixes applied (failed-start cleanup, shared toggle reads, input-off race, message order
+  before `welcome`, pause banner + "New code" lifts it, Follow panel touch targets). Checked on the
+  Android 17 emulator against a dry-run harness on 7712; gates: server 665, app 201, `npm test` 885,
+  phone suites green.
+- **Next: phase 4** (clipboard history + snippets, v1.6 relay) — 3–4 days; then phases 5–7 (camera,
+  packaging, Windows), roughly 2½–3½ weeks in all before Electron retires. Checklist: "Remaining to
+  retire Electron" in the plan; open follow-ups D2, D7, D8, D10, D11, D13–D21 there (D16, D17, D19
+  block the switch).
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

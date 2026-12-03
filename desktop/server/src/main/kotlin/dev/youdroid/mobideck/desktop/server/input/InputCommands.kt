@@ -29,6 +29,22 @@ sealed interface HelperReply {
     data object AccessibilityBlocked : HelperReply
 
     data class Error(val message: String) : HelperReply
+
+    /** Not sent: the [SendGate] said no (remote input was switched off as the command went out). */
+    data object Refused : HelperReply
+}
+
+/**
+ * Whether a command may still go out, decided under the helper's lock right before its line is
+ * written, so it cannot interleave with switching remote input off and closing the helper.
+ */
+enum class SendGate {
+    Send,
+
+    /** Only to a helper that is already running; never starts one (letting go after switching off). */
+    OnlyToRunningHelper,
+
+    Refuse,
 }
 
 sealed interface EncodedCommand {

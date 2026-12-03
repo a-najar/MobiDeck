@@ -78,7 +78,10 @@ codes are counted across all connections. The first is free; after each further 
 pauses pairing for every client — any `pair`, even with the right code, gets `TOO_MANY_ATTEMPTS` +
 close 4005 without the code being checked — for 30 s, doubling per rotation up to 15 min. A
 successful pairing, or an hour without a wrong code, clears the count. `hello` with a token is never
-paused. Clients need no change: they already show `TOO_MANY_ATTEMPTS` and let the user retry.
+paused. The error's `message` says which case it is ("A new code is shown on the computer." / "Try
+again in N seconds."); clients that show their own text for `TOO_MANY_ATTEMPTS` must word it for both
+(wait, then use the code shown now) — the phone apps do. The Kotlin companion's "New code" button
+(the person at the computer) also lifts the pause and clears the count, and its window shows the pause.
 
 **No browsers.** A WebSocket upgrade that carries an `Origin` header is refused with HTTP 403
 before any message is read: browsers always send one, the phone apps (OkHttp, URLSession) never do.

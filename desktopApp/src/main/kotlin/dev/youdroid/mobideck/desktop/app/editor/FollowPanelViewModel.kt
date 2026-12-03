@@ -10,6 +10,7 @@ import dev.youdroid.mobideck.desktop.server.follow.FollowAppsConfig
 import dev.youdroid.mobideck.desktop.server.follow.FollowLimits
 import dev.youdroid.mobideck.desktop.server.follow.followAppsOf
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,17 +164,27 @@ class FollowPanelViewModel(
         if (local.value.busy || !state.value.available) return
         local.value = local.value.copy(busy = true, notice = null)
         scope.launch {
-            val notice = when (val result = editor.apply(edit)) {
-                is EditResult.Applied -> onApplied()?.let { FollowNotice(it, error = false) }
-                is EditResult.Rejected -> FollowNotice(result.message, error = true)
-                is EditResult.Conflict -> FollowNotice(result.message, error = true)
+            var notice: FollowNotice? = FollowNotice(SAVE_FAILED, error = true)
+            try {
+                notice = when (val result = editor.apply(edit)) {
+                    is EditResult.Applied -> onApplied()?.let { FollowNotice(it, error = false) }
+                    is EditResult.Rejected -> FollowNotice(result.message, error = true)
+                    is EditResult.Conflict -> FollowNotice(result.message, error = true)
+                }
+            } catch (e: CancellationException) {
+                notice = null
+                throw e
+            } catch (_: Exception) {
+                // Anything the editor does not map to a result: say so, and never stay busy.
+            } finally {
+                local.value = local.value.copy(busy = false, notice = notice)
             }
-            local.value = local.value.copy(busy = false, notice = notice)
         }
     }
 
     companion object {
         const val MAX_SUGGESTIONS = 6
+        const val SAVE_FAILED = "Could not save the deck. Try again, or open profile.json to check it."
 
     }
 }

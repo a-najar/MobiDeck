@@ -76,6 +76,11 @@ fun StatusScreen(state: StatusUiState, actions: StatusActions, modifier: Modifie
         state.configWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
         state.accessibilityWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
         state.discoveryWarning?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
+        state.pairingPause?.let { pause ->
+            DeckBanner(pause, tone = DeckBannerTone.Warning, action = {
+                DeckButton("New code", onClick = actions.rotatePairingCode, variant = DeckButtonVariant.Ghost)
+            })
+        }
         state.pairingCode?.let { PairingPanel(it, state.addresses, state.pairingQr, actions.rotatePairingCode) }
     }
 }

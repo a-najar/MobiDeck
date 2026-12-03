@@ -653,25 +653,83 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
       clock / CPU, built-in and custom toggles, strip volume slider (dry-run setter), follow the app,
       trackpad (dry-run pointer / click), 403 for a browser Origin, the pairing pause, iOS idle > 40 s.
 
+- [x] REVIEW FIXES (two reviewers after integration; each behaviour fix has a test):
+  - a start that fails (port taken, a throw) releases the live-key service and the strip / follow
+    wiring it set up (`undoPartialStart`; `startStripFollow` never stacks wiring);
+  - mute / mic toggles share one in-flight `get volume settings` (`SharedRead`, the reference's
+    cached Promise) and a press drops a read already in flight, so the key never shows the pre-press
+    state; `lastMicLevel` atomic;
+  - remote input off vs. an event in flight: the switch is checked again under the helper's lock
+    (`SendGate`), so no event is posted after "off" and no fresh helper starts (only a release still
+    reaches a running helper);
+  - broadcasts (`strip`, `sliderValue`, `showPage`, `layout`, `features`, `profiles`) wait for the
+    phone's `welcome` + initial state (`Session.ready`, held and replayed in order), as Node's single
+    thread gives the reference;
+  - pairing pause UX: `pausedUntil` starts at 0 (no overflow), `PairingService.pausedUntilMillis` →
+    `CompanionApi.pairingPausedUntil` → a countdown banner on Status with "New code"; "New code" at
+    the computer (`startOver`) lifts the pause and the strikes (the reference has no such button; its
+    `rotate` still keeps the pause); the phones' TOO_MANY_ATTEMPTS copy fits both cases ("Wait a
+    moment, then enter the code your computer shows now"); PROTOCOL.md corrected;
+  - Follow panel: 48 dp targets for the remove cross and the pills, suggestions are buttons, the
+    page choices a `selectableGroup`; Follow and Strip view models never stay busy after an
+    unexpected editor failure (error notice instead);
+  - tests: the ping test is named for the JVM client only, `onLocalNetworkReady` twice = once.
+  - Re-checked on the Android 17 emulator against the harness (7712, dry run): 15 wrong codes from a
+    raw socket paused pairing (60 s); the phone, with the right code, showed the new copy; harness
+    `newcode` lifted the pause and the phone paired at once; live clock / CPU, built-in and custom
+    toggles, the strip volume slider (10 dry-run setter runs), follow (Calculator → page 3), the
+    trackpad, then remote input off from settings.json: trackpad gone, helper exited, nothing
+    respawned or posted; `Origin` → 403. iOS simulator reached "Pair with this computer?" from the
+    link (tap not automatable here). Screenshots `build/desktop-p3-final-*.png`.
+  - Deferred: D17–D21 below.
+
+## Phase 3 status (2026-12-03): done
+
+Exit criteria met: Android and iOS show live keys updating; built-in and custom toggles; a working
+strip (the slider runs the dry-run volume setter); the phone switches page when the frontmost app
+changes; remote input on / off follows settings.json live; Touch strip screen and Follow panel
+rendered; Electron-written decks round-trip (ported tests). Security follow-ups D1, D5, D9, D12 done
+in both companions where they apply. Gates: `:desktop:server:test` 665, `:desktopApp:test` 201,
+shared and phone suites green, `npm test` 885.
+
+## Next: phase 4 — clipboard history, snippets, v1.6 relay
+
+Branch `feat/mobideck-desktop-p4` off `feat/mobideck-desktop-p3`. Reference:
+`desktop-companion/src/clipboard/**`, `relay/**`, `snippets*`, the window's clipboard panel.
+
+1. `RelayWire` moves from `:shared:core` to `:shared:protocol` (golden fixtures for MDX1 framing,
+   checked by both the Kotlin test and `protocol-fixtures.test.ts`); phones keep compiling against it.
+2. Clipboard history: a `Clipboard` port (AWT `Toolkit` on IO, polled like the reference; a fake),
+   the history store in MOBIDECK_HOME (TS schema, unknown keys kept), the `clipboardHistory`
+   settings switch; `pasteClip` through `ActionExecution` (closes D4).
+3. v1.6 relay receiver / sender on the server (sessions: `relay*` messages, size limits, rate limits
+   as the reference), file pickers through a `FilePicker` port.
+4. Window: clipboard history and snippets screens (Deck design system), view models + tests,
+   screenshots.
+5. Exit: copy on the Mac → paste key on the phone works (dry run logs the paste); a file relays
+   phone → computer and computer → computer through a phone (two harness instances on 7712 / 7713).
+
 ## Remaining to retire Electron
 
 Rough effort for one engineer with the reference at hand; each phase keeps the ground rules above.
 
-- [ ] **Phase 3** live data, key state, touch strip, follow (above) — 3–4 days.
+- [x] **Phase 3** live data, key state, touch strip, follow, remote input on / off, security
+      follow-ups (done 2026-12-03).
 - [ ] **Phase 4** clipboard history + snippets UI, v1.6 relay (`RelayWire` → `:shared:protocol`,
       MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) — 3–4 days.
 - [ ] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
       Webcam" window — 2–3 days.
 - [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
       embedding, LaunchAgent from the bundle, beta side by side, then the switch to 7710 and the
-      real bundle id; D1 (pairing brute force, both companions) before any public beta — 3–5 days
+      real bundle id — 3–5 days
       (signing and notarization round trips dominate).
 - [ ] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, a Windows pass of
       every phase — 3–5 days; then delete `desktop-companion/` — ½ day.
-- [ ] Open follow-ups that block the switch: D1, D5 (WebSocket ping), D9 (open profile.json),
-      D12 (profile.json writer lock), D16 (iOS end-to-end on the Kotlin server).
+- [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
+      tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
+      the pairing pause). D1, D5, D9, D12 are done.
 
-Total: roughly 3–4 weeks of focused work.
+Total: roughly 2½–3½ weeks of focused work.
 
 ## Follow-ups
 
@@ -710,4 +768,14 @@ Total: roughly 3–4 weeks of focused work.
 - **D15** Keys cannot be dropped onto a page tab (only onto keys, folder keys and empty slots).
 - **D16** Phase 2 was checked end to end on Android only; the iOS simulator ran unit tests but did not
   pair with the phase-2 server.
-
+- **D17** The phone ignores `FEATURE_DISABLED` / Accessibility errors on input: a block shows only in
+  the computer's window (phone UI work in `:shared:app`).
+- **D18** The window's strip preview shows no app icon, and a long app strip scrolls sideways
+  (STRIP-FOLLOW notes).
+- **D19** The Electron companion has no "New code" button and does not show the pairing pause; a LAN
+  host can keep it paused until it is restarted. Acceptable while Electron ships only to the team;
+  fixed by the switch to the Kotlin companion (or port `startOver` + a banner to `app/`).
+- **D20** JNA prints restricted-method warnings in the harness and test JVMs: add
+  `--enable-native-access=ALL-UNNAMED` to the run / test JVM args (and to the packaged app, phase 6).
+- **D21** Built-in toggles (Mute) cannot visibly flip in a dry run (their state is the real OS
+  state); only custom toggles do. Check a real press once on a Mac before the beta.

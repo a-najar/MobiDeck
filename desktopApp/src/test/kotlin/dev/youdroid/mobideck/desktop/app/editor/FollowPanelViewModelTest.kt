@@ -129,6 +129,18 @@ class FollowPanelViewModelTest {
     }
 
     @Test
+    fun `an unexpected failure while saving is shown and does not leave the panel busy`() = runTest {
+        val s = setup()
+        s.editor.throwNext = IllegalStateException("disk on fire")
+        s.vm.setDefaultPage("main")
+        assertFalse(s.vm.state.value.busy, "the chips and buttons are usable again")
+        assertEquals(FollowNotice(FollowPanelViewModel.SAVE_FAILED, error = true), s.vm.state.value.notice)
+        s.vm.setDefaultPage("main")
+        assertEquals(2, s.editor.edits.size, "the next edit goes through")
+        assertEquals("main", s.vm.state.value.defaultPageId)
+    }
+
+    @Test
     fun `a long draft is cut to the limit`() = runTest {
         val s = setup()
         s.vm.setDraft("x".repeat(400))

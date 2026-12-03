@@ -36,13 +36,23 @@ interface CompanionApi {
     /** macOS refused a key or remote input because MobiDeck is not allowed under Accessibility. */
     val accessibilityBlocked: StateFlow<Boolean> get() = NOT_BLOCKED
 
+    /**
+     * While pairing is paused after repeated wrong codes (D1): when the pause ends, in
+     * [dev.youdroid.mobideck.desktop.server.Clock] millis (wall clock). Null when no pause is pending;
+     * the value stays after the time passes, so compare with the clock. [rotatePairingCode] lifts it.
+     */
+    val pairingPausedUntil: StateFlow<Long?> get() = NO_PAUSE
+
     /** Binds the port, loads identity/profile, starts discovery. Failures end in [status], not exceptions. */
     suspend fun start()
 
     /** Closes every session and the port, stops discovery. Idempotent. */
     suspend fun stop()
 
-    /** Issues a new pairing code (and resets the failed-attempt counter). */
+    /**
+     * "New code" by the person at the computer: issues a new pairing code, resets the failed-attempt
+     * counter and lifts a brute-force pause ([pairingPausedUntil]).
+     */
     fun rotatePairingCode()
 
     /** Forgets the phone and closes its session if connected. False when it wasn't paired. */
@@ -55,6 +65,7 @@ interface CompanionApi {
         private val NO_WARNING = MutableStateFlow<String?>(null).asStateFlow()
         private val NO_FAILURES = MutableStateFlow<List<KeyFailureNotice>>(emptyList()).asStateFlow()
         private val NOT_BLOCKED = MutableStateFlow(false).asStateFlow()
+        private val NO_PAUSE = MutableStateFlow<Long?>(null).asStateFlow()
     }
 }
 

@@ -11,6 +11,7 @@ import dev.youdroid.mobideck.desktop.server.strip.StripPreview
 import dev.youdroid.mobideck.desktop.server.strip.stripConfigOf
 import dev.youdroid.mobideck.protocol.ServerMessage
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,6 +169,10 @@ class StripViewModel(
                     is EditResult.Rejected -> result.message
                     is EditResult.Conflict -> result.message
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error.value = SAVE_FAILED // an editor failure it did not map to a result
             } finally {
                 busy.value = false
             }
@@ -175,6 +180,8 @@ class StripViewModel(
     }
 
     companion object {
+        const val SAVE_FAILED = "Could not save the strip. Try again, or open profile.json to check it."
+
         val CONTROL_FACES: Map<ControlId, Pair<String, String>> = mapOf(
             ControlId.Brightness to ("Brightness" to "brightness"),
             ControlId.Volume to ("Volume" to "volume"),

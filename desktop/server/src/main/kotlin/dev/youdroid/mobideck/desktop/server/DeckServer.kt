@@ -26,6 +26,7 @@ import io.ktor.server.websocket.webSocket
  *   [pingTimeoutMs] later is closed, so a half-open TCP connection (phone off Wi-Fi, app killed
  *   without a FIN) stops counting as connected. Both phone clients answer pings on their own:
  *   OkHttp's `RealWebSocket` on Android, `NSURLSessionWebSocketTask` under Ktor's Darwin engine on iOS.
+ *   Unit-tested for the JVM client only; iOS was checked on the simulator (idle past the timeout).
  */
 class DeckServer(
     private val config: ServerConfig,

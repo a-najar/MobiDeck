@@ -347,14 +347,28 @@ class DesktopCompanion(
     private suspend fun startUnderLock() {
         if (running != null) return
         mutableStatus.value = ServerStatus.Starting
-        try {
-            mutableStatus.value = startLocked()
+        val status = try {
+            startLocked()
         } catch (e: CancellationException) {
+            undoPartialStart()
             throw e
         } catch (e: Exception) {
             logger.error("Could not start: ${e.message}")
-            mutableStatus.value = ServerStatus.Failed(e.message ?: e.toString())
+            ServerStatus.Failed(e.message ?: e.toString())
         }
+        if (status !is ServerStatus.Running) undoPartialStart()
+        mutableStatus.value = status
+    }
+
+    /**
+     * A start that ended before [running] was set (port taken, invalid profile, a throw): the live
+     * keys and the strip / follow wiring it already set up are released, so they do not keep feeding
+     * a [DeckSessions] no server will ever use.
+     */
+    private fun undoPartialStart() {
+        if (running != null) return
+        stopStripFollow()
+        stopLiveKeys()
     }
 
     private suspend fun startLocked(): ServerStatus {
@@ -426,6 +440,7 @@ class DesktopCompanion(
         val port = server.boundPort ?: config.port
         val jobs = listOf(
             scope.launch { pairing.codes.collect { mutablePairingCode.value = it } },
+            scope.launch { pairing.pausedUntilMillis.collect { mutablePairingPausedUntil.value = it } },
             scope.launch { sessions.connectedDevices.collect { refreshDevices(it) } },
             scope.launch { watchFiles(sessions, publisher, profileDocument, profile) },
             // Subscribed before start returns, so a block reported right away is not lost.
@@ -466,6 +481,7 @@ class DesktopCompanion(
         // next start launches a fresh one on the first input.
         edges.inputInjector?.close()
         mutablePairingCode.value = null
+        mutablePairingPausedUntil.value = null
         mutableStatus.value = ServerStatus.Stopped
         refreshDevices(emptyList())
     }
@@ -492,7 +508,7 @@ class DesktopCompanion(
     }
 
     override fun rotatePairingCode() {
-        running?.pairing?.rotate()
+        running?.pairing?.startOver()
     }
 
     override suspend fun revoke(deviceId: String): Boolean = withContext(io) { revokeNow(deviceId) }
@@ -685,6 +701,10 @@ class DesktopCompanion(
 
     private val follow: FollowAppService by lazy { FollowAppService(frontmostHub.subscriber()) }
 
+    /** Tests: phone-side strip / follow listeners and whether a live-key service is open. */
+    internal val wiringForTests: Triple<Int, Int, Boolean>
+        get() = Triple(stripService.listenerCount, follow.listenerCount, liveKeys != null)
+
     /** The Touch strip for the window's preview; its settings are edited through [editor]. */
     val strip: StripApi get() = stripService
 
@@ -693,6 +713,7 @@ class DesktopCompanion(
 
     /** Strip changes, slider values and `showPage` hints go to phones; the watchers run while one is connected. */
     private fun startStripFollow(sessions: DeckSessions) {
+        stripFollowWiring.forEach(AutoCloseable::close) // never two sets of wiring
         val toPhones = stripService.subscribe(object : StripListener {
             override fun strip(message: ServerMessage.Strip) = sessions.sendToPhones(message)
 
@@ -748,6 +769,10 @@ class DesktopCompanion(
     // endregion
 
     // region SECURITY
+
+    private val mutablePairingPausedUntil = MutableStateFlow<Long?>(null)
+
+    override val pairingPausedUntil: StateFlow<Long?> = mutablePairingPausedUntil.asStateFlow()
 
     // endregion
 

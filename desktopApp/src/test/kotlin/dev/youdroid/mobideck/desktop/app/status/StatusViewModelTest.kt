@@ -4,6 +4,7 @@ import dev.youdroid.mobideck.desktop.app.companion.ServerCommand
 import dev.youdroid.mobideck.desktop.app.companion.StatusPill
 import dev.youdroid.mobideck.desktop.app.companion.StatusTone
 import dev.youdroid.mobideck.desktop.app.companion.accessibilityWarning
+import dev.youdroid.mobideck.desktop.app.companion.pairingPauseNotice
 import dev.youdroid.mobideck.desktop.app.companion.portInUseMessage
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
@@ -31,6 +32,40 @@ class StatusViewModelTest {
 
     private fun TestScope.viewModel(api: FakeCompanionApi, qr: QrEncoder = NoQrEncoder) =
         StatusViewModel(api, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)), qr)
+
+    @Test
+    fun `a pairing pause shows a countdown banner until it ends, and New code lifts it`() = runTest {
+        val api = FakeCompanionApi()
+        val base = 1_767_323_045_006L
+        val vm = StatusViewModel(
+            api,
+            CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+            now = { base + testScheduler.currentTime },
+        )
+        vm.start()
+        assertNull(vm.state.value.pairingPause)
+        api.pairingPausedUntil.value = base + testScheduler.currentTime + 30_000
+        assertEquals(pairingPauseNotice(30_000), vm.state.value.pairingPause)
+        assertTrue(vm.state.value.pairingPause!!.contains("30 s"))
+        testScheduler.advanceTimeBy(10_500)
+        assertTrue(vm.state.value.pairingPause!!.contains("20 s"), vm.state.value.pairingPause)
+        testScheduler.advanceTimeBy(20_000)
+        assertNull(vm.state.value.pairingPause, "the pause is over")
+
+        api.pairingPausedUntil.value = base + testScheduler.currentTime + 15 * 60_000
+        assertTrue(vm.state.value.pairingPause!!.contains("15 min"))
+        vm.rotatePairingCode()
+        assertNull(vm.state.value.pairingPause, "New code lifts it")
+    }
+
+    @Test
+    fun `pause notice wording`() {
+        assertNull(pairingPauseNotice(null))
+        assertNull(pairingPauseNotice(0))
+        assertTrue(pairingPauseNotice(1)!!.startsWith("Pairing is paused for 1 s "))
+        assertTrue(pairingPauseNotice(60_000)!!.startsWith("Pairing is paused for 1 min "))
+        assertTrue(pairingPauseNotice(61_000)!!.startsWith("Pairing is paused for 2 min "))
+    }
 
     @Test
     fun `initial state reflects a stopped server`() = runTest {

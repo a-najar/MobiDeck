@@ -36,6 +36,8 @@ import kotlinx.coroutines.withContext
  * - `front <name> [bundleId]`        reports that app as frontmost
  * - `applysettings`                  re-reads settings.json (e.g. after switching remote input on)
  * - `code`                         prints the current pairing code
+ * - `paused`                       seconds left of a pairing pause (0 = not paused)
+ * - `newcode`                      "New code" as the window's button (lifts a pairing pause)
  * - `quit`
  */
 fun main(args: Array<String>): Unit = runBlocking {
@@ -103,6 +105,8 @@ fun main(args: Array<String>): Unit = runBlocking {
             "front" -> frontmost.bringToFront(FrontmostAppInfo(parts[1], parts.getOrNull(2)))
             "applysettings" -> companion.applySettings()
             "code" -> companion.pairingCode.value
+            "paused" -> ((companion.pairingPausedUntil.value ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0).let { "${(it + 999) / 1000} s" }
+            "newcode" -> companion.rotatePairingCode().let { "issued (read it with code)" }
             "quit" -> break
             else -> "unknown command"
         }

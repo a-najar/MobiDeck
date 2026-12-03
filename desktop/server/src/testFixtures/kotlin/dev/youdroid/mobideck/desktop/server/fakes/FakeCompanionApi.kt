@@ -25,6 +25,7 @@ class FakeCompanionApi(
     override val configWarning = MutableStateFlow<String?>(null)
     override val recentFailures = MutableStateFlow<List<KeyFailureNotice>>(emptyList())
     override val accessibilityBlocked = MutableStateFlow(false)
+    override val pairingPausedUntil = MutableStateFlow<Long?>(null)
 
     var starts = 0
         private set
@@ -48,6 +49,7 @@ class FakeCompanionApi(
 
     override fun rotatePairingCode() {
         if (status.value is ServerStatus.Running) pairingCode.value = codes.next()
+        pairingPausedUntil.value = null
     }
 
     override suspend fun revoke(deviceId: String): Boolean {

@@ -21,8 +21,13 @@ class HelperInputInjectorTest {
         var reply: HelperReply = HelperReply.Ok("")
         var failure: Exception? = null
 
-        override suspend fun send(command: InputCommand): HelperReply {
+        /** Runs after the injector's own check and before the gate (another thread switching off). */
+        var beforeGate: () -> Unit = {}
+
+        override suspend fun send(command: InputCommand, gate: () -> SendGate): HelperReply {
             failure?.let { throw it }
+            beforeGate()
+            if (gate() == SendGate.Refuse) return HelperReply.Refused
             sent += command
             return reply
         }
@@ -168,6 +173,18 @@ class HelperInputInjectorTest {
         s.input.setEnabled(true)
         assertEquals(InputOutcome.OK, s.input.pointer(2.0, 0.0))
         assertEquals(InputCommand.Move(2.0, 0.0), s.backend.sent.last())
+    }
+
+    @Test
+    fun `an event that passed the switch while it was being turned off is refused, not posted`() = runTest {
+        val s = setup()
+        s.backend.beforeGate = {
+            s.backend.beforeGate = {}
+            s.input.setEnabled(false) // on another thread, between the injector's check and the write
+        }
+        assertEquals(InputOutcome(ok = false, message = REMOTE_INPUT_OFF), s.input.pointer(5.0, 0.0))
+        assertTrue(s.backend.sent.isEmpty(), "nothing posted after off")
+        assertEquals(1, s.backend.closed)
     }
 
     @Test

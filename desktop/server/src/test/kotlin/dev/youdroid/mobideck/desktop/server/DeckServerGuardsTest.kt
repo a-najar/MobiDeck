@@ -125,7 +125,7 @@ class DeckServerGuardsTest {
     }
 
     @Test
-    fun `the phone clients answer pings and stay connected`() = runBlocking {
+    fun `the JVM phone client (Ktor on OkHttp, as Android) answers pings and stays connected`() = runBlocking {
         // Android: OkHttp's own WebSocket (OkHttpDeckSocketFactory). iOS: the common
         // KtorDeckSocketFactory (here on the OkHttp engine; Darwin's NSURLSessionWebSocketTask
         // answers pings itself and is checked on a device).

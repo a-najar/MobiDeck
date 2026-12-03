@@ -59,10 +59,16 @@ class HelperProcess(
     private val pending = ArrayDeque<CompletableDeferred<HelperReply>>()
     private val starts = ArrayDeque<Long>()
 
-    suspend fun send(line: String): HelperReply {
+    /** [gate] is asked under the lock, just before a helper is started or the line is written. */
+    suspend fun send(line: String, gate: () -> SendGate = { SendGate.Send }): HelperReply {
         if ('\n' in line || '\r' in line) return HelperReply.Error("bad command")
         val reply = CompletableDeferred<HelperReply>()
         val target = synchronized(lock) {
+            when (gate()) {
+                SendGate.Send -> Unit
+                SendGate.OnlyToRunningHelper -> if (child == null) return HelperReply.Ok("")
+                SendGate.Refuse -> return HelperReply.Refused
+            }
             if (pending.size >= MAX_PENDING) return HelperReply.Error("Remote input is busy")
             val running = child ?: start().also { child = it } ?: return HelperReply.Error(HELPER_UNAVAILABLE)
             pending.addLast(reply)

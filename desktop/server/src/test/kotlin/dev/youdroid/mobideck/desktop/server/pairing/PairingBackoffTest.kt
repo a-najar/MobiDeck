@@ -8,6 +8,8 @@ import dev.youdroid.mobideck.desktop.server.pairing.PairingBackoff.STRIKE_MEMORY
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 
 /** D1: the global pause across connections. Ports the backoff cases of pairing.test.ts. */
 class PairingBackoffTest {
@@ -90,5 +92,39 @@ class PairingBackoffTest {
         burnCode()
         service.rotate()
         assertIs<PairOutcome.Paused>(service.pair(device, "P", service.code))
+    }
+
+    @Test
+    fun `not paused before any attempt (no overflow from the initial deadline)`() {
+        assertEquals(0, service.pausedForMillis)
+        assertNull(service.pausedUntilMillis.value)
+        assertEquals(0, PairingService(InMemoryDeviceStore(), FakeClock(0)).pausedForMillis)
+    }
+
+    @Test
+    fun `the pause deadline is published while pairing is paused, and cleared by a pairing`() {
+        burnCode()
+        assertNull(service.pausedUntilMillis.value, "the first burnt code is free")
+        burnCode()
+        assertEquals(clock.nowMillis() + PAUSE_BASE_MS, service.pausedUntilMillis.value)
+        clock.advance(PAUSE_BASE_MS)
+        assertIs<PairOutcome.Ok>(service.pair(device, "P", service.code))
+        assertNull(service.pausedUntilMillis.value)
+    }
+
+    @Test
+    fun `New code at the computer lifts the pause and forgets the strikes`() {
+        burnCode()
+        burnCode()
+        burnCode() // a third: longer pause pending
+        val before = service.code
+        service.startOver()
+        assertNotEquals(before, service.code)
+        assertEquals(0, service.pausedForMillis)
+        assertNull(service.pausedUntilMillis.value)
+        assertIs<PairOutcome.Ok>(service.pair(device, "P", service.code))
+        // The strikes were forgotten too: one burnt code is free again.
+        burnCode()
+        assertEquals(0, service.pausedForMillis)
     }
 }

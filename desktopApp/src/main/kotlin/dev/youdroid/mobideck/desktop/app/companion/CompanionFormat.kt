@@ -62,6 +62,18 @@ fun accessibilityWarning(blocked: Boolean, app: String = "MobiDeck"): String? =
         null
     }
 
+/**
+ * The Status banner while pairing is paused after repeated wrong codes (D1), [leftMillis] until it
+ * ends; null when it is not paused. Phones hear only "too many wrong codes", so the computer says why.
+ */
+fun pairingPauseNotice(leftMillis: Long?): String? {
+    if (leftMillis == null || leftMillis <= 0) return null
+    val seconds = (leftMillis + 999) / 1000
+    val time = if (seconds < 60) "$seconds s" else "${(seconds + 59) / 60} min"
+    return "Pairing is paused for $time after repeated wrong codes. If that wasn't you, someone on " +
+        "this network may be guessing. New code lets your phone pair now."
+}
+
 fun portInUseMessage(port: Int): String =
     "Port $port is already in use — another MobiDeck companion is probably running " +
         "(for example the command-line one started with \"npm start\"). Quit it, then press Retry."

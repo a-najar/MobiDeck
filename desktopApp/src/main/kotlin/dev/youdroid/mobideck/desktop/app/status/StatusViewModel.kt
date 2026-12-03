@@ -6,6 +6,7 @@ import dev.youdroid.mobideck.desktop.app.companion.TrayMenuState
 import dev.youdroid.mobideck.desktop.app.companion.accessibilityWarning
 import dev.youdroid.mobideck.desktop.app.companion.discoveryWarning
 import dev.youdroid.mobideck.desktop.app.companion.formatPairingCode
+import dev.youdroid.mobideck.desktop.app.companion.pairingPauseNotice
 import dev.youdroid.mobideck.desktop.app.companion.problemMessage
 import dev.youdroid.mobideck.desktop.app.companion.reachableAddresses
 import dev.youdroid.mobideck.desktop.app.companion.statusPill
@@ -18,6 +19,11 @@ import dev.youdroid.mobideck.desktop.server.pairing.NoQrEncoder
 import dev.youdroid.mobideck.desktop.server.pairing.QrEncoder
 import dev.youdroid.mobideck.desktop.server.pairing.QrMatrix
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +58,8 @@ data class StatusUiState(
     /** An unusable edit to profile.json / settings.json while the server keeps running. */
     val configWarning: String?,
     val accessibilityWarning: String?,
+    /** Pairing is paused after repeated wrong codes (D1): how long, and that New code lifts it. */
+    val pairingPause: String?,
     val tray: TrayMenuState,
     /** A start/stop is in flight; the toggle buttons are disabled meanwhile. */
     val busy: Boolean,
@@ -69,6 +77,8 @@ class StatusViewModel(
     private val accessibility: StateFlow<AccessibilityState>? = null,
     /** This computer's LAN IPv4 addresses, for the QR / address list while mDNS does not advertise (off the UI thread). */
     private val lanAddresses: suspend () -> List<String> = { emptyList() },
+    /** Wall-clock millis, the clock [CompanionApi.pairingPausedUntil] is in (virtual time in tests). */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val busy = MutableStateFlow(false)
     private val fallbackHosts = MutableStateFlow<List<String>>(emptyList())
@@ -85,8 +95,28 @@ class StatusViewModel(
     private val server = combine(api.status, api.pairingCode, api.pairedDevices, api.discovery, ::ServerSnapshot)
     private val notices = combine(api.configWarning, api.accessibilityBlocked, accessibility ?: flowOf(null), ::Notices)
 
+    /** Milliseconds left of a pairing pause, ticking once a second; null when not paused. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val pauseLeft: Flow<Long?> = api.pairingPausedUntil.flatMapLatest { until ->
+        if (until == null) {
+            flowOf(null)
+        } else {
+            flow {
+                while (true) {
+                    val left = until - now()
+                    if (left <= 0) break
+                    emit(left)
+                    delay(left % 1_000 + if (left % 1_000 == 0L) 1_000 else 0) // the next whole second
+                }
+                emit(null)
+            }
+        }
+    }
+
     val state: StateFlow<StatusUiState> =
-        combine(server, notices, fallbackHosts, busy) { snapshot, notes, fallback, isBusy -> uiState(snapshot, notes, fallback, isBusy) }
+        combine(server, notices, fallbackHosts, busy, pauseLeft) { snapshot, notes, fallback, isBusy, pause ->
+            uiState(snapshot, notes, fallback, isBusy, pause)
+        }
             .stateIn(
                 scope,
                 SharingStarted.Eagerly,
@@ -95,6 +125,7 @@ class StatusViewModel(
                     Notices(api.configWarning.value, api.accessibilityBlocked.value, accessibility?.value),
                     emptyList(),
                     false,
+                    api.pairingPausedUntil.value?.let { it - now() },
                 ),
             )
 
@@ -134,7 +165,7 @@ class StatusViewModel(
         }
     }
 
-    private fun uiState(snapshot: ServerSnapshot, notices: Notices, fallback: List<String>, isBusy: Boolean): StatusUiState {
+    private fun uiState(snapshot: ServerSnapshot, notices: Notices, fallback: List<String>, isBusy: Boolean, pauseLeft: Long?): StatusUiState {
         val (status, code, devices, discovery) = snapshot
         val running = status as? ServerStatus.Running
         val link = pairingLink(status, code, discovery, fallback)
@@ -155,6 +186,7 @@ class StatusViewModel(
                 blocked = notices.accessibilityBlocked && access?.grant != AccessibilityGrant.Granted,
                 app = access?.appName ?: DEFAULT_APP_NAME,
             ),
+            pairingPause = running?.let { pairingPauseNotice(pauseLeft) },
             tray = trayMenu(status, code, devices),
             busy = isBusy,
         )

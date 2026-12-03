@@ -81,7 +81,7 @@
     <string name="remote_pair_code_description">Pairing code</string>
     <string name="remote_pair_button">Pair</string>
     <string name="remote_pair_wrong_code">That code didn't match. Check the code on your computer and try again.</string>
-    <string name="remote_pair_too_many">Too many wrong codes. The companion has shown a new code — use that one.</string>
+    <string name="remote_pair_too_many">Too many wrong codes. Wait a moment, then enter the code your computer shows now.</string>
     <string name="remote_pair_revoked">This phone was unpaired on the computer. Enter the current code to pair again.</string>
     <string name="remote_empty_profile">This profile has no pages. Add keys in the companion's profile.json.</string>
     <string name="remote_press_failed">The computer couldn't run that key.</string>

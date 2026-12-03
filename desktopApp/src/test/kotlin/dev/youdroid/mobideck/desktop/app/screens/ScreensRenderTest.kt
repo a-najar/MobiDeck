@@ -99,6 +99,16 @@ class ScreensRenderTest {
     }
 
     @Test
+    fun `status screen while pairing is paused`() = runTest {
+        val companion = runningCompanion().apply { pairingPausedUntil.value = now + 4 * 60_000 }
+        val vm = StatusViewModel(companion, uiScope(), FakeQrEncoder(), now = { now })
+        val file = Screenshots.render("status-pairing-paused") {
+            AppFrame(AppDestination.Status, {}) { StatusScreen(vm.state.value, StatusActions({}, {}, {}, {})) }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
     fun `phones screen`() = runTest {
         val vm = PhonesViewModel(runningCompanion(), uiScope())
         val file = Screenshots.render("phones") {

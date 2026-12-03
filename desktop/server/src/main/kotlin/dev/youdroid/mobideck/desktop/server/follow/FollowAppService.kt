@@ -44,6 +44,9 @@ class FollowAppService(private val frontmost: FrontmostApp? = null) {
         updateWatching()
     }
 
+    /** How many listeners are subscribed (tests: nothing leaks after a stop or a failed start). */
+    internal val listenerCount: Int get() = listeners.size
+
     fun subscribe(listener: (ServerMessage.ShowPage) -> Unit): AutoCloseable {
         listeners += listener
         return AutoCloseable { listeners -= listener }

@@ -16,7 +16,11 @@ import kotlinx.coroutines.launch
 
 /** Posts input events. [send] must write commands in call order (before it first suspends). */
 interface InputBackend {
-    suspend fun send(command: InputCommand): HelperReply
+    /**
+     * [gate] is asked under the backend's lock just before the line is written (and before a helper
+     * is started): [SendGate.Refuse] answers [HelperReply.Refused] and sends nothing.
+     */
+    suspend fun send(command: InputCommand, gate: () -> SendGate = { SendGate.Send }): HelperReply
 
     fun close()
 }
@@ -29,8 +33,8 @@ class HelperInputBackend(
 ) : InputBackend {
     private val helper = HelperProcess(helperSpawnSpec(platform, dryRun), spawner)
 
-    override suspend fun send(command: InputCommand): HelperReply = when (val encoded = InputCommands.encode(command, platform)) {
-        is EncodedCommand.Line -> helper.send(encoded.line)
+    override suspend fun send(command: InputCommand, gate: () -> SendGate): HelperReply = when (val encoded = InputCommands.encode(command, platform)) {
+        is EncodedCommand.Line -> helper.send(encoded.line, gate)
         is EncodedCommand.Refused -> HelperReply.Error(encoded.message)
     }
 
@@ -163,12 +167,18 @@ class HelperInputInjector(
         return run(InputCommand.Button(button, down = false), evenWhenOff = true)
     }
 
-    /** Sends (the line is written before the first suspension, so call order = event order) and maps the reply. */
+    /**
+     * Sends (the line is written before the first suspension, so call order = event order) and maps
+     * the reply. The switch is checked again by the backend under its lock ([gate]): an event that
+     * passed the first check while [setEnabled] (false) ran is refused there and never starts a fresh
+     * helper. On the JVM the two run on different threads; the reference is single-threaded.
+     */
     private suspend fun run(command: InputCommand, evenWhenOff: Boolean = false): InputOutcome {
         if (!enabled && !evenWhenOff) return report(REMOTE_INPUT_OFF)
         val target = backend ?: return report(ReferenceCommandBuilder.UNSUPPORTED_PLATFORM)
+        val whenOff = if (evenWhenOff) SendGate.OnlyToRunningHelper else SendGate.Refuse
         val reply = try {
-            target.send(command)
+            target.send(command) { if (enabled) SendGate.Send else whenOff }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -178,6 +188,7 @@ class HelperInputInjector(
             is HelperReply.Ok -> InputOutcome.OK
             HelperReply.AccessibilityBlocked -> accessibilityBlocked()
             is HelperReply.Error -> report(reply.message)
+            HelperReply.Refused -> report(REMOTE_INPUT_OFF)
         }
     }
 
