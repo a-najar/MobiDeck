@@ -7,9 +7,8 @@ import kotlinx.serialization.json.JsonObject
 // and `T3Edit` (folders) in src/follow/editor.ts. Every edit is applied by the pure
 // [ProfileEdits.apply] to the RAW profile.json object, so fields this build does not know survive.
 //
-// Phase 3 adds `setStrip` and the follow-app edits (signatures here; ProfileEdits answers "not
-// available yet" until STRIP-FOLLOW implements them). Not ported: snippets and the clipboard page
-// (phase 4).
+// Phase 3 added `setStrip` and the follow-app edits (profile-editor.ts `setStrip`, follow/editor.ts).
+// Not ported: snippets and the clipboard page (phase 4).
 
 /** An application picked from the installed-apps list. */
 data class AppChoice(

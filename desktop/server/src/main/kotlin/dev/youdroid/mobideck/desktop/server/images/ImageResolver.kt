@@ -1,8 +1,11 @@
 package dev.youdroid.mobideck.desktop.server.images
 
+import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.session.ProfileImages
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
+import dev.youdroid.mobideck.desktop.server.strip.stripConfigOf
+import dev.youdroid.mobideck.desktop.server.strip.stripImageWants
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -54,7 +57,7 @@ sealed interface ImageOutcome {
  *   what is new or changed; app names (not paths) are cached for the life of the process; failures
  *   are not cached. After [resolve] the cache keeps only what the current profile uses.
  * - A failed picture is left out with one warning per key, never an exception.
- * - Touch-strip pictures arrive with the strip (phase 3).
+ * - Touch-strip buttons are resolved under their strip image keys (`strip/stripImageKey`).
  */
 class ImageResolver(
     private val loader: ImageLoader,
@@ -75,7 +78,7 @@ class ImageResolver(
     suspend fun resolve(config: ProfileConfig): ProfileImages = withContext(io) {
         val wanted = config.pages.flatMap { page ->
             page.keys.mapNotNull { key -> imageSourceFor(key, context)?.let { Wanted(key.id, it, explicit = key.image != null) } }
-        }
+        } + stripWants(config)
         val unique = wanted.map { it.source }.distinctBy { it.id }
         val permits = Semaphore(concurrency.coerceAtLeast(1))
         val results = coroutineScope {
@@ -99,6 +102,12 @@ class ImageResolver(
         // Keep only what the current profile uses, so the cache can't grow without bound.
         lock.withLock { cache = nextCache }
         ProfileImages(byKey, byHash)
+    }
+
+    /** v1.2: Touch strip buttons, under their strip image keys (never valid key ids). Reference: resolver.ts. */
+    private fun stripWants(config: ProfileConfig): List<Wanted> = stripImageWants(stripConfigOf(config)).mapNotNull { want ->
+        val asKey = ConfigKey(id = want.key, slot = 0, label = "", image = want.image, action = want.action)
+        imageSourceFor(asKey, context)?.let { Wanted(want.key, it, explicit = want.image != null) }
     }
 
     private class Wanted(val keyId: String, val source: ImageSource, val explicit: Boolean) {

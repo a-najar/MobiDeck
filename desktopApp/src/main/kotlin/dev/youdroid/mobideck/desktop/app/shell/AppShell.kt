@@ -16,6 +16,10 @@ import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
 import dev.youdroid.mobideck.desktop.app.actions.MultiStepActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksSection
+import dev.youdroid.mobideck.desktop.app.editor.FollowActions
+import dev.youdroid.mobideck.desktop.app.editor.FollowPanel
+import dev.youdroid.mobideck.desktop.app.strip.StripActions
+import dev.youdroid.mobideck.desktop.app.strip.StripScreen
 import dev.youdroid.mobideck.desktop.app.phones.PhonesScreen
 import dev.youdroid.mobideck.desktop.app.settings.SettingsActions
 import dev.youdroid.mobideck.desktop.app.settings.SettingsScreen
@@ -40,11 +44,17 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
                 val state by viewModels.editor.state.collectAsState()
                 val picker by viewModels.keyActions.picker.state.collectAsState()
                 val steps by viewModels.keyActions.steps.state.collectAsState()
+                val follow by viewModels.follow.state.collectAsState()
                 DeckWorkspace(
                     state, viewModels.editor,
                     picker, ActionPickerActions.of(viewModels.keyActions.picker),
                     steps, MultiStepActions.of(viewModels.keyActions.steps),
+                    follow = { FollowPanel(follow, FollowActions.of(viewModels.follow)) },
                 )
+            }
+            AppDestination.Strip -> {
+                val state by viewModels.strip.state.collectAsState()
+                StripScreen(state, StripActions.of(viewModels.strip))
             }
             AppDestination.Settings -> {
                 val state by viewModels.settings.state.collectAsState()

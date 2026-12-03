@@ -64,6 +64,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         platform = edges.platform,
         lanAddresses = ::lanIPv4Addresses,
         accessibilityBlocks = companion.accessibilityBlocks,
+        strip = companion.strip,
     )
 }
 

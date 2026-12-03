@@ -134,6 +134,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         assertEquals("welcome", client.next().type)
         assertEquals("layout", client.next().type)
+        assertEquals("strip", client.next().type) // v1.2: the strip follows the layout
         assertEquals("profiles", client.next().type)
         waitUntil { companion.pairedDevices.value.singleOrNull()?.connected == true }
         assertEquals("Pixel 9", companion.pairedDevices.value.single().deviceName)
@@ -159,6 +160,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // strip (v1.2)
         client.next() // profiles (v1.4 decks)
         // `mobideck revoke` (or the Electron build) edits devices.json while we run.
         FileDeviceStore(home).remove(device)
@@ -177,6 +179,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // strip (v1.2)
         client.next() // profiles (v1.4 decks)
 
         writeProfile("Two")
@@ -206,6 +209,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // strip (v1.2)
         client.next() // profiles (v1.4 decks)
 
         companion.editor.reload()
@@ -227,6 +231,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // strip (v1.2)
         client.next() // profiles (v1.4 decks)
         assertFalse(companion.accessibilityBlocked.value)
         repeat(CompanionApi.MAX_RECENT_FAILURES + 2) { i ->

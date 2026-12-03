@@ -73,6 +73,8 @@ fun DeckEditorScreen(
     actionPicker: (@Composable (ActionPickTarget) -> Unit)? = null,
     /** False while a side panel is docked in the inspector's place (DeckWorkspace), so the grid keeps its room. */
     showInspector: Boolean = true,
+    /** STRIP-FOLLOW: the Follow panel ([FollowPanel]) under the grid. */
+    follow: @Composable () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         ScreenFrame(
@@ -90,7 +92,7 @@ fun DeckEditorScreen(
             when {
                 state.loading -> DeckSpinner(contentDescription = "Loading the deck")
                 state.unavailable != null -> UnavailableBanner(state.unavailable, state.unavailablePath, actions)
-                else -> EditorBody(state, actions, showInspector)
+                else -> EditorBody(state, actions, showInspector, follow)
             }
         }
         EditorDialogs(state, actions, actionPicker)
@@ -126,7 +128,7 @@ private fun NoticeBanner(notice: EditorNotice, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions, showInspector: Boolean) {
+private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions, showInspector: Boolean, follow: @Composable () -> Unit) {
     val spacing = DeckTheme.spacing
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(spacing.lg)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
@@ -148,6 +150,7 @@ private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions, sho
             state.toolbar?.let { PageToolbarRow(it, state.busy, actions) }
             KeyGrid(state, actions, Modifier.weight(1f).fillMaxWidth())
             state.toolbar?.let { DeckText(it.info, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, maxLines = 1) }
+            follow()
         }
         if (showInspector) KeyInspectorPanel(state, actions, Modifier.width(DeckTheme.sizes.inspectorPanel).fillMaxHeight())
     }

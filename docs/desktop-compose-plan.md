@@ -512,7 +512,7 @@ Abbreviations: `S` = `desktop/server/src/main/kotlin/dev/youdroid/mobideck/deskt
 | `LiveKeyService` (`setProfile`, `hold(reason, active)`, `suspend pressToggle(key): PressOutcome`, `close`; `DEFAULT_INTERVAL_MS`, `TOGGLE_POLL_MS`, `TOGGLE_RECHECK_MS`, `HOLD_PHONES` / `HOLD_WINDOW`), scheduler edge `LiveTimer.schedule(delayMs, task): Cancellable` | `S/live/LiveKeyService.kt` | `NoLiveKeys` (main); `SF/LiveFakes.kt` `ManualLiveTimer` (`advanceBy(ms)`, never sleeps) |
 | `LevelControl` (`sliders: List<SliderSpec>`, `start(onReading)`, `stop()`, `suspend apply(id, target, current): Double`), `SliderId`, `SliderSpec(id, step, relative, needsReading)`, `LevelsReading` | `S/strip/LevelControl.kt` | `NoLevelControl` (main); `SF/StripFakes.kt` `RecordingLevelControl` (dry run: `applied`, `emit`) |
 | `FrontmostApp` (`start(onChange)`, `stop()`), `FrontmostAppInfo(name, bundleId, path, exe, pid)` | `S/follow/FrontmostApp.kt` | `SF/StripFakes.kt` `FakeFrontmostApp` (`bringToFront`, drops repeats) |
-| `ProfileEdit.SetStrip(enabled?, escape?, functionKeys?, controls?)`, `SetFollowApp(pageId, match)`, `RemoveFollowApp(match)`, `SetFollowApps(enabled?, defaultPage?)` (`FollowApps.NO_DEFAULT` removes the default) | `S/editor/ProfileEdit.kt` | `ProfileEdits.apply` answers "not available in this build yet" until STRIP-FOLLOW ports them |
+| `ProfileEdit.SetStrip(enabled?, escape?, functionKeys?, controls?)`, `SetFollowApp(pageId, match)`, `RemoveFollowApp(match)`, `SetFollowApps(enabled?, defaultPage?)` (`FollowApps.NO_DEFAULT` removes the default) | `S/editor/ProfileEdit.kt` | ported by STRIP-FOLLOW (profile-editor.ts `setStrip`, follow/editor.ts) |
 | `CompanionEdges.liveSources` (default `NONE`), `.levelControl` (default `NoLevelControl`), `.frontmostApp` (default null) | `S/companion/DesktopCompanion.kt` | tests pass the fakes |
 | Per-agent merge markers: `DeckSessions` constructor (`// -- AGENT --`), the `DeckSessions(...)` call in `DesktopCompanion.start`, and `// region AGENT` member regions at the end of `DesktopCompanion` | `S/session/DeckSessions.kt`, `S/companion/DesktopCompanion.kt` | — |
 
@@ -624,7 +624,7 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
 - [x] FOUNDATION: KeyStateHub, LiveSources / LiveKeyService / LiveTimer, LevelControl, FrontmostApp,
       phase-3 `ProfileEdit` signatures, fakes, `CompanionEdges` slots, merge markers
 - [x] KEYSTATE-LIVE — hub, toggles, live keys (OSHI + reference JXA scripts), picker live entries; branch desktop-p3/keystate-live
-- [ ] STRIP-FOLLOW
+- [x] STRIP-FOLLOW (desktop-p3/strip-follow): strip + sliders + per-app defaults, frontmost helper + hub + showPage, the four edits, Touch strip screen and Follow panel
 - [x] REMOTE-INPUT: `InputInjector.setEnabled` (service.ts `setSettings`: queued input refused with
       "Remote input is turned off on the computer" once switched off, held buttons released, helper
       closed with a fresh restart budget), backend exceptions → "Remote input failed", start / apply
