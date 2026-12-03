@@ -23,8 +23,47 @@ class InputPacerTest {
         assertEquals(8, pacer.queued)
         assertEquals(500L, pacer.msUntilNext(500))
         assertEquals(emptyList<Int>(), pacer.release(999))
-        assertEquals((26..33).toList(), pacer.release(1_000))
+        // Then evenly, one per 1000 / 25 = 40 ms: never a second burst.
+        assertEquals(listOf(26), pacer.release(1_000))
+        assertEquals(40L, pacer.msUntilNext(1_000))
+        assertEquals(emptyList<Int>(), pacer.release(1_039))
+        assertEquals(listOf(27), pacer.release(1_040))
+        val rest = (2..7).flatMap { pacer.release(1_000L + 40 * it) }
+        assertEquals((28..33).toList(), rest)
+        assertNull(pacer.msUntilNext(1_280))
+    }
+
+    @Test
+    fun `a backlog survives the desktop seeing the first burst late - its window never overflows`() {
+        // The desktop's limiter (30 per 1000 ms, by arrival) when the first 25 arrive 150 ms late and
+        // everything after on time: a second burst at +1000 would have lost 15 of 20. Spaced at 40 ms,
+        // the 5 messages of headroom cover up to 5 × 40 = 200 ms of such lag.
+        val pacer = InputPacer<Int>(maxPerWindow = 25, windowMs = 1_000)
+        val arrivals = mutableListOf<Long>()
+        var now = 0L
+        (1..45).forEach { item -> pacer.offer(item, now).forEach { arrivals += now + 150 } }
+        while (pacer.queued > 0) {
+            now += pacer.msUntilNext(now) ?: 0L
+            pacer.release(now).forEach { arrivals += now }
+        }
+        assertEquals(45, arrivals.size)
+        val accepted = ArrayDeque<Long>()
+        var dropped = 0
+        for (t in arrivals.sorted()) {
+            while (accepted.isNotEmpty() && accepted.first() <= t - 1_000) accepted.removeFirst()
+            if (accepted.size >= 30) dropped++ else accepted.addLast(t)
+        }
+        assertEquals(0, dropped)
+    }
+
+    @Test
+    fun `once the backlog is gone a new burst under the budget goes out at once again`() {
+        val pacer = InputPacer<Int>(maxPerWindow = 2, windowMs = 1_000)
+        (1..3).forEach { pacer.offer(it, 0) }
+        assertEquals(listOf(3), pacer.release(1_000))
         assertNull(pacer.msUntilNext(1_000))
+        assertEquals(listOf(4), pacer.offer(4, 2_500))
+        assertEquals(listOf(5), pacer.offer(5, 2_500))
     }
 
     @Test

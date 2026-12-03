@@ -7,6 +7,12 @@ package dev.youdroid.mobideck.domain.remote
  * Backspaces plus the new text at once — so messages over the budget are queued, in order, and
  * released as the sliding window allows instead of being lost on the computer.
  *
+ * A backlog drains EVENLY, one item per `windowMs / maxPerWindow`, never as a second burst: the
+ * desktop counts arrivals, not send times, so if the first burst reached it late (a busy server, a
+ * slow link) a second burst released the instant the phone's window slid would still find most of
+ * the first one in the desktop's window, and everything over its 30 would be dropped (seen on a slow
+ * Windows CI runner). Spacing the backlog leaves the late arrivals time to age out.
+ *
  * Adjacent queued items may be combined by [merge] (e.g. two `typeText`s), which keeps a backlog
  * short. Pure: the caller passes the clock and does the sending. Not thread-safe.
  */
@@ -18,6 +24,10 @@ class InputPacer<T>(
 ) {
     private val sentAt = ArrayDeque<Long>()
     private val queue = ArrayDeque<T>()
+    private val spacingMs = windowMs / maxPerWindow
+
+    /** True from the moment an item had to wait until the queue is empty again. */
+    private var draining = false
 
     val queued: Int get() = queue.size
 
@@ -38,22 +48,26 @@ class InputPacer<T>(
         while (sentAt.isNotEmpty() && nowMs - sentAt.first() >= windowMs) sentAt.removeFirst()
         val out = mutableListOf<T>()
         while (queue.isNotEmpty() && sentAt.size < maxPerWindow) {
+            if (draining && sentAt.isNotEmpty() && nowMs - sentAt.last() < spacingMs) break
             out += queue.removeFirst()
             sentAt.addLast(nowMs)
         }
+        draining = queue.isNotEmpty()
         return out
     }
 
     /** How long until [release] can hand out the next queued item; null when nothing waits. */
     fun msUntilNext(nowMs: Long): Long? {
         if (queue.isEmpty()) return null
-        if (sentAt.size < maxPerWindow) return 0L
-        return (sentAt.first() + windowMs - nowMs).coerceAtLeast(0L)
+        val windowRoom = if (sentAt.size < maxPerWindow) nowMs else sentAt.first() + windowMs
+        val spaced = if (draining && sentAt.isNotEmpty()) sentAt.last() + spacingMs else nowMs
+        return (maxOf(windowRoom, spaced) - nowMs).coerceAtLeast(0L)
     }
 
     fun clear() {
         queue.clear()
         sentAt.clear()
+        draining = false
     }
 
     companion object {
