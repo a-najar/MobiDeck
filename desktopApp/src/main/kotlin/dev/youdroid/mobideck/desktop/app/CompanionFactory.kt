@@ -9,8 +9,9 @@ import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryRules
 import dev.youdroid.mobideck.desktop.server.discovery.SystemNetworkInterfaces
 import dev.youdroid.mobideck.desktop.server.pairing.qr.QrCodeEncoder
-import dev.youdroid.mobideck.desktop.server.settings.LaunchAgentLoginItem
+import dev.youdroid.mobideck.desktop.server.migration.FileMigrationNotes
 import dev.youdroid.mobideck.desktop.server.settings.MacAccessibilityPermission
+import dev.youdroid.mobideck.desktop.server.settings.macLoginItem
 import dev.youdroid.mobideck.desktop.server.settings.UnknownAccessibility
 import dev.youdroid.mobideck.desktop.server.settings.UnsupportedLoginItem
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,8 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
             companion.settingsStore,
             edges.platform,
             permission = if (edges.platform == Platform.Mac) MacAccessibilityPermission() else UnknownAccessibility,
-            loginItem = if (edges.platform == Platform.Mac) LaunchAgentLoginItem.forThisProcess(userHome()) else UnsupportedLoginItem,
+            // LOGIN-SWITCH (phase 6): SMAppService through the bundled helper, LaunchAgent fallback, per channel.
+            loginItem = if (edges.platform == Platform.Mac) macLoginItem(userHome(), build.channel) else UnsupportedLoginItem,
             responsibleApp = edges.responsibleApp,
             onRemoteInputChanged = companion::applySettings,
         ),
@@ -74,6 +76,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         webcam = companion.webcam, // phase 5 (CAMERA-CORE implements it, WEBCAM-UI shows it)
         build = build, // phase 6 FOUNDATION
         systemExtension = dev.youdroid.mobideck.desktop.server.camera.CameraSystemExtension.activatorFor(edges.platform, build.channel.appName), // SIGNING-EXTENSION
+        migration = FileMigrationNotes(config.home), // phase 6 LOGIN-SWITCH
         copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }

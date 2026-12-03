@@ -32,3 +32,7 @@ fun pointerSpeedLabel(speed: Double): String = String.format(Locale.ROOT, "%.2f"
 /** renderer.ts `a11y-help`: what to do when Accessibility is not granted to [app]. */
 fun accessibilityHelp(app: String): String =
     "Turn on “$app” in System Settings › Privacy & Security › Accessibility, then quit and reopen $app."
+
+/** Phase 6: what to do when macOS registered the login item but waits for the user's OK. */
+fun loginApprovalHelp(app: String): String =
+    "macOS registered it but waits for your OK: turn on “$app” in System Settings › General › Login Items › Allow in the Background."

@@ -40,6 +40,8 @@ class SettingsActions(
     val setPointerSpeed: (Double) -> Unit,
     val setStartAtLogin: (Boolean) -> Unit,
     val requestAccessibility: () -> Unit,
+    /** Phase 6: "Allow in System Settings" for a login item waiting for approval. */
+    val openLoginItemSettings: () -> Unit = {},
 ) {
     companion object {
         fun of(viewModel: SettingsViewModel) = SettingsActions(
@@ -47,6 +49,7 @@ class SettingsActions(
             viewModel::setPointerSpeed,
             viewModel::setStartAtLogin,
             viewModel::requestAccessibility,
+            viewModel::openLoginItemSettings,
         )
     }
 }
@@ -70,14 +73,7 @@ fun SettingsScreen(
             DeckSectionHeader("This computer")
             if (state.showAccessibility) AccessibilityCard(state, actions.requestAccessibility)
             RemoteInputCard(state, actions)
-            SettingsCard {
-                DeckToggleRow(
-                    title = "Start at login",
-                    subtitle = "Open MobiDeck in the menu bar when you log in.",
-                    checked = state.settings.startAtLogin,
-                    onCheckedChange = actions.setStartAtLogin,
-                )
-            }
+            StartAtLoginCard(state, actions)
             state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
         }
         // The decks section draws its own "Decks" header (with New deck / Import…).
@@ -105,6 +101,32 @@ private fun AccessibilityCard(state: SettingsUiState, onGrant: () -> Unit) {
         }
         state.accessibilityHelp?.let { CardFoot(it) }
         if (grant == AccessibilityGrant.Unknown) CardFoot("MobiDeck could not check the permission; if keys don't press, grant access.")
+    }
+}
+
+/** Phase 6: the real login item — toggle, "Allow in System Settings" while macOS waits for approval, or why it is unavailable. */
+@Composable
+private fun StartAtLoginCard(state: SettingsUiState, actions: SettingsActions) {
+    SettingsCard {
+        DeckToggleRow(
+            title = "Start at login",
+            subtitle = "Open MobiDeck in the menu bar when you log in.",
+            checked = state.settings.startAtLogin,
+            onCheckedChange = actions.setStartAtLogin,
+            enabled = state.startAtLoginAvailable,
+        )
+        if (state.loginNeedsApproval) {
+            DeckDivider()
+            CardHead(title = "Allow in the background", description = state.startAtLoginHelp.orEmpty()) {
+                DeckButton(
+                    text = if (state.waitingForLoginApproval) "Checking…" else "Allow in System Settings",
+                    onClick = actions.openLoginItemSettings,
+                    variant = DeckButtonVariant.Primary,
+                )
+            }
+        } else {
+            state.startAtLoginHelp?.let { CardFoot(it) }
+        }
     }
 }
 

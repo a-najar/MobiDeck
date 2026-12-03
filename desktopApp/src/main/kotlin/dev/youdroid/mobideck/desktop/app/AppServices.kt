@@ -54,6 +54,8 @@ class AppServices(
     /** Phase 6 SIGNING-EXTENSION: the embedded Camera Extension's activation (the Webcam card); default unsupported. */
     val systemExtension: dev.youdroid.mobideck.desktop.server.camera.SystemExtensionActivator =
         dev.youdroid.mobideck.desktop.server.camera.NoSystemExtensionActivator(),
+    /** Phase 6 LOGIN-SWITCH: the first-run note about the Electron app's files in the shared data folder; default none. */
+    val migration: dev.youdroid.mobideck.desktop.server.migration.MigrationNotes = dev.youdroid.mobideck.desktop.server.migration.NoMigrationNotes,
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

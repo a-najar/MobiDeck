@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,15 +45,33 @@ class StoreSettingsApi(
     override suspend fun load() = withContext(io) {
         lock.withLock {
             val loaded = loadSettings(store)
+            val login = readLoginItem()
             mutableSettings.value = DesktopSettings(
                 remoteInputEnabled = loaded.settings.remoteInput.enabled,
                 pointerSpeed = loaded.settings.remoteInput.pointerSpeed,
-                startAtLogin = runCatching { loginItem.isEnabled() }.getOrDefault(false),
+                startAtLogin = login.isOn(),
                 problem = loaded.errors.takeIf { it.isNotEmpty() }?.let { "settings.json is invalid; showing the defaults:\n${formatErrors(it)}" },
+                loginItem = login,
             )
         }
         refreshAccessibility()
     }
+
+    override suspend fun refreshLoginItem() = withContext(io) { publishLoginItem(readLoginItem()) }
+
+    override suspend fun openLoginItemSettings() = withContext(io) {
+        runCatching { loginItem.openApprovalSettings() }
+        // Allowed at once, or not: the row shows what macOS says now.
+        publishLoginItem(readLoginItem())
+    }
+
+    /** The login item's state; a failing read is shown as unavailable with its reason. */
+    private fun readLoginItem(): LoginItemStatus =
+        runCatching { loginItem.status() }.getOrElse { LoginItemStatus.Unavailable("Cannot read start at login: ${it.message}") }
+
+    private fun publishLoginItem(login: LoginItemStatus) = mutableSettings.update { it.copy(startAtLogin = login.isOn(), loginItem = login) }
+
+    private fun LoginItemStatus.isOn() = this == LoginItemStatus.Enabled || this == LoginItemStatus.RequiresApproval
 
     override suspend fun setRemoteInput(enabled: Boolean): SettingsResult =
         updateRemoteInput { it.copy(enabled = enabled) }.also { if (it == SettingsResult.Saved) onRemoteInputChanged() }
@@ -63,15 +82,17 @@ class StoreSettingsApi(
     }
 
     override suspend fun setStartAtLogin(enabled: Boolean): SettingsResult = withContext(io) {
-        try {
+        val result = try {
             loginItem.setEnabled(enabled)
-            mutableSettings.value = mutableSettings.value.copy(startAtLogin = loginItem.isEnabled())
             SettingsResult.Saved
         } catch (e: UnsupportedOperationException) {
             SettingsResult.Failed(e.message ?: "Start at login is not available.")
         } catch (e: IOException) {
             SettingsResult.Failed("Cannot change start at login: ${e.message}")
         }
+        // Also after a failure: a change can be half done (e.g. the fallback was removed).
+        publishLoginItem(readLoginItem())
+        result
     }
 
     override suspend fun refreshAccessibility() = withContext(io) {

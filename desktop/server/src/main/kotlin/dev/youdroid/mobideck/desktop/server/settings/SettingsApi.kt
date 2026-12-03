@@ -16,6 +16,8 @@ data class DesktopSettings(
     val startAtLogin: Boolean = false,
     /** settings.json could not be used (defaults shown); user-facing, null when fine. */
     val problem: String? = null,
+    /** Phase 6 LOGIN-SWITCH: the login item's finer state for the Settings row ([startAtLogin] is true for Enabled and RequiresApproval). */
+    val loginItem: LoginItemStatus = if (startAtLogin) LoginItemStatus.Enabled else LoginItemStatus.Disabled,
 ) {
     companion object {
         const val MIN_POINTER_SPEED = 0.25
@@ -65,6 +67,12 @@ interface SettingsApi {
 
     /** Opens System Settings › Privacy & Security › Accessibility (and prompts once, like the reference). */
     suspend fun requestAccessibility()
+
+    /** Phase 6 LOGIN-SWITCH: re-reads the login item's state (the user may have allowed it in System Settings). */
+    suspend fun refreshLoginItem() = Unit
+
+    /** Phase 6 LOGIN-SWITCH: opens System Settings › General › Login Items (for [LoginItemStatus.RequiresApproval]). */
+    suspend fun openLoginItemSettings() = Unit
 }
 
 /** OS edge: the Accessibility trust check. */
@@ -78,8 +86,8 @@ interface AccessibilityPermission {
 
 /**
  * OS edge: start at login (macOS login item / Windows `HKCU\…\Run`). Phase 6: on macOS the
- * packaged app registers itself with `SMAppService.mainApp` (macOS 13+, through a small helper in the
- * bundle) and falls back to a per-user LaunchAgent ([LaunchAgentLoginItem]). Blocking: callers run
+ * packaged app registers its bundled agent with `SMAppService.agent` (macOS 13+, through a small helper
+ * in the bundle; [SmAppServiceLoginItem]) and falls back to a per-user LaunchAgent ([LaunchAgentLoginItem]). Blocking: callers run
  * it on the IO dispatcher. [setEnabled] throws [UnsupportedOperationException] (user-facing message)
  * where it cannot work and [java.io.IOException] when the change failed.
  */
@@ -90,6 +98,9 @@ interface LoginItem {
 
     /** Phase 6: the finer state for the Settings row (SMAppService can need the user's approval). */
     fun status(): LoginItemStatus = if (isEnabled()) LoginItemStatus.Enabled else LoginItemStatus.Disabled
+
+    /** Phase 6 LOGIN-SWITCH: opens System Settings › General › Login Items, where a [LoginItemStatus.RequiresApproval] item is allowed. */
+    fun openApprovalSettings() = Unit
 }
 
 /** What the Settings "Start at login" row shows (phase 6). */

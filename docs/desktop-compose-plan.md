@@ -1405,8 +1405,31 @@ LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.k
 - [x] SIGNING-EXTENSION: entitlements, inside-out signing, Camera Extension embedding, activator +
       Webcam card status (see "SIGNING-EXTENSION: what was built" below; real Developer ID signing,
       notarization and the activation are in `docs/final-test-plan.md`)
-- [ ] LOGIN-SWITCH: SMAppService / LaunchAgent login item, Settings toggle, tray-only start, migration
-      note, stable-channel switch, `docs/switch-over.md`
+- [x] LOGIN-SWITCH: SMAppService / LaunchAgent login item, Settings toggle, tray-only start, migration
+      note, stable-channel switch, `docs/switch-over.md`.
+      `S/settings/SmAppServiceLoginItem.kt`: `SmAppServiceLoginItem` over a `LoginHelper` port (the
+      bundled Swift CLI `PK/helpers/LoginItemHelper/main.swift` → `Contents/MacOS/mobideck-login-helper`,
+      `status|register|unregister <plist>|open-settings`, `SMAppService.agent(plistName:)` because
+      `.mainApp` can't pass `--at-login`), the per-user LaunchAgent as fallback (a refused
+      registration, e.g. ad hoc, enables it; enabling SMAppService removes it; disabling removes it
+      always); `macLoginItem(userHome, channel)` picks it (macOS 13+, helper + agent plist in the
+      bundle) else the LaunchAgent, a dev run → Unavailable. LaunchAgent label per channel
+      (`loginItemLabel`), `open -a <app> --args --at-login`. `scripts/mac/embed-login-helper.sh`
+      (pipeline step 2) builds the helper for the launcher's archs and writes
+      `Contents/Library/LaunchAgents/<bundleId>.login.plist` from `agent.plist.template`; no Info.plist
+      key needed (no `30-login.xml`). Additive port members: `LoginItem.openApprovalSettings()`,
+      `SettingsApi.refreshLoginItem()` / `openLoginItemSettings()`, `DesktopSettings.loginItem`.
+      Settings row: toggle disabled with the reason when Unavailable; RequiresApproval → "Allow in
+      the background" + **Allow in System Settings** (re-checks like the Accessibility grant); re-read
+      each time Settings is shown. Tray-only start: `--at-login` (already FOUNDATION's) + one copy
+      (`FileInstanceLock`, `$TMPDIR/<bundleId>.lock`; `AppLaunch.Windowed.proceeds`: a login launch
+      meeting a running copy quits — SMAppService loads the job when registered). Migration note:
+      `S/migration/MigrationNotes.kt` (`FileMigrationNotes`, own file `<home>/desktop-app.json`,
+      unknown keys kept; `recordFirstRun()` runs in `Main.kt` before the companion's first start
+      writes profile.json / server.json), `A/migration/` (view model + banner above every screen,
+      text per channel). Stable checks: `ReleaseChannelSwitchTest` gets the whole Gradle channel
+      table (LOGIN-SWITCH block → `mobideck.releaseChannels`). Real login / approval / switch:
+      `final-test-plan.md` "Phase 6 — LOGIN-SWITCH".
 - [ ] INTEGRATION: merge, `scripts/package-mac.sh` ad-hoc end to end, the headless check of the
       packaged beta, all gates; the user's checks in `docs/final-test-plan.md`
 

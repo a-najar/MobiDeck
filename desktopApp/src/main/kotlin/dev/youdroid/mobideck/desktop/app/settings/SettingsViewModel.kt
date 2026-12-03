@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.desktop.app.settings
 import dev.youdroid.mobideck.desktop.server.settings.AccessibilityGrant
 import dev.youdroid.mobideck.desktop.server.settings.AccessibilityState
 import dev.youdroid.mobideck.desktop.server.settings.DesktopSettings
+import dev.youdroid.mobideck.desktop.server.settings.LoginItemStatus
 import dev.youdroid.mobideck.desktop.server.settings.SettingsApi
 import dev.youdroid.mobideck.desktop.server.settings.SettingsResult
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +27,26 @@ data class SettingsUiState(
     val pendingPointerSpeed: Double? = null,
     /** After "Grant access…": the grant is re-checked every few seconds until it is on. */
     val waitingForGrant: Boolean = false,
+    /** Phase 6: after "Allow in System Settings": the login item is re-checked until it is allowed. */
+    val waitingForLoginApproval: Boolean = false,
 ) {
+    /** Phase 6: the "Start at login" row's state (SMAppService / LaunchAgent). */
+    val loginItem: LoginItemStatus get() = settings.loginItem
+
+    /** The toggle works (it is disabled, with [startAtLoginHelp] saying why, when the item is unavailable). */
+    val startAtLoginAvailable: Boolean get() = loginItem !is LoginItemStatus.Unavailable
+
+    /** Show "Allow in System Settings": macOS registered the item but waits for the user's OK. */
+    val loginNeedsApproval: Boolean get() = loginItem == LoginItemStatus.RequiresApproval
+
+    /** The line under the "Start at login" row, or null. */
+    val startAtLoginHelp: String?
+        get() = when (val item = loginItem) {
+            LoginItemStatus.RequiresApproval -> loginApprovalHelp(accessibility.appName)
+            is LoginItemStatus.Unavailable -> item.reason
+            LoginItemStatus.Enabled, LoginItemStatus.Disabled -> null
+        }
+
     /** Show the Accessibility card (macOS only). */
     val showAccessibility: Boolean get() = accessibility.grant != AccessibilityGrant.NotRequired
 
@@ -59,11 +79,14 @@ class SettingsViewModel(
     private val error = MutableStateFlow<String?>(null)
     private val pendingSpeed = MutableStateFlow<Double?>(null)
     private val waitingForGrant = MutableStateFlow(false)
+    private val waitingForLoginApproval = MutableStateFlow(false)
     private var grantWatch: Job? = null
+    private var loginWatch: Job? = null
 
     val state: StateFlow<SettingsUiState> =
-        combine(settings.settings, settings.accessibility, error, pendingSpeed, waitingForGrant, ::SettingsUiState)
-            .stateIn(scope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value, settings.accessibility.value))
+        combine(settings.settings, settings.accessibility, error, pendingSpeed, combine(waitingForGrant, waitingForLoginApproval, ::Pair)) { s, a, e, p, (grant, login) ->
+            SettingsUiState(s, a, e, p, grant, login)
+        }.stateIn(scope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value, settings.accessibility.value))
 
     init {
         scope.launch { accessibilityBlocks.collect { settings.refreshAccessibility() } }
@@ -103,6 +126,30 @@ class SettingsViewModel(
 
     /** Re-checks the grant (the Settings screen calls it each time it is shown). */
     fun refreshAccessibility() = run { settings.refreshAccessibility() }
+
+    /** Phase 6: re-reads the login item (the Settings screen calls it each time it is shown). */
+    fun refreshLoginItem() = run { settings.refreshLoginItem() }
+
+    /**
+     * Phase 6: opens System Settings › General › Login Items, then re-checks until the item is no
+     * longer waiting for approval or [grantPolls] checks passed (the same cadence as the grant).
+     */
+    fun openLoginItemSettings() {
+        loginWatch?.cancel()
+        loginWatch = scope.launch {
+            waitingForLoginApproval.value = true
+            try {
+                settings.openLoginItemSettings()
+                repeat(grantPolls) {
+                    if (settings.settings.value.loginItem != LoginItemStatus.RequiresApproval) return@launch
+                    delay(grantPollMs)
+                    settings.refreshLoginItem()
+                }
+            } finally {
+                waitingForLoginApproval.value = false
+            }
+        }
+    }
 
     private fun granted() = settings.accessibility.value.grant.let { it == AccessibilityGrant.Granted || it == AccessibilityGrant.NotRequired }
 
