@@ -41,7 +41,10 @@ import kotlinx.coroutines.withContext
  * - relay (v1.6; a fake clipboard, received files in `$MOBIDECK_HOME/downloads`):
  *   `copy <text>` puts text on the fake clipboard, `pasted` prints what other computers wrote to it,
  *   `peers`, `sendclip [serverId]`, `send <path> [path…]` (to the only other computer),
- *   `transfers`, `cancel <id>`
+ *   `transfers`, `cancel <id>`, `mkfile <path> <bytes>` (random), `sha <path>`, `downloads`
+ * - clipboard history (v1.4): `history [on|off [max]]`, `clippage` (adds the Clipboard page),
+ *   `snippet <name> <text>`; `copy <text>` feeds the history too
+ * - flags: `--port <n>`; `--real-readers` re-enables the read-only system readers (default: all faked)
  * - `quit`
  */
 fun main(args: Array<String>): Unit = runBlocking {
@@ -53,23 +56,26 @@ fun main(args: Array<String>): Unit = runBlocking {
     val logger = ServerLogger.STDOUT
     val frontmost = FakeFrontmostApp()
     val relayClipboard = dev.youdroid.mobideck.desktop.server.fakes.FakeClipboard()
+    // Every OS edge is faked by default (no osascript, no input helper, no mDNS, no real clipboard), so a
+    // run never triggers a macOS privacy prompt. `--real-readers` brings back the read-only system readers
+    // (live keys, volume / brightness monitors, key images) of the plain dry run.
+    val realReaders = "--real-readers" in args
     val edges = systemEdges(dryRun = true, logger = logger).let { real ->
         CompanionEdges(
             commandBuilder = real.commandBuilder,
             actionRunner = real.actionRunner,
-            discovery = real.discovery,
-            inputInjector = real.inputInjector?.let { LoggingInputInjector(it, logger) },
+            discovery = dev.youdroid.mobideck.desktop.server.companion.NoDiscovery("e2e harness: connect by address"),
+            inputInjector = LoggingInputInjector(dev.youdroid.mobideck.desktop.server.fakes.RecordingInputInjector(), logger),
             actionValidator = real.actionValidator,
             platform = real.platform,
             clock = real.clock,
             logger = logger,
-            accessibilityBlocked = real.accessibilityBlocked,
-            responsibleApp = real.responsibleApp,
-            imageLoader = real.imageLoader,
-            liveSources = real.liveSources,
-            levelControl = real.levelControl,
+            responsibleApp = { null },
+            imageLoader = if (realReaders) real.imageLoader else dev.youdroid.mobideck.desktop.server.images.ImageLoader.NONE,
+            liveSources = if (realReaders) real.liveSources else dev.youdroid.mobideck.desktop.server.live.LiveSources.NONE,
+            levelControl = if (realReaders) real.levelControl else dev.youdroid.mobideck.desktop.server.strip.NoLevelControl,
             frontmostApp = frontmost,
-            // RELAY-ENDPOINT: a fake clipboard (never the real one); downloads default to the data folder.
+            // RELAY-ENDPOINT / CLIPBOARD: a fake clipboard (never the real one); downloads default to the data folder.
             clipboard = relayClipboard,
         )
     }
@@ -122,6 +128,21 @@ fun main(args: Array<String>): Unit = runBlocking {
             "send" -> companion.relay.sendPaths(parts.drop(1).map { Paths.get(it) }, dev.youdroid.mobideck.desktop.server.relay.RelayTarget.Other).toString()
             "transfers" -> companion.relay.transfers.value.joinToString("\n") { "${it.id} ${it.direction} ${it.name} ${it.done}/${it.total} ${it.state} ${it.status}" }.ifEmpty { "none" }
             "cancel" -> companion.relay.cancel(parts[1]).toString()
+            "mkfile" -> java.nio.file.Paths.get(parts[1]).also { path ->
+                java.nio.file.Files.createDirectories(path.toAbsolutePath().parent)
+                java.nio.file.Files.write(path, ByteArray(parts[2].toInt()).also { java.security.SecureRandom().nextBytes(it) })
+            }.let { "${parts[2]} bytes, sha256 ${sha256(it)}" }
+            "sha" -> sha256(java.nio.file.Paths.get(parts[1]))
+            "downloads" -> Paths.get(home, "downloads").toString()
+            // CLIPBOARD
+            "history" -> when (parts.getOrNull(1)) {
+                "on", "off" -> companion.clipboardHistory.saveSettings(
+                    dev.youdroid.mobideck.desktop.server.storage.ClipboardHistorySettings(enabled = parts[1] == "on", maxItems = parts.getOrNull(2)?.toInt() ?: 8),
+                ).toString()
+                else -> companion.clipboardHistory.state.value.let { "on=${it.settings.enabled} items=${it.items}" }
+            }
+            "clippage" -> companion.editor.apply(ProfileEdit.AddClipboardPage())
+            "snippet" -> companion.editor.apply(ProfileEdit.SetSnippet(null, parts[1], parts.drop(2).joinToString(" ")))
             "quit" -> break
             else -> "unknown command"
         }
@@ -130,6 +151,9 @@ fun main(args: Array<String>): Unit = runBlocking {
     companion.stop()
     exitProcess(0)
 }
+
+private fun sha256(path: java.nio.file.Path): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(path)).joinToString("") { "%02x".format(it) }
 
 private fun firstPage(companion: DesktopCompanion): String =
     (companion.editor.deck.value as? DeckDocument.Ready)?.config?.pages?.first()?.id ?: "main"

@@ -14,6 +14,7 @@ import dev.youdroid.mobideck.designsystem.icon.DeckIcons
 import dev.youdroid.mobideck.designsystem.icon.deckSymbol
 import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
 import dev.youdroid.mobideck.desktop.app.actions.MultiStepActions
+import dev.youdroid.mobideck.desktop.app.clipboard.ClipboardActions
 import dev.youdroid.mobideck.desktop.app.clipboard.ClipboardScreen
 import dev.youdroid.mobideck.desktop.app.decks.DecksActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksSection
@@ -59,7 +60,10 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
                 StripScreen(state, StripActions.of(viewModels.strip))
             }
             // -- CLIPBOARD (phase 4) --
-            AppDestination.Clipboard -> ClipboardScreen()
+            AppDestination.Clipboard -> {
+                val state by viewModels.clipboard.state.collectAsState()
+                ClipboardScreen(state, ClipboardActions.of(viewModels.clipboard))
+            }
             // -- RELAY-ENDPOINT (phase 4) --
             AppDestination.Transfers -> {
                 val state by viewModels.transfers.state.collectAsState()

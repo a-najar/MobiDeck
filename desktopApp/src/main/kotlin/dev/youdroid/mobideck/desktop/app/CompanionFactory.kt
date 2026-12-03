@@ -69,6 +69,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         // RELAY-ENDPOINT
         relay = companion.relay,
         filePicker = picker,
+        clipboardHistory = companion.clipboardHistory, // CLIPBOARD (phase 4)
     )
 }
 

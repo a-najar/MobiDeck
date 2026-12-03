@@ -11,6 +11,9 @@ import dev.youdroid.mobideck.desktop.server.deck.isIconName
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.follow.FollowLimits
 import dev.youdroid.mobideck.desktop.server.storage.formatErrors
+import dev.youdroid.mobideck.desktop.server.actions.SnippetExpansion
+import dev.youdroid.mobideck.desktop.server.snippets.SnippetLimits
+import dev.youdroid.mobideck.desktop.server.snippets.snippetUsage
 import dev.youdroid.mobideck.desktop.server.strip.ControlId
 import dev.youdroid.mobideck.desktop.server.strip.StripLimits
 import java.util.Locale
@@ -98,6 +101,10 @@ object ProfileEdits {
             is ProfileEdit.SetFollowApp -> setFollowApp(edit)
             is ProfileEdit.RemoveFollowApp -> removeFollowApp(edit.match)
             is ProfileEdit.SetFollowApps -> setFollowApps(edit)
+            // -- CLIPBOARD (phase 4) --
+            is ProfileEdit.SetSnippet -> setSnippet(edit)
+            is ProfileEdit.RemoveSnippet -> removeSnippet(edit.id)
+            is ProfileEdit.AddClipboardPage -> addClipboardPage(edit.count)
         }
 
         // -----------------------------------------------------------------------------------------
@@ -533,7 +540,83 @@ object ProfileEdits {
             }
             return Draft.Done()
         }
+
+        // -----------------------------------------------------------------------------------------
+        // -- CLIPBOARD (phase 4) --: the snippet library (snippets/edit.ts) and "Add clipboard page"
+        // (clipboard/page-edit.ts).
+
+        private fun snippetLibrary(): MutableList<Any?> =
+            profile.listAt("snippets") ?: mutableListOf<Any?>().also { profile["snippets"] = it }
+
+        private fun setSnippet(edit: ProfileEdit.SetSnippet): Draft {
+            val name = edit.name.replace(JS_WHITESPACE, " ").trim()
+            if (name.isEmpty() || name.length > SnippetLimits.MAX_NAME) return Draft.Failed("Snippet names must be 1–${SnippetLimits.MAX_NAME} characters.")
+            val text = edit.text.replace(CRLF, "\n")
+            if (text.isBlank()) return Draft.Failed("Enter the text of the snippet.")
+            if (text.length > SnippetLimits.MAX_TEXT) return Draft.Failed("A snippet can be at most ${SnippetLimits.MAX_TEXT} characters.")
+            if (CONTROL_EXCEPT_TAB_NL.containsMatchIn(text)) return Draft.Failed("The text contains control characters.")
+            (SnippetExpansion.parseTemplate(text) as? SnippetExpansion.Template.Invalid)?.let { return Draft.Failed("Check the placeholders: ${it.message}.") }
+            val snippets = snippetLibrary()
+            if (edit.id != null) {
+                @Suppress("UNCHECKED_CAST")
+                val existing = snippets.firstOrNull { (it as? Raw)?.string("id") == edit.id } as Raw? ?: return gone("snippet")
+                existing["name"] = JsonPrimitive(name)
+                existing["text"] = JsonPrimitive(text)
+                return Draft.Done()
+            }
+            if (snippets.size >= SnippetLimits.MAX_SNIPPETS) return Draft.Failed("A profile can have at most ${SnippetLimits.MAX_SNIPPETS} snippets.")
+            val taken = snippets.mapTo(mutableSetOf()) { (it as? Raw)?.string("id").orEmpty() }
+            val id = uniqueId(slugify(name, "snippet"), taken)
+            snippets += linkedMapOf<String, Any?>("id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "text" to JsonPrimitive(text))
+            return Draft.Done()
+        }
+
+        private fun removeSnippet(id: String): Draft {
+            if (!ID.matches(id)) return gone("snippet")
+            val snippets = snippetLibrary()
+            val index = snippets.indexOfFirst { (it as? Raw)?.string("id") == id }
+            if (index < 0) return gone("snippet")
+            val used = snippetUsage(profile, id)
+            if (used > 0) {
+                val keys = if (used == 1) "a key" else "$used keys"
+                val those = if (used == 1) "that key" else "those keys"
+                return Draft.Failed("This snippet is used by $keys. Change or remove $those first.")
+            }
+            snippets.removeAt(index)
+            if (snippets.isEmpty()) profile.remove("snippets")
+            return Draft.Done()
+        }
+
+        private fun addClipboardPage(count: Int?): Draft {
+            if (pages.size >= ProfileLimits.MAX_PAGES) return Draft.Failed("A profile can have at most ${ProfileLimits.MAX_PAGES} pages.")
+            val wanted = count ?: ClipboardPage.DEFAULT_KEYS
+            val maxKeys = dev.youdroid.mobideck.desktop.server.actions.ActionValidator.MAX_CLIP_INDEX + 1
+            if (wanted < 1 || wanted > maxKeys) return Draft.Failed("Choose 1–$maxKeys clipboard keys.")
+            val n = minOf(wanted, slotCount)
+            val name = nextPageName(ClipboardPage.NAME)
+            val pageId = uniqueId("clipboard", allPageIds())
+            val keyIds = allKeyIds()
+            val keys = MutableList<Any?>(n) { i ->
+                val keyId = uniqueId("clip-${i + 1}", keyIds).also { keyIds += it }
+                linkedMapOf<String, Any?>(
+                    "id" to JsonPrimitive(keyId),
+                    "slot" to JsonPrimitive(i),
+                    "label" to JsonPrimitive("Clip ${i + 1}"),
+                    "icon" to JsonPrimitive("clipboard"),
+                    "action" to linkedMapOf<String, Any?>("type" to JsonPrimitive("pasteClip"), "index" to JsonPrimitive(i)),
+                )
+            }
+            pages += linkedMapOf<String, Any?>("id" to JsonPrimitive(pageId), "name" to JsonPrimitive(name), "keys" to keys)
+            return Draft.Done(pageId = pageId)
+        }
     }
+
+    // CLIPBOARD (phase 4): snippet text may hold newlines and tabs; other control characters are refused.
+    private val CONTROL_EXCEPT_TAB_NL = Regex("[\\u0000-\\u0008\\u000b-\\u001f\\u007f]")
+    private val CRLF = Regex("\\r\\n?")
+
+    // JavaScript's whitespace class (edit.ts collapses names with it).
+    private val JS_WHITESPACE = Regex("[\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
 }
 
 /** Why a key can't have [gesture] edited, or null. Reference: multi-step.ts `gestureBlocker`. */

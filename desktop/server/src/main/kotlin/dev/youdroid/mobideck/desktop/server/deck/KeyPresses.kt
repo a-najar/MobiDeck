@@ -76,7 +76,8 @@ sealed interface RunOutcome {
  *
  * D4: `snippet` / `pasteClip` (also inside a multi or this computer's side of a platform variant) are
  * turned into `text` by [ActionPreparer] with the profile's [SnippetTemplate]s, one [now] per press
- * and the clipboard history ([clipboard]; null until phase 4, so `pasteClip` answers "Clipboard
+ * and the clipboard history ([clipboard]: the companion's `ClipboardHistoryStore`, whose
+ * `readCurrent` reads the OS clipboard for `{clipboard}`; null = `pasteClip` answers "Clipboard
  * history is off"). A preparation failure is answered like an unavailable action (not a key failure),
  * as in the reference. Actions without those steps go to the builder unchanged.
  */

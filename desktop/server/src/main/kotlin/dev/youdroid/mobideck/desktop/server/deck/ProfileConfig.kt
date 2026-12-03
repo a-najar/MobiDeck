@@ -178,10 +178,11 @@ fun validateProfileConfig(input: JsonElement, actions: ActionValidator = Structu
     if (pages.isNotEmpty() && pages.all { it.hidden }) err("pages", "at least one page must not be hidden")
 
     // Phase-3/4 blocks: kept raw; only the references this loader can check are checked.
+    // Phase 4 (CLIPBOARD): the library is validated as config.ts does (snippets/SnippetLibrary.kt).
     val snippets = input["snippets"]
-    if (snippets != null && snippets !is JsonArray) err("snippets", "must be an array")
-    if (snippets == null || snippets is JsonArray) {
-        val known = (snippets as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("id") }.toSet()
+    val library = snippets?.let { dev.youdroid.mobideck.desktop.server.snippets.validateSnippets(it, "snippets", errors) }
+    if (snippets == null || library != null) {
+        val known = library.orEmpty().map { it.id }.toSet()
         for ((path, id) in snippetRefs) {
             if (id !in known) err(path, "snippet \"$id\" is not in the profile's \"snippets\" list")
         }

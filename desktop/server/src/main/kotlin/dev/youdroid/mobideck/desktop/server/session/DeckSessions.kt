@@ -123,6 +123,8 @@ class DeckSessions(
     private val relay: RelaySessions = NoRelaySessions,
 
     // -- CLIPBOARD --
+    /** v1.4 clipboard history: told every profile (pasteClip previews), held while a phone is connected. */
+    private val clipboardHistory: dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService? = null,
 
 ) : SessionHandler {
 
@@ -149,6 +151,7 @@ class DeckSessions(
 
     init {
         liveKeys.setProfile(config)
+        clipboardHistory?.setProfile(config) // CLIPBOARD
     }
 
     /**
@@ -179,6 +182,7 @@ class DeckSessions(
         // After the layout: the strip re-sends itself only if what phones see changed.
         strip?.setProfile(config, images)
         follow?.setProfile(config)
+        clipboardHistory?.setProfile(config) // CLIPBOARD: as the reference's updateConfig
     }
 
     /** Sends [message] to every authenticated phone (strip changes, slider values, `showPage` hints). */
@@ -745,6 +749,7 @@ class DeckSessions(
     private fun notifyConnections() = synchronized(connectionsLock) {
         mutableConnected.value = authenticatedSessions().mapNotNull { s -> s.device?.let { ConnectedDevice(it.deviceId, it.deviceName) } }
         liveKeys.hold(LiveKeyService.HOLD_PHONES, mutableConnected.value.isNotEmpty()) // KEYSTATE-LIVE: readers run only for phones
+        clipboardHistory?.hold(dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService.HOLD_PHONES, mutableConnected.value.isNotEmpty()) // CLIPBOARD
     }
 
     private fun send(session: Session, message: ServerMessage) {

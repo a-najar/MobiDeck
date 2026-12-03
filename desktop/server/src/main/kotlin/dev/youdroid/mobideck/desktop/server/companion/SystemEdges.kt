@@ -81,5 +81,7 @@ fun systemEdges(
         filePicker = filePicker,
         downloads = if (dryRun) null else dev.youdroid.mobideck.desktop.server.files.SystemDownloadsFolder(),
         reveal = dev.youdroid.mobideck.desktop.server.files.SystemReveal(platform),
+        // CLIPBOARD: read only while history is on and a phone is connected, or for `{clipboard}` / the relay (also in a dry run).
+        clipboard = dev.youdroid.mobideck.desktop.server.clipboard.SystemClipboard.forPlatform(platform),
     )
 }

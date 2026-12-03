@@ -8,7 +8,8 @@ import kotlinx.serialization.json.JsonObject
 // [ProfileEdits.apply] to the RAW profile.json object, so fields this build does not know survive.
 //
 // Phase 3 added `setStrip` and the follow-app edits (profile-editor.ts `setStrip`, follow/editor.ts).
-// Not ported: snippets and the clipboard page (phase 4).
+// Phase 4 (CLIPBOARD) added the snippet library edits (snippets/edit.ts) and "Add clipboard page"
+// (clipboard/page-edit.ts).
 
 /** An application picked from the installed-apps list. */
 data class AppChoice(
@@ -117,6 +118,29 @@ sealed interface ProfileEdit {
      * [defaultPage] = [FollowApps.NO_DEFAULT] removes the default page.
      */
     data class SetFollowApps(val enabled: Boolean? = null, val defaultPage: String? = null) : ProfileEdit
+
+    // -- CLIPBOARD (phase 4) --
+
+    /**
+     * v1.4 snippets (edit.ts `setSnippet`): adds a snippet when [id] is null (its id comes from the
+     * name, made unique) or changes the name and text of snippet [id] (other fields kept).
+     */
+    data class SetSnippet(val id: String?, val name: String, val text: String) : ProfileEdit
+
+    /** v1.4 (edit.ts `removeSnippet`): only a snippet no action uses. */
+    data class RemoveSnippet(val id: String) : ProfileEdit
+
+    /**
+     * v1.4 (page-edit.ts `addClipboardPage`): a page of "paste recent clipboard item n" keys, [count]
+     * of them (null: as many as fit, at most [ClipboardPage.DEFAULT_KEYS]).
+     */
+    data class AddClipboardPage(val count: Int? = null) : ProfileEdit
+}
+
+/** clipboard/page-edit.ts constants. */
+object ClipboardPage {
+    const val NAME = "Clipboard"
+    const val DEFAULT_KEYS = 8
 }
 
 object FollowApps {
