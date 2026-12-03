@@ -1074,7 +1074,13 @@ Desktop-only design-system additions stay additive (phone visuals unchanged).
       (`SocketCameraExtensionLink` + `ReconnectTimer`, `LoopbackMjpegServer` / `LoopbackMjpegServerStarter`
       + `MjpegTicker`, `MjpegServerHttp.kt`, `systemCameraEdges`, placeholder via `processResources`;
       `CameraExtensionLinkTest` 11, `MjpegServerTest` 16, `SystemCameraTest` 4; harness gets the real edges)
-- [ ] WEBCAM-UI: Webcam card + view model, "MobiDeck Webcam" window content, screenshots
+- [x] WEBCAM-UI: Webcam card + view model, "MobiDeck Webcam" window content, screenshots
+      (`A/webcam/`: `webcamView` = webcam-model.ts + its tests, `WebcamViewModel` (intents `OpenWindow` /
+      `WindowClosed` / `CopyUrl` / `ToggleHowTo`; re-sends `setWindowOpen(true)` when the camera comes
+      back while the window is open, as main.ts), `WebcamFrames` (Skia decode on `Dispatchers.Default`,
+      newest-frame-only), `WebcamCard` via a `webcam` slot on `StatusScreen`, `WebcamWindow` hosted in
+      `Main.kt`; additive `DeckColors.video` (true black). Deliberate difference: "Open webcam window" is
+      enabled without the MJPEG stream, because the Compose window draws the frames itself)
 - [ ] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports
       (`--fake-extension --camera-port 7721 --webcam-port 7722`): `curl` of `/webcam.mjpg` gets
       JPEG parts, the fake extension receives frames, its demand reaches the phone; the real Camera

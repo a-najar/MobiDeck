@@ -77,6 +77,19 @@ import dev.youdroid.mobideck.desktop.server.relay.TransferState
 import dev.youdroid.mobideck.desktop.server.relay.TransferView
 import dev.youdroid.mobideck.desktop.server.storage.RelaySettings
 import dev.youdroid.mobideck.protocol.relay.XferPurpose
+import dev.youdroid.mobideck.desktop.app.webcam.TestJpegs
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamActions
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamCard
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamIntent
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamViewModel
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamWindowContent
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamWindowState
+import dev.youdroid.mobideck.desktop.app.webcam.decodeJpeg
+import dev.youdroid.mobideck.desktop.server.camera.CameraDemand
+import dev.youdroid.mobideck.desktop.server.camera.CameraFacing
+import dev.youdroid.mobideck.desktop.server.camera.CameraSource
+import dev.youdroid.mobideck.desktop.server.camera.CameraStatus
+import dev.youdroid.mobideck.desktop.server.fakes.FakeWebcamApi
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -644,6 +657,97 @@ class ScreensRenderTest {
             AppFrame(AppDestination.Transfers, {}) {
                 TransfersScreen(vm.state.value, TransfersActions())
             }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    // ---- WEBCAM-UI (phase 5): the Status screen's Webcam card and the "MobiDeck Webcam" window ----
+
+    private val webcamUrl = "http://127.0.0.1:7720/webcam"
+
+    private suspend fun TestScope.renderStatusWithWebcam(
+        name: String,
+        status: CameraStatus?,
+        heightDp: Int = 1100,
+        intents: List<WebcamIntent> = emptyList(),
+    ): java.io.File {
+        val companion = FakeCompanionApi(serverName = "Studio Mac").apply {
+            start()
+            discovery.value = DiscoveryStatus.Advertising("Studio Mac", listOf("192.168.1.20"))
+        }
+        val vm = StatusViewModel(companion, uiScope(), FakeQrEncoder())
+        val webcam = WebcamViewModel(FakeWebcamApi(status), copyText = { true }, scope = uiScope())
+        intents.forEach(webcam::onIntent)
+        return Screenshots.render(name, heightDp = heightDp) {
+            AppFrame(AppDestination.Status, {}) {
+                StatusScreen(vm.state.value, StatusActions({}, {}, {}, {})) { WebcamCard(webcam.state.value, WebcamActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun `webcam card - none without a camera`() = runTest {
+        assertTrue(renderStatusWithWebcam("webcam-card-none", status = null, heightDp = Screenshots.WINDOW_HEIGHT_DP).length() > 0)
+    }
+
+    @Test
+    fun `webcam card - extension off`() = runTest {
+        assertTrue(renderStatusWithWebcam("webcam-card-extension-off", CameraStatus()).length() > 0)
+    }
+
+    @Test
+    fun `webcam card - idle with the OBS stream, how-to open, URL copied`() = runTest {
+        val status = CameraStatus(extensionConnected = true, streamUrl = webcamUrl)
+        val file = renderStatusWithWebcam("webcam-card-idle", status, heightDp = 1250, intents = listOf(WebcamIntent.ToggleHowTo, WebcamIntent.CopyUrl))
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `webcam card - waiting for the phone`() = runTest {
+        val status = CameraStatus(
+            extensionConnected = true, extensionWants = true, demand = CameraDemand.LOCAL,
+            windowOpen = true, streamViewers = 1, streamUrl = webcamUrl,
+        )
+        assertTrue(renderStatusWithWebcam("webcam-card-waiting", status).length() > 0)
+    }
+
+    @Test
+    fun `webcam card - streaming`() = runTest {
+        val status = CameraStatus(
+            extensionConnected = true, extensionWants = true, demand = CameraDemand.LOCAL,
+            windowOpen = true, streamViewers = 2, streamUrl = webcamUrl,
+            streaming = CameraSource("Pixel 9", CameraFacing.Front), fps = 29,
+        )
+        assertTrue(renderStatusWithWebcam("webcam-card-streaming", status).length() > 0)
+    }
+
+    @Test
+    fun `webcam window - waiting for the phone`() = runTest {
+        val file = Screenshots.render("webcam-window-waiting", widthDp = 640, heightDp = 360) { WebcamWindowContent(WebcamWindowState()) }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `webcam window - camera off`() = runTest {
+        val vm = WebcamViewModel(FakeWebcamApi(null), copyText = { true }, scope = uiScope())
+        val file = Screenshots.render("webcam-window-off", widthDp = 640, heightDp = 360) { WebcamWindowContent(vm.window.value) }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `webcam window - a portrait frame letterboxed on black`() = runTest {
+        val frame = checkNotNull(decodeJpeg(TestJpegs.card(360, 640)))
+        val file = Screenshots.render("webcam-window-frame", widthDp = 640, heightDp = 360) {
+            WebcamWindowContent(WebcamWindowState(frame, waiting = null))
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `webcam window - a 4 by 3 frame in a 16 by 9 window`() = runTest {
+        val frame = checkNotNull(decodeJpeg(TestJpegs.card(640, 480)))
+        val file = Screenshots.render("webcam-window-frame-4x3", widthDp = 640, heightDp = 360) {
+            WebcamWindowContent(WebcamWindowState(frame, waiting = null))
         }
         assertTrue(file.length() > 0)
     }

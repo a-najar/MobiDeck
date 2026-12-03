@@ -49,9 +49,12 @@ class StatusActions(
     }
 }
 
-/** Server status and pairing: start/stop, problems, the pairing code, QR and addresses. Stateless. */
+/**
+ * Server status and pairing: start/stop, problems, the pairing code, QR and addresses. Stateless.
+ * [webcam] is the phase-5 Webcam card (app/webcam/WebcamCard.kt), below the pairing panel.
+ */
 @Composable
-fun StatusScreen(state: StatusUiState, actions: StatusActions, modifier: Modifier = Modifier) {
+fun StatusScreen(state: StatusUiState, actions: StatusActions, modifier: Modifier = Modifier, webcam: @Composable () -> Unit = {}) {
     ScreenFrame(
         title = "MobiDeck",
         subtitle = state.serverName?.let { "“$it”" } ?: state.pill.text,
@@ -82,6 +85,7 @@ fun StatusScreen(state: StatusUiState, actions: StatusActions, modifier: Modifie
             })
         }
         state.pairingCode?.let { PairingPanel(it, state.addresses, state.pairingQr, actions.rotatePairingCode) }
+        webcam() // -- WEBCAM-UI (phase 5) --
     }
 }
 
