@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineScope
  */
 class AppViewModels(services: AppServices, scope: CoroutineScope) {
     val navigator = AppNavigator(services.companion, scope)
-    val status = StatusViewModel(services.companion, scope, services.qr)
+    val status = StatusViewModel(services.companion, scope, services.qr, services.settings.accessibility, services.lanAddresses)
     val phones = PhonesViewModel(services.companion, scope)
     val editor = DeckEditorViewModel(services.editor, services.catalog, services.apps, services.images, services.platform, scope)
     val settings = SettingsViewModel(services.settings, scope)

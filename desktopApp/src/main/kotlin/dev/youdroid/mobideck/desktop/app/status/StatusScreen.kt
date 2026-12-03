@@ -30,6 +30,7 @@ import dev.youdroid.mobideck.desktop.app.companion.StatusPill
 import dev.youdroid.mobideck.desktop.app.companion.StatusTone
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.pairing.QrMatrix
+import kotlin.math.floor
 
 /** Intents of [StatusScreen], bound to [StatusViewModel]. */
 class StatusActions(
@@ -133,6 +134,17 @@ private fun PairingPanel(code: String, addresses: List<String>, qr: QrMatrix?, o
     }
 }
 
+/** Where the modules go in a [side]-px square: whole-pixel cells (no seams between modules), centred, quiet zone included. */
+internal data class QrLayout(val cell: Float, val origin: Float)
+
+/** Pure: whole-pixel module size for [modules] plus the quiet zone; [QrLayout.origin] is the first module's pixel offset. */
+internal fun qrLayout(side: Float, modules: Int): QrLayout {
+    val cells = modules + 2 * QrMatrix.QUIET_ZONE
+    val cell = floor(side / cells).coerceAtLeast(1f)
+    val margin = floor((side - cell * cells) / 2).coerceAtLeast(0f)
+    return QrLayout(cell, margin + QrMatrix.QUIET_ZONE * cell)
+}
+
 /** Draws [matrix] with its quiet zone: light background, dark modules (scanners need the contrast). */
 @Composable
 fun PairingQrView(matrix: QrMatrix, modifier: Modifier = Modifier) {
@@ -144,15 +156,14 @@ fun PairingQrView(matrix: QrMatrix, modifier: Modifier = Modifier) {
             .background(light, DeckTheme.shapes.small)
             .semantics { contentDescription = "Pairing QR code" },
     ) {
-        val cells = matrix.size + 2 * QrMatrix.QUIET_ZONE
-        val cell = size.minDimension / cells
+        val layout = qrLayout(size.minDimension, matrix.size)
         for (y in 0 until matrix.size) {
             for (x in 0 until matrix.size) {
                 if (!matrix.dark(x, y)) continue
                 drawRect(
                     dark,
-                    topLeft = Offset((x + QrMatrix.QUIET_ZONE) * cell, (y + QrMatrix.QUIET_ZONE) * cell),
-                    size = Size(cell, cell),
+                    topLeft = Offset(layout.origin + x * layout.cell, layout.origin + y * layout.cell),
+                    size = Size(layout.cell, layout.cell),
                 )
             }
         }

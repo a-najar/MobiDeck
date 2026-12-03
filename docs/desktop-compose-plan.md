@@ -387,7 +387,17 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   `onPickAction(keyId, gesture)`. Until then `QuickPicker` lists no-form entries + installed apps.
   Design system (additive): `DeckSizes.inspectorPanel`, `dialogWidth`, `DeckColors.scrim`.
 - [x] ACTIONS: full catalogue (`ReferenceActionCatalog`), multi-step editing, picker + steps editor + hold/double-tap panel (`desktopApp/.../actions`, entry point `KeyActions` on `AppViewModels.keyActions`), macOS/Windows installed-apps discovery, D4 snippet part
-- [ ] SETTINGS (also closes D3)
+- [x] SETTINGS (also closes D3): Settings screen (Accessibility card with "Grant access…" + re-check
+  loop, Remote input switch + pointer-speed slider, Start at login), `DesktopCompanion.applySettings()`
+  (re-advertises `pointer` / `keyboard`, applies the speed, closes the helper when switched off),
+  `MacAccessibilityPermission` (`AXIsProcessTrusted` via a JXA `osascript` one-liner, same responsible
+  app as the input helper), `LaunchAgentLoginItem` (only from an installed bundle; dev runs say why),
+  qr.ts ported as `pairing/qr/QrCodes.kt` (`QrCodeEncoder`; qr.test.ts ported, symbols identical to
+  the TS encoder's), Status banner names the responsible app and hides once granted. Pairing-link
+  hosts: the TS uses every non-internal IPv4 (`lanIPv4Addresses`); Kotlin uses
+  `DiscoveryRules.advertisedIPv4Addresses` (drops VPN / virtual / link-local, keeps all if that
+  leaves none) — from mDNS while advertising, else read directly, so the QR still works when mDNS is
+  blocked (the reference's QR never depended on mDNS).
 - [ ] PROFILES-IMAGES
 
 ## Follow-ups
@@ -397,8 +407,8 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   (global backoff after rotations, reject browser origins) with a PROTOCOL.md note.
 - **D2** `HttpUrls`: WHATWG IPv4 host parsing (`http://127.1/` → `127.0.0.1`, `1.2.3.256` rejected)
   is not ported; Kotlin keeps such hosts as written.
-- **D3** Accessibility: native trust check (`AXIsProcessTrusted`), "Grant access…" button and the
-  responsible-app name in the banner (it says "MobiDeck" today). Phase 2.
+- **D3** (fixed in phase 2 SETTINGS) Accessibility: native trust check (`AXIsProcessTrusted`), "Grant
+  access…" button and the responsible-app name in the banner.
 - **D4** (snippet part fixed in phase 2 ACTIONS) `ActionExecution` prepares `snippet` through
   `ActionPreparer` with the profile's snippets. `pasteClip` still answers "not available" until the
   clipboard history lands (phase 4: pass a `ClipboardHistoryView` to `ActionExecution`).

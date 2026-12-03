@@ -7,7 +7,16 @@ import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
 import dev.youdroid.mobideck.desktop.server.companion.systemEdges
 import dev.youdroid.mobideck.desktop.server.images.NoImages
 import dev.youdroid.mobideck.desktop.server.images.SourceContext
-import dev.youdroid.mobideck.desktop.server.pairing.NoQrEncoder
+import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryRules
+import dev.youdroid.mobideck.desktop.server.discovery.SystemNetworkInterfaces
+import dev.youdroid.mobideck.desktop.server.pairing.qr.QrCodeEncoder
+import dev.youdroid.mobideck.desktop.server.settings.LaunchAgentLoginItem
+import dev.youdroid.mobideck.desktop.server.settings.MacAccessibilityPermission
+import dev.youdroid.mobideck.desktop.server.settings.UnknownAccessibility
+import dev.youdroid.mobideck.desktop.server.settings.UnsupportedLoginItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.youdroid.mobideck.desktop.server.profiles.SingleDeckProfiles
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import dev.youdroid.mobideck.desktop.server.settings.StoreSettingsApi
@@ -49,9 +58,24 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         catalog = ReferenceActionCatalog(),
         apps = systemInstalledApps(edges.platform),
         images = NoImages(SourceContext(edges.platform, config.home, Paths.get(System.getProperty("user.home")))),
-        settings = StoreSettingsApi(FileSettingsStore(config.home), edges.platform, responsibleApp = edges.responsibleApp),
+        settings = StoreSettingsApi(
+            FileSettingsStore(config.home),
+            edges.platform,
+            permission = if (edges.platform == Platform.Mac) MacAccessibilityPermission() else UnknownAccessibility,
+            loginItem = if (edges.platform == Platform.Mac) LaunchAgentLoginItem.forThisProcess(userHome()) else UnsupportedLoginItem,
+            responsibleApp = edges.responsibleApp,
+            onRemoteInputChanged = companion::applySettings,
+        ),
         profiles = SingleDeckProfiles(),
-        qr = NoQrEncoder,
+        qr = QrCodeEncoder,
         platform = edges.platform,
+        lanAddresses = ::lanIPv4Addresses,
     )
+}
+
+private fun userHome() = Paths.get(System.getProperty("user.home"))
+
+/** The addresses the mDNS advertiser would use (LAN IPv4, no VPN / virtual adapters), read on IO. */
+private suspend fun lanIPv4Addresses(): List<String> = withContext(Dispatchers.IO) {
+    DiscoveryRules.advertisedIPv4Addresses(SystemNetworkInterfaces.candidates()).map { it.address }.distinct()
 }
