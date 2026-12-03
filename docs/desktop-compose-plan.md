@@ -275,6 +275,114 @@ Branch `feat/mobideck-desktop-app` off this one once the phase-1 PR is open.
    (`selectProfile`, profiles store) and bundles import/export.
 5. `snippet` press-time preparation through `ActionPreparer` (D4; `pasteClip` waits for phase 4).
 
+## Phase 2 — division of work
+
+FOUNDATION (done): app structure, editor seam, the other seams with fakes and stand-ins, screenshot
+harness, D6. The four agents below start from that commit and work in parallel.
+
+### What FOUNDATION built
+
+- **Window**: `shell/AppShell.kt` (rail `DeckNavRail` + screen host), `shell/AppDestination.kt`
+  (Status, Phones, Deck, Settings; `landingDestination` = app-tabs-model.ts `landingTab`),
+  `shell/AppNavigator.kt`, `shell/AppViewModels.kt` (one VM per screen), `tray/DeckTray.kt`,
+  `AppServices.kt` + `CompanionFactory.kt` (`createAppServices`), `common/ScreenFrame.kt`.
+  Status (`status/`) and Phones (`phones/`) are complete; Deck (`editor/`), Settings (`settings/`)
+  and Decks (`decks/`) are skeletons with their final VM / screen names.
+- **Editor seam** (`:desktop:server` `editor/`): `ProfileEdit` (sealed: AddApp, SetApp, AddKey,
+  ReplaceAction, SetIcon, MoveKey, RemoveKey, RenameKey, SetKeyStyle, AddPage, RenamePage,
+  RemovePage, SetGestureAction, ClearGestureAction, AddFolder, RemoveFolder), pure
+  `ProfileEdits.apply(profile: JsonObject, edit, platform, validator): EditOutcome` (raw JSON, unknown
+  keys kept, re-validated; port of profile-editor.ts + follow/editor.ts folders, test cases ported),
+  `DeckEditorApi` (`deck: StateFlow<DeckDocument>`, `reload()`, `apply(edit): EditResult` Applied /
+  Rejected / Conflict) implemented by `ProfileEditorService` (conflict check, `profile.json.bak` for
+  hand-formatted files via `FileProfileStore`, then `DesktopCompanion.requestProfileReload()` pushes
+  the deck to phones at once). `DesktopCompanion.editor` is the instance. Not ported: setStrip,
+  follow-app edits, snippets, clipboard page (phases 3/4).
+- **Other seams** (interfaces + stand-ins in main, fakes in testFixtures `fakes/`):
+  `catalog/ActionCatalog` (+ `StarterActionCatalog`: Play/Pause, Mute, Open website),
+  `apps/InstalledAppsApi` (`NoInstalledApps`; `FakeInstalledApps`), `images/ImagesApi` +
+  pure `imageSourceFor` (`NoImages`; `FakeImagesApi`), `settings/SettingsApi` +
+  `AccessibilityPermission` + `LoginItem` (`StoreSettingsApi` saves remote input with unknown keys;
+  `UnknownAccessibility`, `UnsupportedLoginItem`; `FakeSettingsApi`, `FakeAccessibilityPermission`,
+  `FakeLoginItem`), `profiles/ProfilesApi` (`SingleDeckProfiles`; `FakeProfilesApi`),
+  `pairing/PairingQr.kt` `QrEncoder` / `QrMatrix` (`NoQrEncoder`; `FakeQrEncoder`),
+  `FakeDeckEditorApi` (real edit rules, `SAMPLE_PROFILE`). Status already computes the pairing
+  link (`status/PairingLink.kt`) and draws `QrMatrix` (`PairingQrView`).
+- **Screenshots**: `desktopApp/src/test/.../screens/ScreenshotHarness.kt` (`Screenshots.render(name)
+  { … }` → `desktopApp/build/screens/<name>.png`, ImageComposeScene, headless) and
+  `ScreensRenderTest` (status, phones, deck-editor, settings). Run
+  `./gradlew :desktopApp:test --tests '*ScreensRenderTest'`; each agent adds its own `@Test` there.
+- **D6** fixed: `FileServerIdentityStore` caches the computer name (scutil once);
+  `ResponsibleApp.detect` is lazy (`CompanionEdges.responsibleApp`, first called in `start` on IO;
+  `ProcessActionRunner` / `HelperInputInjector` take `() -> String?`).
+
+### EDITOR-UI agent
+
+Deck editor screen: page tabs (visible pages; folders reached through their key, folder bar /
+breadcrumb), key grid with the phone's `DeckKey` / `DeckTile` (images from `ImagesApi.load`), key
+inspector (label, icon picker over `DECK_SYMBOL_NAMES`, colour via `SetKeyStyle`, glyph), add / move
+/ delete keys, add / rename / delete pages, add / remove folders, drag-and-drop for `MoveKey` if
+reasonable; errors and conflicts as banners. All writes through `DeckEditorApi.apply`.
+Owns: `desktopApp/.../editor/**`, `desktopApp/src/test/.../editor/**`; new edit kinds in
+`desktop/server/.../editor/**` (append to `ProfileEdit`, keep existing cases and signatures).
+
+### ACTIONS agent
+
+Full action catalogue port (action-catalog.ts) replacing `StarterActionCatalog`, multi-step
+(`assembleSteps`, `describeAction`, `keySteps`), action picker + multi-step editor UI as
+composables the editor embeds (`desktopApp/.../actions/ActionPicker.kt`, `MultiStepEditor.kt`,
+with their own VMs), installed-apps discovery on macOS (port apps/installed-apps.ts) implementing
+`InstalledAppsApi`, `snippet` press-time preparation through `ActionPreparer` (D4 snippet part).
+`StructuralActionValidator` is already replaced in the app by `ReferenceActionValidator`.
+Owns: `desktop/server/.../catalog/**`, `…/apps/**`, `…/actions/**`, `…/deck/ActionValidator.kt`,
+`…/session/**` only for the D4 wiring in `ActionExecution` (`deck/KeyPresses.kt`),
+`desktopApp/.../actions/**`, matching tests; in the editor it only adds the picker call sites the
+EDITOR-UI agent leaves (coordinate: EDITOR-UI exposes `onPickAction(keyId, gesture)` hooks).
+
+### SETTINGS agent
+
+Settings screen: remote input toggle + pointer-speed slider via `SettingsApi` (and make the running
+server re-advertise `pointer` / `keyboard` and apply the speed: `onRemoteInputChanged` hook in
+`StoreSettingsApi`, a `DesktopCompanion.applySettings()` member), Accessibility panel with a native
+`AXIsProcessTrusted` check (JNA or a helper) implementing `AccessibilityPermission`, "Grant access…"
+opening `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`, correct
+responsible-app name in the Status banner too (D3: pass it to `accessibilityWarning`), start-at-login
+stub `LoginItem`, the pairing QR: port qr.ts (+ qr.test.ts) as a pure `QrEncoder` and wire it.
+Owns: `desktop/server/.../settings/**`, `…/pairing/PairingQr.kt` + new `…/pairing/qr/**`,
+`desktopApp/.../settings/**` (keep the `decks` slot), `desktopApp/.../status/**` (QR / D3 only),
+matching tests; `companion/DesktopCompanion.kt` only the new settings member.
+
+### PROFILES-IMAGES agent
+
+Key images: `ImagesApi` implementation (files from disk, png checks/limits, app icons via `sips`
+like apps/app-icons.ts, cache), `getImage` served to phones (images/publisher.ts, resolver.ts);
+profiles: `ProfilesApi` implementation (store.ts / manager.ts / switcher.ts: `profiles/<id>.json`,
+`activeProfile` in settings.json, `selectProfile` from phones, publishing to phones, editor
+`reload()` and `DesktopCompanion`'s watched store follow the active deck), bundle import/export
+(bundle.ts format), Decks section UI.
+Owns: `desktop/server/.../images/**`, `…/profiles/**`, `…/storage/FileJsonDocumentStore.kt`
+(profile stores), `…/session/**` for `getImage` / `selectProfile`, `desktopApp/.../decks/**`,
+matching tests; `companion/DesktopCompanion.kt` only the active-store / image plumbing.
+
+### Shared files (append-only, coordinate)
+
+- `desktopApp/.../CompanionFactory.kt` (`createAppServices`): each agent replaces only its own
+  stand-in line. `shell/AppViewModels.kt`: each agent edits only its own VM line.
+  `shell/AppShell.kt`: only the agent's own `when` branch.
+- `desktop/server/.../companion/DesktopCompanion.kt`: add members, don't reshape `start` / `stop`.
+- `screens/ScreensRenderTest.kt`: add tests, don't edit others'. `testFixtures/.../fakes/*`: each
+  agent owns its file (EditorFakes → EDITOR-UI, SettingsFakes → SETTINGS, ProfilesFakes /
+  ImagesFakes → PROFILES-IMAGES, `FakeInstalledApps` moves to ACTIONS if it grows).
+- This plan: each agent ticks its own line below.
+
+### Phase 2 checklist
+
+- [x] FOUNDATION: app structure, editor seam + port, other seams, screenshot harness, D6
+- [ ] EDITOR-UI
+- [ ] ACTIONS
+- [ ] SETTINGS (also closes D3)
+- [ ] PROFILES-IMAGES
+
 ## Follow-ups
 
 - **D1** Pairing codes can be brute-forced across connections (5 guesses per code, unlimited
@@ -288,7 +396,7 @@ Branch `feat/mobideck-desktop-app` off this one once the phase-1 PR is open.
   `ActionExecution` (snippets: phase 2; clipboard history: phase 4).
 - **D5** No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.
   Add `pingPeriod` / `timeout` after checking the phone clients answer pings (OkHttp, Darwin).
-- **D6** `ServerIdentityStore.load()` runs `scutil` on every start and `systemEdges` walks processes
+- **D6** (fixed in phase 2 FOUNDATION) `ServerIdentityStore.load()` runs `scutil` on every start and `systemEdges` walks processes
   (`ResponsibleApp.detect`) before the window opens. Both are off the UI thread now; cache the name
   and move the detection into `start` when the app structure changes.
 - **D7** The phase-1 merge commits are titled `merge: …` (not Conventional Commits): squash or reword

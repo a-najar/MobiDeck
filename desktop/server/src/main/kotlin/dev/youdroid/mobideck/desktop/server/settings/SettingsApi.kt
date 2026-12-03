@@ -1,0 +1,98 @@
+package dev.youdroid.mobideck.desktop.server.settings
+
+import kotlinx.coroutines.flow.StateFlow
+
+// The Settings screen's port. Reference: the settings / accessibility / login-item IPC of
+// desktop-companion/app/main.ts and src/settings.ts. The SETTINGS agent implements the native
+// edges ([AccessibilityPermission] via AXIsProcessTrusted, [LoginItem]) and applies remote-input
+// changes to the running server.
+
+/** This computer's switches as the Settings screen shows them (settings.json + the login item). */
+data class DesktopSettings(
+    /** settings.json `remoteInput.enabled`: phones may move the pointer and type. Off by default. */
+    val remoteInputEnabled: Boolean = false,
+    /** settings.json `remoteInput.pointerSpeed`, [minPointerSpeed]..[maxPointerSpeed]. */
+    val pointerSpeed: Double = 1.0,
+    val startAtLogin: Boolean = false,
+    /** settings.json could not be used (defaults shown); user-facing, null when fine. */
+    val problem: String? = null,
+) {
+    companion object {
+        const val MIN_POINTER_SPEED = 0.25
+        const val MAX_POINTER_SPEED = 4.0
+    }
+}
+
+enum class AccessibilityGrant {
+    /** Not macOS: nothing to grant. */
+    NotRequired,
+
+    /** Not checked yet, or the check is unavailable. */
+    Unknown,
+    Granted,
+    NotGranted,
+}
+
+/**
+ * macOS Accessibility (needed for hotkeys, typing, remote input). [appName] is the app System
+ * Settings lists (the responsible app: "MobiDeck Beta", or Terminal / the IDE in development).
+ */
+data class AccessibilityState(val grant: AccessibilityGrant, val appName: String)
+
+sealed interface SettingsResult {
+    data object Saved : SettingsResult
+
+    /** User-facing; nothing changed. */
+    data class Failed(val message: String) : SettingsResult
+}
+
+interface SettingsApi {
+    val settings: StateFlow<DesktopSettings>
+    val accessibility: StateFlow<AccessibilityState>
+
+    /** Reads settings.json and the login item (off the caller's thread). */
+    suspend fun load()
+
+    suspend fun setRemoteInput(enabled: Boolean): SettingsResult
+
+    /** Clamped to [DesktopSettings.MIN_POINTER_SPEED]..[DesktopSettings.MAX_POINTER_SPEED]. */
+    suspend fun setPointerSpeed(speed: Double): SettingsResult
+
+    suspend fun setStartAtLogin(enabled: Boolean): SettingsResult
+
+    /** Re-checks the Accessibility grant (the user may have just switched it on). */
+    suspend fun refreshAccessibility()
+
+    /** Opens System Settings › Privacy & Security › Accessibility (and prompts once, like the reference). */
+    suspend fun requestAccessibility()
+}
+
+/** OS edge: the Accessibility trust check. */
+interface AccessibilityPermission {
+    /** True / false on macOS, null where it cannot be told. */
+    fun isTrusted(): Boolean?
+
+    /** Opens the Accessibility pane of System Settings. */
+    fun openSettings()
+}
+
+/** OS edge: start at login (macOS login item / Windows `HKCU\…\Run`, phase 6). */
+interface LoginItem {
+    fun isEnabled(): Boolean
+
+    fun setEnabled(enabled: Boolean)
+}
+
+/** Stand-in until phase 6 packaging: never enabled, refuses to change. */
+object UnsupportedLoginItem : LoginItem {
+    override fun isEnabled(): Boolean = false
+
+    override fun setEnabled(enabled: Boolean) = throw UnsupportedOperationException("Start at login comes with the installer.")
+}
+
+/** Stand-in until the native check lands: unknown. */
+object UnknownAccessibility : AccessibilityPermission {
+    override fun isTrusted(): Boolean? = null
+
+    override fun openSettings() = Unit
+}

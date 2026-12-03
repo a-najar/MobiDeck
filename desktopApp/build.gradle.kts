@@ -57,4 +57,7 @@ tasks.withType<JavaExec>().configureEach {
 tasks.test {
     useJUnit()
     environment("MOBIDECK_HOME", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
+    // Headless screenshots (screens/ScreensRenderTest): build/screens/<name>.png, no Screen Recording needed.
+    systemProperty("mobideck.screens", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
+    systemProperty("java.awt.headless", "true")
 }

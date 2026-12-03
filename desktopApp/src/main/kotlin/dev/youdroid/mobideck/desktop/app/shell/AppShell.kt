@@ -1,0 +1,67 @@
+package dev.youdroid.mobideck.desktop.app.shell
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import dev.youdroid.mobideck.designsystem.component.DeckNavItem
+import dev.youdroid.mobideck.designsystem.component.DeckNavRail
+import dev.youdroid.mobideck.designsystem.icon.DeckIcons
+import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import dev.youdroid.mobideck.desktop.app.decks.DecksSection
+import dev.youdroid.mobideck.desktop.app.editor.DeckEditorActions
+import dev.youdroid.mobideck.desktop.app.editor.DeckEditorScreen
+import dev.youdroid.mobideck.desktop.app.phones.PhonesScreen
+import dev.youdroid.mobideck.desktop.app.settings.SettingsActions
+import dev.youdroid.mobideck.desktop.app.settings.SettingsScreen
+import dev.youdroid.mobideck.desktop.app.status.StatusActions
+import dev.youdroid.mobideck.desktop.app.status.StatusScreen
+
+/** The main window: the section rail and the selected screen. */
+@Composable
+fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
+    val destination by viewModels.navigator.destination.collectAsState()
+    AppFrame(destination, viewModels.navigator::navigate, modifier) {
+        when (destination) {
+            AppDestination.Status -> {
+                val state by viewModels.status.state.collectAsState()
+                StatusScreen(state, StatusActions.of(viewModels.status))
+            }
+            AppDestination.Phones -> {
+                val state by viewModels.phones.state.collectAsState()
+                PhonesScreen(state, viewModels.phones::requestRevoke)
+            }
+            AppDestination.Deck -> {
+                val state by viewModels.editor.state.collectAsState()
+                DeckEditorScreen(state, DeckEditorActions.of(viewModels.editor))
+            }
+            AppDestination.Settings -> {
+                val state by viewModels.settings.state.collectAsState()
+                val decks by viewModels.decks.state.collectAsState()
+                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, viewModels.decks::select) })
+            }
+        }
+    }
+}
+
+/** The rail plus [content]; stateless (also used by the screenshot tests). */
+@Composable
+fun AppFrame(
+    destination: AppDestination,
+    onNavigate: (AppDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val destinations = AppDestination.entries
+    Row(modifier.fillMaxSize()) {
+        DeckNavRail(
+            items = destinations.map { DeckNavItem(it.label, deckSymbol(it.icon) ?: DeckIcons.Home) },
+            selectedIndex = destinations.indexOf(destination),
+            onSelect = { onNavigate(destinations[it]) },
+        )
+        Box(Modifier.weight(1f).fillMaxSize()) { content() }
+    }
+}

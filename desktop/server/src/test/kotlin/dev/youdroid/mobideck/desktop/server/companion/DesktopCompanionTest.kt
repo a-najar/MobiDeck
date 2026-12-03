@@ -40,6 +40,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import dev.youdroid.mobideck.desktop.server.editor.EditResult
+import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 
 class DesktopCompanionTest {
     private val device = "3f1c2a9e-8b7d-4c6e-9f00-1a2b3c4d5e6f"
@@ -52,11 +54,11 @@ class DesktopCompanionTest {
 
     private fun freePort() = ServerSocket(0).use { it.localPort }
 
-    private fun companion(port: Int = freePort(), input: RecordingInputInjector? = null) = DesktopCompanion(
+    private fun companion(port: Int = freePort(), input: RecordingInputInjector? = null, reloadIntervalMs: Long = 50) = DesktopCompanion(
         config = ServerConfig(port = port, home = home, host = "127.0.0.1"),
         edges = CompanionEdges(FakeCommandBuilder(), runner, discovery, inputInjector = input, platform = Platform.Mac),
         scope = scope,
-        reloadIntervalMs = 50,
+        reloadIntervalMs = reloadIntervalMs,
         handshakeTimeoutMs = 2_000,
     ).also { companions += it }
 
@@ -189,6 +191,25 @@ class DesktopCompanionTest {
         writeProfile("Three")
         assertEquals("layout", client.next().type)
         waitUntil { companion.configWarning.value == null }
+    }
+
+    @Test
+    fun `an editor save reaches phones at once, not at the next poll, and keeps unknown keys`(): Unit = runBlocking {
+        writeProfile("One")
+        val companion = companion(reloadIntervalMs = 60_000)
+        companion.start()
+        val port = assertIs<ServerStatus.Running>(companion.status.value).port
+        val client = TestWsClient.connect(port)
+        client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
+        client.next()
+        client.next()
+
+        companion.editor.reload()
+        assertIs<EditResult.Applied>(companion.editor.apply(ProfileEdit.RenameKey("k", "Edited")))
+
+        val layout = withTimeout(5_000) { client.next() }
+        assertEquals("layout", layout.type)
+        assertEquals("Edited", companion.currentProfile?.pages?.single()?.keys?.single()?.label)
     }
 
     @Test

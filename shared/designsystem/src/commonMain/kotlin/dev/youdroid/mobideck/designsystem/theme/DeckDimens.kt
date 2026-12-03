@@ -72,6 +72,10 @@ data class DeckSizes(
     val swatchIcon: Dp = 40.dp,
     /** Readable line length for forms and messages on tablets / landscape. */
     val contentMaxWidth: Dp = 560.dp,
+    /** Desktop companion: width of the section rail (icon + label items). */
+    val navRail: Dp = 88.dp,
+    /** Desktop companion: the selection bar beside the current rail item. */
+    val navIndicator: Dp = 3.dp,
 )
 
 /** Motion tokens. Focus feedback is fast — navigation by D-pad must feel instantaneous. */

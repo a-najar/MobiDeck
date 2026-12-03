@@ -34,11 +34,12 @@ fun interface ProcessLauncher {
  * Accessibility hint names it.
  */
 class ProcessActionRunner(
-    responsibleApp: String? = null,
+    responsibleApp: () -> String? = { null },
     private val launcher: ProcessLauncher = SystemProcessLauncher,
     private val timeoutMs: Long = COMMAND_TIMEOUT_MS,
 ) : ActionRunner {
-    private val hint = ActionFailures.accessibilityHint(responsibleApp)
+    // Lazy: the provider may walk the process tree (D6); it is asked at the first failure at the latest.
+    private val hint by lazy { ActionFailures.accessibilityHint(responsibleApp()) }
 
     override suspend fun run(commands: List<Command>): ExecutionResult {
         for (command in commands) {

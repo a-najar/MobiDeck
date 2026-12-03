@@ -51,6 +51,7 @@ designsystem/                                  (:shared:designsystem, commonMain
                DeckPageIndicator (page dots), DeckFolderBar (open-folder back + breadcrumb),
                DeckTextField, DeckCodeField,
                DeckSpinner, DeckBanner, DeckProgressBar (v1.6 transfers)
+               DeckNavRail (desktop companion section rail; pointer-first, not used on phones)
 ui/catalog/    (:shared:app, commonMain) DesignSystemCatalog: living showcase of every component (preview-only now;
                the app starts on ui/remote/RemoteDeckRoute)
 ```

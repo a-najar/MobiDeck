@@ -21,14 +21,17 @@ class FileServerIdentityStore(
 ) : ServerIdentityStore {
     private val path: Path = home.resolve(FILE_NAME)
 
+    /** D6: `scutil` runs once per store (the first start), not on every start. */
+    private val cachedComputerName by lazy(computerName)
+
     override fun load(): ServerIdentity = synchronized(this) {
         val data = readJsonFile(path) as? JsonObject
         val serverId = data?.string("serverId")
         if (serverId != null) {
             val override = data.string("serverName")?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_SERVER_NAME)
-            return ServerIdentity(serverId, override ?: defaultServerName(computerName()))
+            return ServerIdentity(serverId, override ?: defaultServerName(cachedComputerName))
         }
-        val identity = ServerIdentity(newId(), defaultServerName(computerName()))
+        val identity = ServerIdentity(newId(), defaultServerName(cachedComputerName))
         ensureDataDir(home)
         val rewritten = JsonObject(mapOf("serverId" to JsonPrimitive(identity.serverId)))
         writePrivateFile(path, encodeStorageJson(preservingUnknownKeys(data ?: JsonObject(emptyMap()), rewritten, setOf("serverId"))))

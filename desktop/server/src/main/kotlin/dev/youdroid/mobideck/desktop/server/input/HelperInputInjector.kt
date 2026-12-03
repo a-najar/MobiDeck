@@ -67,11 +67,11 @@ class HelperInputInjector(
     private val backend: InputBackend?,
     private val scope: CoroutineScope,
     private val clock: Clock = SystemClock,
-    responsibleApp: String? = null,
+    responsibleApp: () -> String? = { null },
     private val onAccessibilityBlocked: () -> Unit = {},
 ) : InputInjector {
     private val lock = Any()
-    private val hint = ActionFailures.accessibilityHint(responsibleApp)
+    private val hint by lazy { ActionFailures.accessibilityHint(responsibleApp()) }
     private var pointerSpeed = 1.0
     private val pointerRemainder = SubpixelAccumulator()
     private val scrollRemainder = SubpixelAccumulator()
@@ -186,7 +186,7 @@ class HelperInputInjector(
             platform: Platform,
             scope: CoroutineScope,
             dryRun: Boolean = false,
-            responsibleApp: String? = null,
+            responsibleApp: () -> String? = { null },
             onAccessibilityBlocked: () -> Unit = {},
         ): HelperInputInjector {
             val backend = if (platform == Platform.Unsupported) null else HelperInputBackend(platform, dryRun = dryRun)

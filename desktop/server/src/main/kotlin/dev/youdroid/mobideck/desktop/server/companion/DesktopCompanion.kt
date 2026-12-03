@@ -18,6 +18,8 @@ import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.discovery.Discovery
+import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
+import dev.youdroid.mobideck.desktop.server.editor.ProfileEditorService
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.input.InputInjector
 import dev.youdroid.mobideck.desktop.server.pairing.PairingService
@@ -50,7 +52,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +84,12 @@ class CompanionEdges(
     val logger: ServerLogger = ServerLogger.SILENT,
     /** Emits when the input helper finds macOS Accessibility not granted (see [systemEdges]). */
     val accessibilityBlocked: Flow<Unit> = emptyFlow(),
+    /**
+     * The app macOS attributes our keystrokes to (Accessibility), or null. May walk the process tree,
+     * so it is first called by [DesktopCompanion.start] on the IO dispatcher, never at construction
+     * (D6); implementations cache it.
+     */
+    val responsibleApp: () -> String? = { null },
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -95,7 +104,7 @@ class CompanionStores(
             identity = FileServerIdentityStore(config.home),
             devices = FileDeviceStore(config.home),
             settings = FileSettingsStore(config.home),
-            profile = FileProfileStore(config.home),
+            profile = FileProfileStore.inHome(config.home),
         )
     }
 }
@@ -155,6 +164,27 @@ class DesktopCompanion(
     private val mutableAccessibilityBlocked = MutableStateFlow(false)
     override val accessibilityBlocked: StateFlow<Boolean> = mutableAccessibilityBlocked.asStateFlow()
 
+    private val reloadRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * The deck editor over the active deck. A save triggers [requestProfileReload], so phones get the
+     * new deck at once instead of at the next poll.
+     */
+    val editor: DeckEditorApi by lazy {
+        ProfileEditorService(
+            activeProfile = { stores.profile },
+            validator = edges.actionValidator,
+            platform = edges.platform,
+            onWritten = ::requestProfileReload,
+            io = io,
+        )
+    }
+
+    /** Re-reads profile.json now (hot reload) instead of at the next poll. No-op while stopped. */
+    fun requestProfileReload() {
+        reloadRequests.trySend(Unit)
+    }
+
     private class Running(val server: DeckServer, val sessions: DeckSessions, val pairing: PairingService, val jobs: List<Job>)
 
     @Volatile private var running: Running? = null
@@ -179,6 +209,8 @@ class DesktopCompanion(
 
     private suspend fun startLocked(): ServerStatus {
         ensureDataDir(config.home)
+        // D6: the process walk runs here (IO dispatcher), not before the window opens.
+        edges.responsibleApp()
         mutableConfigWarning.value = null
         val profileDocument = readProfile(createIfMissing = true)
         val profile = when (val loaded = validateProfile(profileDocument)) {
@@ -332,7 +364,7 @@ class DesktopCompanion(
         var lastDevices = runCatching { stores.devices.list() }.getOrNull()
         var lastGood = initial
         while (scope.isActive) {
-            delay(reloadIntervalMs)
+            withTimeoutOrNull(reloadIntervalMs) { reloadRequests.receive() }
             val document = stores.profile.read()
             if (document != lastProfile && document !is JsonDocument.Missing) {
                 lastProfile = document

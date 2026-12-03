@@ -1,41 +1,46 @@
-package dev.youdroid.mobideck.desktop.app.companion
+package dev.youdroid.mobideck.desktop.app.status
 
-import dev.youdroid.mobideck.desktop.server.api.KeyFailureNotice
+import dev.youdroid.mobideck.desktop.app.companion.ServerCommand
+import dev.youdroid.mobideck.desktop.app.companion.StatusPill
+import dev.youdroid.mobideck.desktop.app.companion.StatusTone
+import dev.youdroid.mobideck.desktop.app.companion.accessibilityWarning
+import dev.youdroid.mobideck.desktop.app.companion.portInUseMessage
 import dev.youdroid.mobideck.desktop.server.api.PairedDevice
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.fakes.FakeCompanionApi
+import dev.youdroid.mobideck.desktop.server.fakes.FakeQrEncoder
+import dev.youdroid.mobideck.desktop.server.pairing.NoQrEncoder
+import dev.youdroid.mobideck.desktop.server.pairing.QrEncoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class CompanionViewModelTest {
+class StatusViewModelTest {
     private val phoneA = PairedDevice("a", "Pixel", "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", connected = true)
     private val phoneB = PairedDevice("b", "", "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", connected = false)
 
-    private fun TestScope.viewModel(api: FakeCompanionApi) =
-        CompanionViewModel(api, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
+    private fun TestScope.viewModel(api: FakeCompanionApi, qr: QrEncoder = NoQrEncoder) =
+        StatusViewModel(api, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)), qr)
 
     @Test
     fun `initial state reflects a stopped server`() = runTest {
-        val vm = viewModel(FakeCompanionApi())
-        val state = vm.state.value
+        val state = viewModel(FakeCompanionApi()).state.value
         assertEquals(ServerStatus.Stopped, state.status)
         assertNull(state.pairingCode)
         assertNull(state.serverName)
         assertNull(state.problem)
+        assertNull(state.pairingLink)
         assertEquals(ServerCommand.Start, state.tray.serverToggle)
-        assertEquals(emptyList(), state.devices)
     }
 
     @Test
@@ -52,6 +57,26 @@ class CompanionViewModelTest {
         assertEquals(listOf("192.168.1.20:7711"), state.addresses)
         assertEquals("Show pairing code (100 000)…", state.tray.showWindowLabel)
         assertFalse(state.busy)
+    }
+
+    @Test
+    fun `the pairing link and its QR follow the code and the addresses`() = runTest {
+        val api = FakeCompanionApi(serverName = "Studio Mac")
+        val qr = FakeQrEncoder()
+        val vm = viewModel(api, qr)
+        vm.start()
+        assertNull(vm.state.value.pairingLink, "no LAN address yet")
+        assertNull(vm.state.value.pairingQr)
+
+        api.discovery.value = DiscoveryStatus.Advertising("Studio Mac", listOf("192.168.1.20"))
+        val link = assertNotNull(vm.state.value.pairingLink)
+        assertTrue(link.startsWith("mobideck://pair?v=1&host=192.168.1.20&port=7711&"), link)
+        assertTrue(link.contains("code=100000"), link)
+        assertNotNull(vm.state.value.pairingQr)
+
+        vm.rotatePairingCode()
+        assertTrue(vm.state.value.pairingLink!!.contains("code=100001"))
+        assertEquals(qr.encoded.last(), vm.state.value.pairingLink)
     }
 
     @Test
@@ -90,51 +115,6 @@ class CompanionViewModelTest {
     }
 
     @Test
-    fun `devices are ordered newest first with a name fallback`() = runTest {
-        val api = FakeCompanionApi()
-        val vm = viewModel(api)
-        api.pairedDevices.value = listOf(phoneA, phoneB)
-        val rows = vm.state.value.devices
-        assertEquals(listOf("b", "a"), rows.map { it.deviceId })
-        assertEquals(UNNAMED_PHONE, rows[0].name)
-        assertTrue(rows[1].connected)
-    }
-
-    @Test
-    fun `remove needs a confirm click`() = runTest {
-        val api = FakeCompanionApi()
-        val vm = viewModel(api)
-        api.pairedDevices.value = listOf(phoneA, phoneB)
-
-        vm.requestRevoke("a")
-        assertTrue(vm.state.value.devices.first { it.deviceId == "a" }.armed)
-        assertEquals(emptyList(), api.revoked)
-
-        vm.requestRevoke("a")
-        assertEquals(listOf("a"), api.revoked)
-        assertEquals(listOf("b"), vm.state.value.devices.map { it.deviceId })
-    }
-
-    @Test
-    fun `an armed remove disarms after three seconds`() = runTest {
-        val api = FakeCompanionApi()
-        val vm = viewModel(api)
-        api.pairedDevices.value = listOf(phoneA)
-
-        vm.requestRevoke("a")
-        advanceTimeBy(CompanionViewModel.REVOKE_CONFIRM_MS - 1)
-        runCurrent()
-        assertTrue(vm.state.value.devices.single().armed)
-
-        advanceTimeBy(2)
-        runCurrent()
-        assertFalse(vm.state.value.devices.single().armed)
-
-        vm.requestRevoke("a") // arms again, does not revoke
-        assertEquals(emptyList(), api.revoked)
-    }
-
-    @Test
     fun `discovery failure while running is a warning`() = runTest {
         val api = FakeCompanionApi()
         val vm = viewModel(api)
@@ -144,7 +124,7 @@ class CompanionViewModelTest {
     }
 
     @Test
-    fun `tray status line follows connections`() = runTest {
+    fun `tray status line and pill follow connections`() = runTest {
         val api = FakeCompanionApi()
         val vm = viewModel(api)
         vm.start()
@@ -154,21 +134,16 @@ class CompanionViewModelTest {
     }
 
     @Test
-    fun `config warnings, accessibility and key failures reach the window`() = runTest {
+    fun `config warnings and accessibility reach the screen`() = runTest {
         val api = FakeCompanionApi()
         val vm = viewModel(api)
         assertNull(vm.state.value.configWarning)
         assertNull(vm.state.value.accessibilityWarning)
-        assertEquals(emptyList(), vm.state.value.failures)
 
         api.configWarning.value = "Ignoring invalid edit to profile.json"
         api.accessibilityBlocked.value = true
-        api.recentFailures.value = listOf(KeyFailureNotice("obs", "blocked", 42L, accessibilityBlocked = true))
-
-        val state = vm.state.value
-        assertEquals("Ignoring invalid edit to profile.json", state.configWarning)
-        assertEquals(accessibilityWarning(true), state.accessibilityWarning)
-        assertEquals(listOf(FailureRowState("obs", "blocked", 42L)), state.failures)
+        assertEquals("Ignoring invalid edit to profile.json", vm.state.value.configWarning)
+        assertEquals(accessibilityWarning(true), vm.state.value.accessibilityWarning)
 
         api.configWarning.value = null
         assertNull(vm.state.value.configWarning)

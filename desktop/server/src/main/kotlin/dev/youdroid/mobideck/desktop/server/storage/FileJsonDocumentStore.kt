@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
 /** A whole JSON object file in the data folder, read as is (unknown keys included). */
-open class FileJsonDocumentStore(private val path: Path) : JsonDocumentStore {
+open class FileJsonDocumentStore(protected val path: Path) : JsonDocumentStore {
     override fun read(): JsonDocument {
         if (!Files.exists(path)) return JsonDocument.Missing
         return try {
@@ -34,9 +34,38 @@ class FileSettingsStore(home: Path) : FileJsonDocumentStore(home.resolve(FILE_NA
     }
 }
 
-/** `<home>/profile.json` (the default deck). */
-class FileProfileStore(home: Path) : FileJsonDocumentStore(home.resolve(FILE_NAME)), ProfileStore {
+/**
+ * `<home>/profile.json` (the default deck). Like the reference's `writeProfile`
+ * (profile-editor.ts), a hand-formatted file is copied to `profile.json.bak` (0600) before the first
+ * rewrite, because rewriting loses its layout.
+ */
+class FileProfileStore(file: Path) : FileJsonDocumentStore(file), ProfileStore {
+    override fun write(json: JsonObject) {
+        backUpHandFormatted()
+        super.write(json)
+    }
+
+    private fun backUpHandFormatted() {
+        val current = try {
+            if (Files.exists(path)) Files.readString(path) else return
+        } catch (_: IOException) {
+            return
+        }
+        if (!isCanonicalJson(current)) writePrivateFile(path.resolveSibling("${path.fileName}$BACKUP_SUFFIX"), current)
+    }
+
     companion object {
         const val FILE_NAME = "profile.json"
+        const val BACKUP_SUFFIX = ".bak"
+
+        /** The default deck, `<home>/profile.json`. */
+        fun inHome(home: Path) = FileProfileStore(home.resolve(FILE_NAME))
     }
+}
+
+/** True when [text] is exactly what this build (and the reference) would write for its JSON. */
+fun isCanonicalJson(text: String): Boolean = try {
+    encodeStorageJson(Json.parseToJsonElement(text)) == text
+} catch (_: SerializationException) {
+    false
 }

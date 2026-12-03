@@ -76,7 +76,7 @@ class ProcessActionRunnerTest {
     @Test
     fun `flags an Accessibility refusal so the window can explain it`() = runTest {
         val launcher = FakeLauncher(mapOf("/usr/bin/osascript" to ProcessOutcome.Failed("not allowed assistive access (-25211)")))
-        val result = ProcessActionRunner("Terminal", launcher).run(listOf(Command("/usr/bin/osascript", emptyList())))
+        val result = ProcessActionRunner({ "Terminal" }, launcher).run(listOf(Command("/usr/bin/osascript", emptyList())))
         assertEquals(ExecutionResult(ok = false, message = ActionFailures.accessibilityHint("Terminal"), accessibilityBlocked = true), result)
     }
 

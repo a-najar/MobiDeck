@@ -35,7 +35,7 @@ class HelperInputInjectorTest {
         var now = 0L
         val backend = RecordingBackend()
         val blocked = mutableListOf<Long>()
-        val input = HelperInputInjector(backend, scope, { now }, "Terminal") { blocked += now }
+        val input = HelperInputInjector(backend, scope, { now }, { "Terminal" }) { blocked += now }
     }
 
     private fun TestScope.setup() = Setup(backgroundScope)

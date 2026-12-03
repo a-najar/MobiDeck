@@ -46,7 +46,9 @@ fun systemEdges(
     platform: Platform = Platform.current(),
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ): CompanionEdges {
-    val responsibleApp = if (dryRun) null else ResponsibleApp.detect(platform)
+    // D6: detected once, on first use (DesktopCompanion.start asks first, on the IO dispatcher).
+    val detected = lazy { if (dryRun) null else ResponsibleApp.detect(platform) }
+    val responsibleApp: () -> String? = { detected.value }
     val accessibilityBlocked = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val runner: ActionRunner = if (dryRun) DryRunActionRunner { logger.info(it) } else ProcessActionRunner(responsibleApp)
     return CompanionEdges(
@@ -65,5 +67,6 @@ fun systemEdges(
         platform = platform,
         logger = logger,
         accessibilityBlocked = accessibilityBlocked,
+        responsibleApp = responsibleApp,
     )
 }
