@@ -48,3 +48,28 @@ class FakeSystemExtensionActivator(
 }
 
 // ---- FOUNDATION end ----
+
+// ---- LOGIN-SWITCH ----
+
+/** In-memory [dev.youdroid.mobideck.desktop.server.migration.MigrationNotes]: [note] until [dismiss]. */
+class FakeMigrationNotes(
+    var note: dev.youdroid.mobideck.desktop.server.migration.MigrationNote? = null,
+) : dev.youdroid.mobideck.desktop.server.migration.MigrationNotes {
+    var firstRunRecords = 0
+        private set
+    var dismissals = 0
+        private set
+
+    override suspend fun recordFirstRun() {
+        firstRunRecords++
+    }
+
+    override suspend fun pending() = note
+
+    override suspend fun dismiss() {
+        dismissals++
+        note = null
+    }
+}
+
+// ---- LOGIN-SWITCH end ----

@@ -50,6 +50,8 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
     val clipboard = dev.youdroid.mobideck.desktop.app.clipboard.ClipboardViewModel(services.clipboardHistory, services.editor, scope)
     // WEBCAM-UI (phase 5): the Status screen's Webcam card and the "MobiDeck Webcam" window.
     val webcam = dev.youdroid.mobideck.desktop.app.webcam.WebcamViewModel(services.webcam, services.copyText, scope)
+    // LOGIN-SWITCH (phase 6): the first-run note (the Electron app's files found in the shared data folder).
+    val migration = dev.youdroid.mobideck.desktop.app.migration.MigrationNoteViewModel(services.migration, services.build.channel, scope)
 
     /** First loads, off the UI thread inside each port. */
     fun start() {
@@ -58,6 +60,7 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
         settings.load()
         decks.load()
         clipboard.load()
+        migration.load() // LOGIN-SWITCH: recorded by Main before this start (MigrationNotes.recordFirstRun)
         // The steps editor's load / remove failures show in the deck editor's banner.
         keyActions.steps.state.map { it.notice }.distinctUntilChanged().filterNotNull()
             .onEach { editor.showNotice(it, NoticeTone.Warning) }

@@ -93,3 +93,41 @@ and window content are headless renders (`desktopApp/build/screens/webcam-*.png`
 Covered without permissions: the MJPEG server's head deadline, pending-connection cap, cross-site
 403 and close racing accepts on ephemeral ports; the window's staleness, clear vs. decode and
 bitmap reuse in unit tests; the e2e re-check on the Android emulator (`build/desktop-p5-final-*`).
+
+### Phase 6 — LOGIN-SWITCH (start at login, tray-only start, migration note, the switch)
+
+Runbook: [switch-over.md](switch-over.md). All of these need the installed, signed beta.
+
+- [ ] **SMAppService registration** (Developer ID build, macOS 13+): Settings › Start at login on.
+      System Settings › General › Login Items lists "MobiDeck Beta" under Allow in the Background;
+      `sfltool dumpbtm | grep -A5 companion.beta.login` shows the agent. If macOS asks for approval
+      the row shows "Allow in the background" + **Allow in System Settings**; the button opens Login
+      Items and the row turns into a plain "on" toggle within ~2 s of allowing it.
+- [ ] **Registration loads the job at once**: right after switching it on, no second MobiDeck Beta
+      appears in the menu bar (the login launch finds the instance lock and quits; `ps` shows one
+      `MobiDeck Beta` process).
+- [ ] **Login launch is tray only**: log out and in; MobiDeck Beta is in the menu bar with no window;
+      "Show window" opens it; phones connect on 7711.
+- [ ] **Ad-hoc build falls back**: an ad-hoc signed beta's toggle still turns on (ServiceManagement
+      refuses; `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.plist` appears with
+      `open -a … --args --at-login`); after a re-login the app is in the menu bar without a window;
+      switching it off removes the file.
+- [ ] **Switching it off** unregisters the agent (Login Items no longer lists it) and removes any
+      fallback plist; a re-login starts nothing.
+- [ ] **Helper signature**: `codesign -dv "MobiDeck Beta.app/Contents/MacOS/mobideck-login-helper"`
+      shows the app's identity and hardened runtime (SIGNING-EXTENSION's `sign-app.sh`).
+- [ ] **First-run note**: with the Electron app's `~/.mobideck` in place and no `desktop-app.json`,
+      the beta's first window shows the note with the right counts of paired phones and decks;
+      "Got it" hides it, and it never comes back (also not after a restart). With an empty data
+      folder no note appears.
+- [ ] **Stable switch dry run** (on the user's Mac only, Electron quit first): the stable build's
+      Info.plist has `dev.youdroid.mobideck.companion` / "MobiDeck"; `--headless start --dry-run`
+      with a temp `MOBIDECK_HOME` listens on 7710; the Electron login item was switched off before
+      the replacement, so a re-login opens the stable app tray only.
+
+Covered without permissions: the SMAppService item over a dry-run helper (register / refused →
+LaunchAgent fallback / requires approval / not found / broken helper), the LaunchAgent in a temp
+home, the factory over a temp bundle, the helper process edge with a shell script, the instance lock,
+the Settings row and its re-check loop, the migration record over a temp data folder (unknown keys
+kept), the stable channel table (`ReleaseChannelSwitchTest`); `embed-login-helper.sh` run on a fake
+`.app` under `desktopApp/build/` (arm64 and universal; the helper only ever run with `--help`).

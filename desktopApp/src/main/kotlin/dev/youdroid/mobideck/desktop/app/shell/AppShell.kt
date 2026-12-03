@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.shell
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -34,49 +35,62 @@ import dev.youdroid.mobideck.desktop.app.status.StatusScreen
 fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
     val destination by viewModels.navigator.destination.collectAsState()
     AppFrame(destination, viewModels.navigator::navigate, modifier) {
-        when (destination) {
-            AppDestination.Status -> {
-                val state by viewModels.status.state.collectAsState()
-                StatusScreen(state, StatusActions.of(viewModels.status), webcam = { dev.youdroid.mobideck.desktop.app.webcam.WebcamCardHost(viewModels.webcam) })
+        // LOGIN-SWITCH (phase 6): the first-run note sits above every screen until "Got it".
+        Column(Modifier.fillMaxSize()) {
+            dev.youdroid.mobideck.desktop.app.migration.MigrationNoteHost(viewModels.migration)
+            Box(Modifier.weight(1f).fillMaxSize()) { ShellScreen(destination, viewModels) }
+        }
+    }
+}
+
+/** The selected screen. */
+@Composable
+private fun ShellScreen(destination: AppDestination, viewModels: AppViewModels) {
+    when (destination) {
+        AppDestination.Status -> {
+            val state by viewModels.status.state.collectAsState()
+            StatusScreen(state, StatusActions.of(viewModels.status), webcam = { dev.youdroid.mobideck.desktop.app.webcam.WebcamCardHost(viewModels.webcam) })
+        }
+        AppDestination.Phones -> {
+            val state by viewModels.phones.state.collectAsState()
+            PhonesScreen(state, viewModels.phones::requestRevoke)
+        }
+        AppDestination.Deck -> {
+            val state by viewModels.editor.state.collectAsState()
+            val picker by viewModels.keyActions.picker.state.collectAsState()
+            val steps by viewModels.keyActions.steps.state.collectAsState()
+            val follow by viewModels.follow.state.collectAsState()
+            DeckWorkspace(
+                state, viewModels.editor,
+                picker, ActionPickerActions.of(viewModels.keyActions.picker),
+                steps, MultiStepActions.of(viewModels.keyActions.steps),
+                follow = { FollowPanel(follow, FollowActions.of(viewModels.follow)) },
+            )
+        }
+        AppDestination.Strip -> {
+            val state by viewModels.strip.state.collectAsState()
+            StripScreen(state, StripActions.of(viewModels.strip))
+        }
+        // -- CLIPBOARD (phase 4) --
+        AppDestination.Clipboard -> {
+            val state by viewModels.clipboard.state.collectAsState()
+            ClipboardScreen(state, ClipboardActions.of(viewModels.clipboard))
+        }
+        // -- RELAY-ENDPOINT (phase 4) --
+        AppDestination.Transfers -> {
+            val state by viewModels.transfers.state.collectAsState()
+            LaunchedEffect(Unit) { viewModels.transfers.load() }
+            TransfersScreen(state, dev.youdroid.mobideck.desktop.app.relay.TransfersActions.of(viewModels.transfers))
+        }
+        AppDestination.Settings -> {
+            val state by viewModels.settings.state.collectAsState()
+            val decks by viewModels.decks.state.collectAsState()
+            // Access may have been granted in System Settings meanwhile (the reference re-checks on focus).
+            LaunchedEffect(Unit) {
+                viewModels.settings.refreshAccessibility()
+                viewModels.settings.refreshLoginItem() // LOGIN-SWITCH: it may have been allowed in System Settings
             }
-            AppDestination.Phones -> {
-                val state by viewModels.phones.state.collectAsState()
-                PhonesScreen(state, viewModels.phones::requestRevoke)
-            }
-            AppDestination.Deck -> {
-                val state by viewModels.editor.state.collectAsState()
-                val picker by viewModels.keyActions.picker.state.collectAsState()
-                val steps by viewModels.keyActions.steps.state.collectAsState()
-                val follow by viewModels.follow.state.collectAsState()
-                DeckWorkspace(
-                    state, viewModels.editor,
-                    picker, ActionPickerActions.of(viewModels.keyActions.picker),
-                    steps, MultiStepActions.of(viewModels.keyActions.steps),
-                    follow = { FollowPanel(follow, FollowActions.of(viewModels.follow)) },
-                )
-            }
-            AppDestination.Strip -> {
-                val state by viewModels.strip.state.collectAsState()
-                StripScreen(state, StripActions.of(viewModels.strip))
-            }
-            // -- CLIPBOARD (phase 4) --
-            AppDestination.Clipboard -> {
-                val state by viewModels.clipboard.state.collectAsState()
-                ClipboardScreen(state, ClipboardActions.of(viewModels.clipboard))
-            }
-            // -- RELAY-ENDPOINT (phase 4) --
-            AppDestination.Transfers -> {
-                val state by viewModels.transfers.state.collectAsState()
-                LaunchedEffect(Unit) { viewModels.transfers.load() }
-                TransfersScreen(state, dev.youdroid.mobideck.desktop.app.relay.TransfersActions.of(viewModels.transfers))
-            }
-            AppDestination.Settings -> {
-                val state by viewModels.settings.state.collectAsState()
-                val decks by viewModels.decks.state.collectAsState()
-                // Access may have been granted in System Settings meanwhile (the reference re-checks on focus).
-                LaunchedEffect(Unit) { viewModels.settings.refreshAccessibility() }
-                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) })
-            }
+            SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) })
         }
     }
 }

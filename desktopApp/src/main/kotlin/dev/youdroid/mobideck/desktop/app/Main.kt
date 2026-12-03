@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import dev.youdroid.mobideck.desktop.server.settings.FileInstanceLock
 import java.awt.Dimension
 
 /**
@@ -56,7 +58,16 @@ private fun runHeadlessApp(command: CliCommand, build: BuildInfo) {
 }
 
 private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
+    // LOGIN-SWITCH: a login launch meeting a running copy quits (the lock is held until exit).
+    val lock = FileInstanceLock.forApp(build.channel.bundleId).also { heldInstanceLock = it }
+    if (!launch.proceeds(lock)) {
+        println("${build.channel.appName} is already running; login launch skipped.")
+        return
+    }
     val services = createAppServices(launch.options, build)
+    // LOGIN-SWITCH: before the companion's first start writes the data folder, so the first-run note
+    // sees only what the Electron app left there. A few stat calls on the main thread, before any UI.
+    runBlocking(Dispatchers.IO) { services.migration.recordFirstRun() }
     val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val viewModels = AppViewModels(services, uiScope)
     viewModels.start()
@@ -110,6 +121,10 @@ private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
         }
     }
 }
+
+/** Keeps the instance lock's channel reachable for the whole run (the OS frees it at exit). */
+@Volatile
+private var heldInstanceLock: FileInstanceLock? = null
 
 private const val WINDOW_WIDTH = 900
 private const val WINDOW_HEIGHT = 680

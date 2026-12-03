@@ -118,3 +118,17 @@ tasks.test {
     systemProperty("mobideck.screens", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
     systemProperty("java.awt.headless", "true")
 }
+
+// ---- LOGIN-SWITCH ----
+// Stable-channel checks at unit level (never packaged or run here): the tests get the whole channel
+// table (not only the channel being built), so `-Pmobideck.channel=stable` is known to flip to port
+// 7710, "MobiDeck" and dev.youdroid.mobideck.companion (ReleaseChannelSwitchTest). The login helper
+// and its agent plist are embedded after createDistributable by scripts/mac/embed-login-helper.sh
+// (packaging pipeline step 2); no Gradle task, no Info.plist key needed.
+tasks.test {
+    systemProperty(
+        "mobideck.releaseChannels",
+        releaseChannels.entries.joinToString(";") { (id, values) -> "$id|${values["appName"]}|${values["bundleId"]}|${values["port"]}" },
+    )
+    systemProperty("mobideck.packagingDir", layout.projectDirectory.dir("packaging/macos").asFile.absolutePath)
+}
