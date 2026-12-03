@@ -48,6 +48,8 @@ fun systemEdges(
     /** RELAY-ENDPOINT: the desktop app's native picker for `sendFiles` keys; none headless ("needs the MobiDeck app"). */
     filePicker: dev.youdroid.mobideck.desktop.server.files.FilePicker? = null,
 ): CompanionEdges {
+    // Phase 7: Windows has its own edge factory (WindowsEdges.kt), so Windows work never edits the lines below.
+    if (platform == Platform.Windows) return windowsEdges(dryRun = dryRun, logger = logger, scope = scope, filePicker = filePicker)
     // D6: detected once, on first use (DesktopCompanion.start asks first, on the IO dispatcher).
     val detected = lazy { if (dryRun) null else ResponsibleApp.detect(platform) }
     val responsibleApp: () -> String? = { detected.value }

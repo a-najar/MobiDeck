@@ -52,14 +52,18 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         companion = companion,
         editor = companion.editor,
         catalog = ReferenceActionCatalog(),
-        apps = systemInstalledApps(edges.platform),
+        apps = if (edges.platform == Platform.Windows) dev.youdroid.mobideck.desktop.server.companion.windowsInstalledApps() else systemInstalledApps(edges.platform), // phase 7 WIN-EDGES
         images = companion.images,
         settings = StoreSettingsApi(
             companion.settingsStore,
             edges.platform,
             permission = if (edges.platform == Platform.Mac) MacAccessibilityPermission() else UnknownAccessibility,
             // LOGIN-SWITCH (phase 6): SMAppService through the bundled helper, LaunchAgent fallback, per channel.
-            loginItem = if (edges.platform == Platform.Mac) macLoginItem(userHome(), build.channel) else UnsupportedLoginItem,
+            loginItem = when (edges.platform) {
+                Platform.Mac -> macLoginItem(userHome(), build.channel)
+                Platform.Windows -> UnsupportedLoginItem // phase 7 WIN-PACKAGING: HKCU\…\Run with --at-login
+                Platform.Unsupported -> UnsupportedLoginItem
+            },
             responsibleApp = edges.responsibleApp,
             onRemoteInputChanged = companion::applySettings,
         ),
@@ -77,6 +81,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         build = build, // phase 6 FOUNDATION
         systemExtension = dev.youdroid.mobideck.desktop.server.camera.CameraSystemExtension.activatorFor(edges.platform, build.channel.appName), // SIGNING-EXTENSION
         migration = FileMigrationNotes(config.home), // phase 6 LOGIN-SWITCH
+        firewall = dev.youdroid.mobideck.desktop.server.firewall.NoFirewall, // phase 7 WIN-PACKAGING: the Windows Firewall on Windows
         copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }

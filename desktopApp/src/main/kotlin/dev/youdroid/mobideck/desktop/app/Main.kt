@@ -59,7 +59,7 @@ private fun runHeadlessApp(command: CliCommand, build: BuildInfo) {
 
 private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
     // LOGIN-SWITCH: a login launch meeting a running copy quits (the lock is held until exit).
-    val lock = FileInstanceLock.forApp(build.channel.bundleId).also { heldInstanceLock = it }
+    val lock = FileInstanceLock.forPlatform(build.channel.bundleId, dev.youdroid.mobideck.desktop.server.actions.Platform.current()).also { heldInstanceLock = it }
     if (!launch.proceeds(lock)) {
         println("${build.channel.appName} is already running; login launch skipped.")
         return

@@ -60,6 +60,7 @@ Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:p
 | Phase 4: `RelaySessions` + `PhoneRelayLink` (session seam), `RelayApi` (window) | `relay` | `RecordingRelaySessions`, `RecordingPhoneRelayLink`, `FakeRelayApi` (`RelayFakes.kt`) |
 | Phase 5: `CameraService` / `CameraFeed`, `CameraExtensionLink`, `MjpegServer` + `MjpegServerStarter`, `CameraEdges`, `WebcamApi` (window) | `camera` | `FakeCameraFeed`, `FakeCameraExtensionLink`, `FakeCameraExtension` (loopback TCP), `FakeWebcamApi` (`CameraFakes.kt`) |
 | Phase 6: `ReleaseChannel` (root), `LoginItem.status()` / `LoginItemStatus` (`settings`), `SystemExtensionActivator` (`camera`) | root, `settings`, `camera` | `FakeLoginItem` (`SettingsFakes.kt`), `NoSystemExtensionActivator` (main), `FakeSystemExtensionActivator` (`PackagingFakes.kt`); `MacSystemExtensionActivator` (helper) over `ScriptedHelperCommand` |
+| Phase 7: `PowerShell` / `PowerShellScript`, `WindowsProcess` + `PowerShellRunner` (`windows`), `Firewall` (`firewall`), `FileInstanceLock.forPlatform` (`settings`), `windowsEdges` (`companion`) | `windows`, `firewall`, `settings`, `companion` | `ScriptedWindowsProcess`, `FakeFirewall` (`WindowsFakes.kt`), `NoFirewall` (main), `FakeInstanceLock` |
 
 Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
 against it in parallel); adding a member with a default is fine.
@@ -1501,6 +1502,191 @@ Branch `feat/mobideck-desktop-p7` off `feat/mobideck-desktop-p6`. Reference: `de
    already has the port; `--at-login` tray-only), one copy (`FileInstanceLock`).
 5. A Windows pass of every phase's checks (a Windows VM or the user's PC), Authenticode signing
    (the user's certificate), then the Windows switch and deleting `desktop-companion/`.
+
+## Phase 7 — division of work
+
+Branch `feat/mobideck-desktop-p7`. FOUNDATION (done) added the seams below; three agents start from
+that commit in parallel worktrees and merge back with `chore(mobideck): merge <branch>`.
+Abbreviations as before (`S`, `ST`, `SF` = `desktop/server/src/{main,test,testFixtures}/kotlin/dev/youdroid/mobideck/desktop/server`,
+`A`, `AT` = `desktopApp/src/{main,test}/kotlin/dev/youdroid/mobideck/desktop/app`, `TS` = `desktop-companion/src`,
+`RES` = `desktop/server/src/main/resources/mobideck/scripts`, `GH` = the git toplevel's `.github/workflows`
+(`droid-remote-config/.github`, one level above `MobiDeck/`)).
+
+### What FOUNDATION built
+
+| Seam | File | Fake / stand-in |
+|---|---|---|
+| `PowerShellScript` (`resource(name)`: `RES/<name>.ps1`, `constant(name, source)`; no templating on purpose), `PowerShell.command(script, env, sta = false, delayBeforeMs = 0): Command` → `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass [-STA] -EncodedCommand <Base64 UTF-16LE>`, `PowerShell.encode`, `PowerShell.scriptOf(command): String?` (decodes; for tests / fakes / logs), `isSta`, `MAX_SCRIPT_CHARS` = 10,000 (fits the 32,767-char command line) | `S/windows/PowerShell.kt` | — (pure) |
+| `WindowsProcess` (`suspend fun run(ProcessRequest): ProcessResult`), `ProcessRequest(command, timeoutMs = 10 s, stdin, maxOutputBytes = 256 KiB)`, `ProcessResult(exitCode?, stdout, stderr, timedOut, notStarted)` (`ok`, `NOT_STARTED`, `succeeded()`, `failed()`), `SystemWindowsProcess` (ProcessBuilder, argv only, works on any OS), `PowerShellRunner(process).run(script, env, sta, timeoutMs, stdin)` | `S/windows/WindowsProcess.kt` | `SF/WindowsFakes.kt` `ScriptedWindowsProcess(fallback)`: `answer(script, …)`, `answer("netsh.exe", …)`, `requests`, `commands`, `scripts` (decoded) |
+| `Firewall` (`suspend status(rule): FirewallStatus`, read-only; `suspend allow(rule): FirewallChange`, elevated, only after consent, idempotent), `FirewallRule(name, tcpPort, udpPorts = [5353], program?)` + `FirewallRule.forChannel(channel, port, program)` (`"MobiDeck Beta (TCP 7711)"`), `FirewallStatus` (`Allowed`, `Missing`, `NotNeeded(reason)`, `Unknown(reason)`), `FirewallChange` (`Added`, `Declined` = UAC "No", `Failed(message)`) | `S/firewall/Firewall.kt` | `NoFirewall` (main: macOS, tests); `SF/WindowsFakes.kt` `FakeFirewall(current, onAllow)` + `checked`, `allowed` |
+| One copy: the `InstanceLock` port and `FileInstanceLock` already existed (phase 6); new `FileInstanceLock.forPlatform(bundleId, platform, env, tempDir)`: Windows → `%LOCALAPPDATA%\MobiDeck\<bundleId>.lock` (folder created on `tryAcquire`, `createParent`), else / no `LOCALAPPDATA` → `forApp` (`$TMPDIR`); `path`. `Main.kt` uses it | `S/settings/InstanceLock.kt`, `A/Main.kt` | `FakeInstanceLock` (`SF/SettingsFakes.kt`) |
+| Windows edge factory: `systemEdges(platform = Windows)` returns `windowsEdges(dryRun, logger, scope, filePicker, process = SystemWindowsProcess)`: one slot per edge (command builder, runner, discovery, input helper, image loader, live sources, levels, frontmost app, downloads, reveal, clipboard, camera = null, `responsibleApp` = null); today each slot builds the phase 1-6 Windows branch of the shared implementation. `windowsInstalledApps()` | `S/companion/WindowsEdges.kt`, `S/companion/SystemEdges.kt` (one dispatch line) | construct with `ScriptedWindowsProcess`; nothing starts on construction (`ST/windows/Phase7SeamsTest`) |
+| mDNS slot: `windowsDiscovery(logger): Discovery` (JmDNS per interface, macOS filters) | `S/discovery/WindowsDiscovery.kt` | the `NetworkInterfaceSource` / `MdnsResponderFactory` fakes |
+| App slots: `AppServices.firewall` (default `NoFirewall`); `CompanionFactory.kt` lines: `apps` (Windows → `windowsInstalledApps()`), `loginItem` (`when (platform)`: Windows → `UnsupportedLoginItem` until WIN-PACKAGING), `firewall = NoFirewall` | `A/AppServices.kt`, `A/CompanionFactory.kt` | — |
+| MSI skeleton: `nativeDistributions.windows { upgradeUuid (per channel, fixed forever: beta `86BAD44A-4003-48AD-880F-080050A5C3F8`, stable `A912B185-25AB-4DA8-ACB2-7160D3DBC38F`), perUserInstall = true, menuGroup = "MobiDeck", msiPackageVersion }`; `packageMsi` configures on macOS (Compose downloads WiX 3 itself on Windows) | `desktopApp/build.gradle.kts` (`// ---- Phase 7 FOUNDATION ----`) | `AT/packaging/windows/WindowsMsiSkeletonTest` |
+
+Why `-EncodedCommand` (decision, applies to every Windows edge): the reference starts PowerShell with
+`-Command <script>`. Node quotes each argv entry for `CreateProcess` and escapes inner quotes; Java's
+`ProcessBuilder` on Windows wraps an argument with spaces in quotes but does **not** escape inner `"`,
+so every reference script containing `"` would reach `powershell.exe` mangled. Base64 has no quotes or
+spaces. The scripts stay the reference's constants byte for byte (resources + `helper-scripts-sync.test.ts`);
+only the argv differs, so ported TS cases compare `file`, `PowerShell.scriptOf(command)` (= the TS
+constant), `-STA` and `env` instead of the raw args. Java starts Windows children with
+`CREATE_NO_WINDOW` (no console flash). Every argv is a list: never `cmd /c`, never a string-built
+command line, never a script built from user values (values go in `env` or on stdin).
+
+Rules for every phase-7 agent (on top of the ground rules and the phase-6 rules):
+- Everything is developed and unit-tested **on macOS** with `Platform.Windows` and the fakes; real
+  Windows behaviour goes into `docs/final-test-plan.md` under `### Phase 7 — <AGENT>` (the user's PC or
+  a VM, or the CI runner where a test can run there). Tests that need Windows are guarded
+  (`Assume.assumeTrue(Platform.current() == Platform.Windows)`) so they run on the CI's Windows job.
+- Never run `netsh`, `reg add`, `signtool`, an MSI or anything elevated on this Mac (they do not exist
+  here anyway); never write the real registry / firewall from a test, even on Windows CI.
+- The Electron companion stays untouched except for `TS` test files and `export` keywords that let a
+  test import a constant; `cd desktop-companion && npm test` stays green.
+- `desktop-companion/release` and `dist` are never touched; no `.msi` / `.exe` is committed.
+
+### WIN-EDGES agent (plan item 2)
+
+Ports `TS` Windows code behind the existing ports, moving each `windowsEdges` slot onto
+`PowerShellRunner` / `WindowsProcess` (`-EncodedCommand`). Reference: `TS/actions/build-commands.ts`
+(+ `keys.ts`, `executor.ts`), `TS/remote-input/windows-helper.ts` + `commands.ts` + `helper-process.ts`,
+`TS/clipboard/os-reader.ts`, `TS/relay/os-clipboard.ts`, `TS/strip/frontmost.ts`, `levels.ts`,
+`line-process.ts`, `TS/images/platform-commands.ts`, `TS/apps/installed-apps.ts`, `TS/live/process.ts`,
+`meeting.ts`, `sources/unread-mail.ts`, `sources/battery.ts`, `toggles.ts`, `TS/icons.ts`; their tests'
+Windows cases (`build-commands.test.ts`, `commands.test.ts`, `service.test.ts`, `os-reader.test.ts`,
+`os-clipboard.test.ts`, `frontmost.test.ts`, `levels.test.ts`, `platform-commands.test.ts`,
+`installed-apps.test.ts`, `meeting.test.ts`, `sources.test.ts`, `toggles.test.ts`, `icons.test.ts`).
+
+Owns:
+- `S/companion/WindowsEdges.kt` (whole file; keep `windowsEdges`' signature, add parameters with defaults).
+- `S/windows/**` **except** `PowerShell.kt` and `WindowsProcess.kt` (FOUNDATION's; members with
+  defaults only): new `S/windows/WindowsInput.kt`, `WindowsClipboardReader.kt`, `WindowsLevels.kt`,
+  `WindowsFrontmost.kt`, `WindowsApps.kt`, `WindowsIcons.kt`, `WindowsKeys.kt` (names are a suggestion; all under `S/windows/`).
+- The Windows branches inside the shared implementations it moves (`S/actions/ReferenceCommandBuilder.kt`
+  Windows leaf builders, `S/actions/MeetingCommands.kt`, `S/strip/SystemLevelControl.kt`,
+  `S/follow/ProcessFrontmostApp.kt`, `S/clipboard/OsClipboardReader.kt`, `S/images/ImageCommands.kt`,
+  `S/input/HelperInputInjector.kt` Windows `SpawnSpec`, `S/live/SystemLiveSources.kt` Windows reader,
+  `S/apps/AppDiscovery.kt` / `SystemAppDiscovery.kt` Windows part). macOS branches stay byte for byte;
+  the existing macOS tests stay green unchanged.
+- `RES/windows-*.ps1` (new resources for every Windows script constant: levels, frontmost, clipboard
+  reader, relay clipboard, image / icon scripts, SendKeys / start-app / media, Outlook unread),
+  `S/actions/HelperScripts.kt` (append), `TS/helper-scripts-sync.test.ts` (append entries; export the
+  TS constants it needs).
+- Tests: `ST/windows/**` (except `Phase7SeamsTest.kt`), and the Windows cases appended to the existing
+  test classes of the files above. `SF/WindowsFakes.kt` under `// ---- WIN-EDGES ----`.
+- `A/CompanionFactory.kt`: the `apps = …` line only.
+- Done when: every Windows edge goes through `WindowsProcess` (no `-Command` left in `S/`), the ported
+  TS Windows cases pass on macOS, the remote-input helper's protocol (stdin lines → SendInput) is tested
+  against `ScriptedWindowsProcess` / the existing `HelperSpawner` fake, a dry run on Windows posts nothing,
+  and `final-test-plan.md` has the hand checks (keys, media keys, text with quotes and Unicode, trackpad,
+  clipboard history with a password manager, foreground app follow, volume / brightness sliders, app
+  list and icons, Outlook unread).
+
+### WIN-PACKAGING agent (plan items 1, 3 and 4)
+
+Owns:
+- `desktopApp/build.gradle.kts`: a `// ---- WIN-PACKAGING ----` block appended at the end (re-open
+  `compose.desktop { application { nativeDistributions { windows { … } } } }`): `iconFile`
+  (`desktop-companion/assets/icon.ico`, referenced, never copied), `shortcut` / `menu`,
+  `dirChooser = false`, `console = false`, AppCDS for Windows only if the measured cold start pays
+  for it (the macOS `appCdsArchive` task is macOS-specific; a Windows variant gets its own task). JVM
+  options are shared (`packagedJvmArgs`, D20 / D26): do not fork them. The FOUNDATION block (upgrade
+  codes, per-user, menu group) is fixed.
+- `desktopApp/packaging/windows/**` (WiX fragments if needed, the training profile copy if AppCDS).
+- `scripts/package-windows.ps1` (`-Channel beta -Version x.y.z [-Jdk <home>]` →
+  `desktopApp/build/packaging/main/msi/<Name>-<version>.msi` + the app image at
+  `desktopApp/build/packaging/main/app/<Name>/<Name>.exe`; refuses `stable` unless `-AllowStable`;
+  exits non-zero on failure) and `scripts/sign-windows.ps1 <file>` (Authenticode with `signtool sign
+  /fd SHA256 /tr <RFC 3161 URL> /td SHA256`, certificate from env only: `WINDOWS_CERT_PFX_BASE64` +
+  `WINDOWS_CERT_PASSWORD` or a thumbprint `WINDOWS_CERT_SHA1` in the user's store; never on argv in
+  logs, never run here). `scripts/check-windows-msi.ps1` optional (bundle checks on Windows CI).
+- Firewall: `S/firewall/WindowsFirewall.kt` (`Firewall` over `WindowsProcess`: status through
+  `Get-NetFirewallRule` / `netsh advfirewall firewall show rule name=…`, add through an elevated
+  `Start-Process -Verb RunAs` of `netsh advfirewall firewall add rule …` with argv only; UAC "No" →
+  `Declined`), its tests in `ST/firewall/**`, the app side `A/firewall/**` (first-run prompt view
+  model + card, shown once per channel / port when `Missing`, "Allow phones on this network" → `allow`)
+  and the Settings row (append to `A/settings/SettingsScreen.kt` / `SettingsViewModel.kt` /
+  `SettingsFormat.kt` under a `// WIN-PACKAGING` marker; macOS shows nothing: `NotNeeded`).
+- Start at login: `S/settings/WindowsLoginItem.kt` (`LoginItem` over `WindowsProcess`:
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value = the channel's `appName`, data =
+  `"<exe>" --at-login`, through `reg.exe query|add|delete` argv; `adoptLegacy` removes the Electron
+  app's Run value (`electron.app.MobiDeck` / NSIS) on the stable switch only), tests in
+  `ST/settings/WindowsLoginItemTest.kt`. A `ReleaseChannel` member with a default if needed (e.g.
+  `runValueName`).
+- mDNS on Windows: `S/discovery/WindowsDiscovery.kt` (whole file) + Windows-only additions to
+  `S/discovery/DiscoveryRules.kt` (append; the macOS filters keep their tests), tests `ST/discovery/Windows*Test.kt`.
+- One copy on Windows: `A/Main.kt` and `A/AppLaunch.kt` (no LaunchServices on Windows: a second
+  *user* launch while one runs must hand over to the running copy — show its window — and exit, not
+  fail on the busy port; e.g. a loopback "show" request on the instance's own port or a named
+  `%LOCALAPPDATA%\MobiDeck\<bundleId>.show` file watched by the running copy), tests in `AT/AppLaunchTest.kt` (append).
+- `A/CompanionFactory.kt`: the `loginItem` Windows branch and the `firewall = …` line only.
+- `SF/WindowsFakes.kt` under `// ---- WIN-PACKAGING ----`, `AT/packaging/windows/**` (except
+  `WindowsMsiSkeletonTest.kt`).
+- Done when: the MSI config, scripts and all logic are unit-tested on macOS with fakes, `packageMsi`
+  configures here, the hand checks are in `final-test-plan.md` (install per-user without UAC, upgrade
+  over an earlier beta MSI, uninstall leaves `~/.mobideck`, firewall prompt + UAC + a phone connecting,
+  mDNS from a phone, start at login, second launch, Authenticode signature), and the CI's Windows job
+  can call `package-windows.ps1`.
+
+### CI agent
+
+Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, style of
+`admin-ci.yml` / `backend-ci.yml`), `scripts/ci/**` (the smoke client and helpers) and
+`docs/ci.md` (optional, how to read a failure). Nothing else.
+- Triggers: `pull_request` with `paths: ["MobiDeck/**", ".github/workflows/mobideck-desktop.yml"]`
+  (and `workflow_dispatch`); `defaults.run.working-directory: MobiDeck`; `concurrency` per ref.
+- Jobs (matrix `macos-latest`, `windows-latest`; `actions/setup-java` temurin 17 +
+  `gradle/actions/setup-gradle` cache): `:shared:protocol:desktopTest`
+  `:shared:core:desktopTest`, `:desktop:server:test`, `:desktopApp:test` (headless:
+  `java.awt.headless` is already set by the build). `:shared:protocol` has an Android target, so the
+  runners' preinstalled Android SDK must be visible (`ANDROID_HOME`); iOS targets are skipped on Windows.
+  Existing tests that need macOS tools (`/bin/sh`, `codesign`, `plutil`, the `scripts/mac/*.sh`
+  checks in `AT/packaging/`) will fail on Windows: the CI agent may add `Assume.assumeTrue(...)` OS
+  guards to them (the guard lines only, no other change) and lists each one in its report.
+- Packaging: macOS `scripts/package-mac.sh` (ad hoc; `MOBIDECK_JDK` = the setup-java JDK) +
+  `scripts/check-mac-bundle.sh`; Windows `pwsh scripts/package-windows.ps1 -Channel beta` once
+  WIN-PACKAGING lands, until then `./gradlew :desktopApp:packageMsi -Pmobideck.channel=beta`.
+- Smoke test of the packaged app on both OSes: the app image's launcher with
+  `--headless start --port 7799 --no-os` and a temp `MOBIDECK_HOME` (+ `MOBIDECK_CAMERA_PORT` /
+  `MOBIDECK_WEBCAM_HTTP_PORT` on ephemeral values), then a small client (`scripts/ci/smoke-client.mjs`,
+  the built-in `WebSocket` of Node 22+, no npm install) that waits for the TCP port (the Windows launcher is a
+  GUI exe: stdout is not attached, so poll the port, do not wait for "listening"), connects to
+  `ws://127.0.0.1:7799`, checks the welcome / pairing flow per `protocol/PROTOCOL.md` (hello → the
+  server's welcome / pairing-required answer with the protocol version), exits 0, and the job stops
+  the app (SIGTERM / `Stop-Process`). Upload the DMG / MSI with `actions/upload-artifact`.
+- A Node job: `cd desktop-companion && npm ci && npm test` (Node 24: its `package.json` engines).
+- Signing only when secrets exist (`if: env.MAC_CSC_NAME != ''` style through a job-level `env` from
+  `secrets`), otherwise skipped; no secret on argv or in logs. Validate with `actionlint`
+  (`brew install actionlint` is allowed). The workflow cannot be run from here: say so in the report.
+
+### Shared files (append-only, coordinate)
+
+- FOUNDATION's, members with defaults only (a signature change needs the other agents):
+  `S/windows/PowerShell.kt`, `S/windows/WindowsProcess.kt`, `S/firewall/Firewall.kt`,
+  `S/settings/InstanceLock.kt`, `S/companion/SystemEdges.kt` (nobody edits it in phase 7),
+  `S/ReleaseChannel.kt`, `S/settings/SettingsApi.kt`.
+- `desktopApp/build.gradle.kts`: FOUNDATION's blocks are fixed; WIN-PACKAGING appends its own block.
+- `A/AppServices.kt`: append slots with defaults. `A/CompanionFactory.kt`: each agent its own line(s) as listed.
+- `SF/WindowsFakes.kt`: append under `// ---- <AGENT> ----`.
+- `docs/final-test-plan.md`: each agent appends `### Phase 7 — <AGENT>`.
+- `gradle/libs.versions.toml`: append only. `TS`: test files and `export` keywords only.
+- This plan: each agent ticks its own line below and adds a "<AGENT>: done" note under its section.
+
+### Phase 7 checklist
+
+- [x] FOUNDATION: `PowerShell` (`-EncodedCommand`) + `WindowsProcess` / `PowerShellRunner`, `Firewall`
+      port, `FileInstanceLock.forPlatform`, `windowsEdges` / `windowsDiscovery` slots behind
+      `systemEdges`, app slots, MSI skeleton (per-channel upgrade codes, per-user), fakes, this division
+- [ ] WIN-EDGES: every Windows edge on `WindowsProcess`, scripts as resources (sync test extended),
+      ported TS Windows cases, hand checks
+- [ ] WIN-PACKAGING: MSI config, `package-windows.ps1` / `sign-windows.ps1`, firewall, mDNS, start at
+      login, one copy on Windows, hand checks
+- [ ] CI: `.github/workflows/mobideck-desktop.yml` (macOS + Windows tests, packaging, packaged smoke
+      test, artifacts, Node job), actionlint clean
+- [ ] INTEGRATION: merge, all gates, the CI workflow on a real PR (user), the Windows pass of every
+      phase's checks (`final-test-plan.md`, the user's PC or a VM), then the Windows switch and
+      deleting `desktop-companion/`
 
 ## Remaining to retire Electron
 

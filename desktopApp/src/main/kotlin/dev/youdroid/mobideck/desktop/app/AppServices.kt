@@ -56,6 +56,9 @@ class AppServices(
         dev.youdroid.mobideck.desktop.server.camera.NoSystemExtensionActivator(),
     /** Phase 6 LOGIN-SWITCH: the first-run note about the Electron app's files in the shared data folder; default none. */
     val migration: dev.youdroid.mobideck.desktop.server.migration.MigrationNotes = dev.youdroid.mobideck.desktop.server.migration.NoMigrationNotes,
+    // Phase 7: FOUNDATION's slots; each agent wires its own in CompanionFactory.kt and appends new slots below.
+    /** Phase 7 WIN-PACKAGING: the inbound rule for the server port (first-run check, elevated add on consent); default none needed. */
+    val firewall: dev.youdroid.mobideck.desktop.server.firewall.Firewall = dev.youdroid.mobideck.desktop.server.firewall.NoFirewall,
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

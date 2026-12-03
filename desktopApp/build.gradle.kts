@@ -308,3 +308,37 @@ tasks.test {
     )
     systemProperty("mobideck.packagingDir", layout.projectDirectory.dir("packaging/macos").asFile.absolutePath)
 }
+
+// ---- Phase 7 FOUNDATION: Windows MSI skeleton (beta channel first) ----
+// `./gradlew :desktopApp:packageMsi -Pmobideck.channel=beta` on Windows (jpackage + WiX 3 on PATH);
+// configures on macOS, runs only on Windows. Per-user install: %LOCALAPPDATA%\<appName>, no admin
+// rights, no UAC at install. The upgrade code is fixed per channel FOREVER: it is how an MSI finds the
+// earlier version to replace (a new UUID = two installs side by side), and beta and stable differ so
+// they install next to each other. Values are passed to the tests (WindowsMsiSkeletonTest).
+// WIN-PACKAGING appends its own block below: iconFile (desktop-companion/assets/icon.ico, referenced),
+// shortcut / menu, dirChooser, AppCDS (only if it pays off), the firewall and login item wiring.
+val windowsUpgradeUuids = mapOf(
+    "beta" to "86BAD44A-4003-48AD-880F-080050A5C3F8",
+    "stable" to "A912B185-25AB-4DA8-ACB2-7160D3DBC38F",
+)
+
+compose.desktop {
+    application {
+        nativeDistributions {
+            windows {
+                upgradeUuid = windowsUpgradeUuids.getValue(releaseChannelId)
+                perUserInstall = true
+                // Start menu folder; the app's own entry is named after the channel (packageName).
+                menuGroup = "MobiDeck"
+                // MSI ProductVersion: MAJOR.MINOR.BUILD, each < 256 / 256 / 65536 (1.0.0 by default).
+                msiPackageVersion = appVersion
+            }
+        }
+    }
+}
+
+tasks.test {
+    systemProperty("mobideck.windowsUpgradeUuids", windowsUpgradeUuids.entries.joinToString(";") { (id, uuid) -> "$id|$uuid" })
+    systemProperty("mobideck.windowsChannel", releaseChannelId)
+}
+// ---- Phase 7 FOUNDATION end ----
