@@ -79,9 +79,18 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   `:shared:protocol` with golden fixtures, the Kotlin server (sessions, pairing, stores, mDNS, key
   actions, remote input) and the tray app running it in-process on 7711. Android and iOS pair and run
   keys against it; review fixes applied (pairing race, input backlog, URL/settings parity, UI notices).
-- **Next: phase 2** on a new branch: desktop app refactor (screens, settings, Accessibility panel)
-  and the deck editor. Open follow-ups D1–D8 are listed in the plan; D1 (pairing brute force)
-  needs a fix in both companions before a public beta.
+- **Phase 2 done (2026-12-03)** on `feat/mobideck-desktop-app`: the window split into Status,
+  Phones, Deck and Settings; the deck editor (pages, keys, folders, drag-and-drop, icons, action
+  picker over the full catalogue, multi-step and hold / double-tap editors, installed apps), key
+  images and app icons served to phones, decks (switch, create, rename, bundle import / export),
+  the pairing QR and Settings (remote input, pointer speed, Accessibility, start at login). Two
+  reviews' fixes applied (stale edits after a deck switch, editor following outside changes,
+  settings.json writers, lost label drafts, layout at the default window size). Android checked end
+  to end against 7711; gates: server 459, app 168, `npm test` 872, phone suites green.
+- **Next: phase 3** (live keys, key state, touch strip, follow the frontmost app) — 3–4 days; then
+  phases 4–7 (clipboard + relay, camera, packaging, Windows), roughly 3–4 weeks in all before
+  Electron retires. Checklist: "Remaining to retire Electron" in the plan. Follow-ups D1–D16 are
+  listed there; D1 (pairing brute force) needs a fix in both companions before a public beta.
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

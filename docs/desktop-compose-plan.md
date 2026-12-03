@@ -418,6 +418,102 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   - Phone fix found there: `WebSocketDeckRemote.ImageSync` kept the hashes a deck switch dropped in
     `requested`, so a later deck using the same picture (e.g. an app icon) never showed it.
 
+- [x] REVIEW FIXES (two reviewers after integration; each behaviour fix has a test):
+  - **Stale edits after a deck switch** (both reviewers, major): `DeckEditorApi.apply(edit, guard)`
+    takes an `EditGuard` (deck id, plus the key's gesture action for the steps editor);
+    `DeckDocument.Ready` carries its `deckId`. The service refuses with `Conflict` when the active
+    deck or the guarded action changed (the reference's `revision` check). The picker and the steps
+    editor send their guard; a deck switch closes the picker, steps editor and gestures panel, and a
+    replaced key action closes that key's steps editor, each with a banner ("nothing was saved").
+  - **Editor never saw outside changes** (both): the watcher calls `editor.reload()` after every
+    changed document (hand edit, Settings › Decks rename, invalid edit), as `notifyDeckChanged` does.
+  - **Active deck file deleted / renamed outside the app**: the watcher now publishes the deck that is
+    active after the fallback, sends `profiles` (`switcher.changed()`) and reloads the editor
+    (`activatedId` tells a real switch from a fallback).
+  - **Failed switch save**: `SettingsActiveDeck.set` writes first, then changes the id in memory.
+  - **Two settings.json writers**: the window's `StoreSettingsApi` now uses the companion's own store
+    (`DesktopCompanion.settingsStore`); both read-modify-write under `JsonDocumentStore.exclusively`.
+    `writePrivateFile` / `writePrivateBytes` (one shared helper now) use a unique temp file per write
+    and delete it on failure.
+  - **Lost label / glyph drafts**: `CommitField` keeps a `CommitDraft` per key and commits it when the
+    key changes or the inspector leaves; a reload no longer wipes text being typed.
+  - **Edits dropped while saving**: the editor queues saves (one `Mutex`, FIFO) instead of ignoring them.
+  - **Cramped grid with a panel open**: the docked panel takes the inspector's place
+    (`DeckEditorScreen(showInspector)`), width token `DeckSizes.sidePanel` (360 dp, additive), window
+    minimum 820×600; the workspace screenshots render at the real 900×680.
+  - **Double-click adds an app twice**: `chooseApp` / `chooseEntry` ignore clicks while busy; the app
+    rows are disabled meanwhile.
+  - **Tray "Show window"** un-minimises and brings the window to the front.
+  - **Key-picture cache**: failed pictures are retried after the next deck change; a deck switch or
+    Reload reads them all again.
+  - **Design system / a11y**: `DeckTabs` glyphs are nullable (desktop hides "L1/R1"; phones unchanged),
+    `ShortcutBox` has one Tab stop, snippet rows have radio-button semantics, the steps editor's pause
+    field got the room the word "Pause" took (the timer icon carries the label).
+  - Phone test made robust: `WebSocketDeckRemoteTest` "a picture dropped by a deck switch…" waited for
+    an intermediate `StateFlow` value that can be conflated away (failed once in the gate); it now
+    waits for the second layout. A mutant without the e8b9cd5 fix still fails it.
+  - Deferred, not rejected: "Open profile.json" button, real app icons in the picker, picture from a
+    file (D9–D11); the lock for profile.json writers (D12).
+
+## Phase 2 status (2026-12-03): done
+
+Exit criteria met: the deck editor (pages, keys, folders, drag-and-drop, icons, colours, glyphs),
+the action picker over the full catalogue, the multi-step and hold / double-tap editors, installed
+apps, key images from disk and app icons (`getImage`), decks (switch, create, duplicate, rename,
+delete, bundle import / export), the pairing QR, Settings (remote input, pointer speed,
+Accessibility, start at login). Re-checked after the review fixes on the Android emulator against
+7711 with a temp `MOBIDECK_HOME`: paired, a hand edit of profile.json reached the phone live, the
+edited key ran (`dry run: /usr/bin/open …`); screenshot `build/desktop-p2-final-android.png`.
+Gates: `:desktop:server:test` 459, `:desktopApp:test` 168, shared and phone suites green,
+`npm test` 872.
+
+## Next: phase 3 — live data, touch strip, follow the frontmost app
+
+Branch off `feat/mobideck-desktop-app` once its PR is open. Reference (≈5.5k lines incl. tests):
+`desktop-companion/src/live/**`, `strip/**`, `follow/**`, `keystate/hub.ts`, the `setStrip` /
+follow edits of `profile-editor.ts` + `follow/editor.ts`, and the window's strip / follow / live
+panels in `app/renderer`. Package stubs exist: `desktop/server/.../live/Live.kt`.
+
+1. **Key state hub** (`keystate/hub.ts`): `keyState` messages, toggles (`toggle` keys), the
+   `FEATURE_DISABLED` answers replaced; port hub.test.ts and the toggle cases of server-v14.test.ts.
+2. **Live keys** (`live/config.ts`, `service.ts`, `sources/*`, `meeting.ts`): a `LiveSource` port per
+   reading (clock pure; battery, CPU, memory via OSHI; now playing, unread mail, meeting state via
+   the reference's scripts as resources, argv only); a scheduler that only polls what a visible
+   deck uses; port the service / config / meeting tests with fake sources.
+3. **Touch strip + sliders** (`strip/config.ts`, `compose.ts`, `builtins.ts`, `levels.ts`,
+   `sliders.ts`, `app-defaults.ts`): `strip` messages, `slide` → level setters (volume, brightness)
+   behind a `LevelControl` port, the 30/s rate limit already in sessions; strip images through the
+   phase-2 image resolver; port the strip tests and server-strip.test.ts.
+4. **Follow the frontmost app** (`follow/*`, `strip/frontmost.ts`, `line-process.ts`): a
+   `FrontmostApp` port (the reference's long-running helper over stdin/stdout first, JNA later),
+   `showPage` hints, per-app strip defaults; port server-follow.test.ts and follow/*.test.ts.
+5. **Editor UI**: setStrip and follow-app edits in `ProfileEdit` (+ tests ported from
+   profile-editor.test.ts / follow/editor.test.ts), the window's Touch strip and Follow panels, live
+   key choices in the picker (action-catalog-live.test.ts).
+6. Exit: the Android and iOS phones show live keys updating, a working strip (slider moves the
+   volume, dry run logs it), and switch page when the frontmost app changes; screenshots of the new
+   panels; Electron-written decks with strips / follow rules round-trip unchanged.
+
+## Remaining to retire Electron
+
+Rough effort for one engineer with the reference at hand; each phase keeps the ground rules above.
+
+- [ ] **Phase 3** live data, key state, touch strip, follow (above) — 3–4 days.
+- [ ] **Phase 4** clipboard history + snippets UI, v1.6 relay (`RelayWire` → `:shared:protocol`,
+      MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) — 3–4 days.
+- [ ] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
+      Webcam" window — 2–3 days.
+- [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
+      embedding, LaunchAgent from the bundle, beta side by side, then the switch to 7710 and the
+      real bundle id; D1 (pairing brute force, both companions) before any public beta — 3–5 days
+      (signing and notarization round trips dominate).
+- [ ] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, a Windows pass of
+      every phase — 3–5 days; then delete `desktop-companion/` — ½ day.
+- [ ] Open follow-ups that block the switch: D1, D5 (WebSocket ping), D9 (open profile.json),
+      D12 (profile.json writer lock), D16 (iOS end-to-end on the Kotlin server).
+
+Total: roughly 3–4 weeks of focused work.
+
 ## Follow-ups
 
 - **D1** Pairing codes can be brute-forced across connections (5 guesses per code, unlimited
@@ -439,4 +535,20 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   when the PR is merged.
 - **D8** Not exercised end to end: a desktop-app window screenshot (the terminal lacks Screen
   Recording permission) and the mDNS `Name (2)` rename next to a running Electron companion.
+- **D9** No "Open profile.json" action (renderer.ts `api.openProfile`), also missing on the deck-error
+  banner: when the deck is invalid the editor offers only Reload. Needs the active deck's path on
+  `DeckDocument.Unavailable` and a `Desktop.open` port on IO.
+- **D10** The picker's Apps tab shows a generic symbol for every app; the reference shows real icons
+  (apps/app-icons.ts `getAppIcons`, batched through the image resolver).
+- **D11** No UI to set a key picture from a file (`ImagesApi.listImageFiles` is implemented, unused).
+- **D12** profile.json has more than one writer in this process (the editor's `Mutex`; `DeckLibrary`
+  for rename / duplicate). Temp files are unique now and the editor's conflict check catches a
+  rename it did not see, but a rename landing between the editor's read and write is lost. Give each
+  deck file one lock shared by both (as `exclusively` does for settings.json).
+- **D13** An image file changed on disk with no deck change is not re-sent to phones and is re-read by
+  the editor only on Reload or a deck switch (the resolver caches by mtime but nothing asks again).
+- **D14** The Status screen's Accessibility banner updates only when Settings re-checks the grant.
+- **D15** Keys cannot be dropped onto a page tab (only onto keys, folder keys and empty slots).
+- **D16** Phase 2 was checked end to end on Android only; the iOS simulator ran unit tests but did not
+  pair with the phase-2 server.
 
