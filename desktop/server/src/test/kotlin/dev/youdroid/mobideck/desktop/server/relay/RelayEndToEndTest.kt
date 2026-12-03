@@ -260,14 +260,17 @@ class RelayEndToEndTest {
     @Test
     fun `cancel from the sender reaches the receiver which deletes its partial data`() = runBlocking {
         val (source) = makeFolder()
-        var id: String? = null
+        // The id comes from A's own transfer list, read on the router's thread: a plain local set
+        // after sendPaths returns could be unset (or not yet visible) while the first MiB streams.
         router.onChunk = { bytes ->
-            val current = id
+            val current = a.relay.first()?.id
             if (bytes >= MiB && current != null && a.relay.cancel(current)) router.onChunk = null
         }
         val started = a.relay.sendPaths(listOf(source.resolve("Holiday")), RelayTarget.Computer(bId))
-        id = (started as RelayOutcome.Ok).transferId
-        until(10_000, "B cancelled") { b.relay.first()?.state == TransferState.Cancelled }
+        assertTrue(started is RelayOutcome.Ok, started.toString())
+        until(10_000, "B to finish") { b.relay.first()?.state?.isFinished == true }
+        val ended = b.relay.first()!!
+        assertEquals(TransferState.Cancelled, ended.state, "B: ${ended.status} (A: ${a.relay.first()?.state} ${a.relay.first()?.status})")
         until(5_000, "partials deleted") { b.downloads.resolve(".partial").toFile().list().orEmpty().isEmpty() }
         until { a.relay.first()?.state == TransferState.Cancelled }
     }
