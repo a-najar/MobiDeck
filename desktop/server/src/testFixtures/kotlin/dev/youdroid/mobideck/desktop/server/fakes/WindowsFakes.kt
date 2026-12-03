@@ -72,3 +72,94 @@ class FakeFirewall(
     }
 }
 // ---- FOUNDATION end ----
+
+// ---- WIN-PACKAGING ----
+
+/**
+ * The command line one argv entry becomes on Windows and what the child reads back: Java's
+ * `ProcessBuilder` quoting (an entry with a space or tab, not already quoted, is wrapped in `"…"`,
+ * and a trailing `\` gets one more), then the MSVC runtime's parsing of that token. Pure; lets macOS
+ * tests check that an argument survives the trip byte for byte.
+ */
+object WindowsCommandLine {
+    /** Java's `ProcessImpl.createCommandLine` for one entry (an `.exe`). */
+    fun quoted(arg: String): String {
+        if (arg.isEmpty()) return "\"\""
+        val alreadyQuoted = arg.length > 1 && arg.startsWith('"') && arg.endsWith('"')
+        if (alreadyQuoted || (' ' !in arg && '\t' !in arg)) return arg
+        return "\"" + arg + (if (arg.endsWith('\\')) "\\" else "") + "\""
+    }
+
+    /** The MSVC / `CommandLineToArgvW` rules for one token (backslashes before `"`, `\"`, quoting). */
+    fun parse(token: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < token.length) {
+            var backslashes = 0
+            while (i < token.length && token[i] == '\\') {
+                backslashes++
+                i++
+            }
+            if (i < token.length && token[i] == '"') {
+                out.append("\\".repeat(backslashes / 2))
+                if (backslashes % 2 == 1) out.append('"') // else: a quote that opens / closes quoting
+                i++
+            } else {
+                out.append("\\".repeat(backslashes))
+                if (i < token.length) out.append(token[i++])
+            }
+        }
+        return out.toString()
+    }
+
+    /** What the child process sees for [arg]. */
+    fun roundTrip(arg: String): String = parse(quoted(arg))
+}
+
+/**
+ * An in-memory `reg.exe` (`query` / `add` / `delete` of one value, `/v <name>`): a [WindowsProcess]
+ * that keeps values in [values] (key, lower case → name → value) and answers like reg.exe (exit 0 / 1,
+ * the query's `    <name>    <type>    <data>` line). Arguments go through
+ * [WindowsCommandLine.roundTrip], as on Windows. Anything but reg.exe answers
+ * [ProcessResult.NOT_STARTED]; [failNext] fails the next add / delete with that stderr.
+ */
+class FakeRegistry : WindowsProcess {
+    data class Value(val type: String, val data: String)
+
+    val values = mutableMapOf<String, MutableMap<String, Value>>()
+    val requests = mutableListOf<ProcessRequest>()
+    var failNext: String? = null
+
+    fun put(key: String, name: String, data: String, type: String = "REG_SZ") = apply {
+        values.getOrPut(key.lowercase()) { mutableMapOf() }[name] = Value(type, data)
+    }
+
+    fun get(key: String, name: String): Value? = values[key.lowercase()]?.get(name)
+
+    override suspend fun run(request: ProcessRequest): ProcessResult {
+        requests += request
+        val command = request.command
+        if (!command.file.equals("reg.exe", ignoreCase = true)) return ProcessResult.NOT_STARTED
+        val args = command.args.map(WindowsCommandLine::roundTrip)
+        val syntax = ProcessResult.failed(1, "ERROR: Invalid syntax.")
+        val key = args.getOrNull(1) ?: return syntax
+        val name = args.indexOf("/v").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) } ?: return syntax
+        val missing = ProcessResult.failed(1, "ERROR: The system was unable to find the specified registry key or value.")
+        val done = ProcessResult.succeeded("The operation completed successfully.\r\n")
+        return when (args[0]) {
+            "query" -> get(key, name)?.let { ProcessResult.succeeded("\r\n$key\r\n    $name    ${it.type}    ${it.data}\r\n\r\n") } ?: missing
+            "add" -> failNext?.let(::failOnce) ?: run {
+                put(key, name, args[args.indexOf("/d") + 1], args.getOrNull(args.indexOf("/t") + 1) ?: "REG_SZ")
+                done
+            }
+            "delete" -> failNext?.let(::failOnce) ?: (values[key.lowercase()]?.remove(name)?.let { done } ?: missing)
+            else -> syntax
+        }
+    }
+
+    private fun failOnce(stderr: String): ProcessResult {
+        failNext = null
+        return ProcessResult.failed(1, stderr)
+    }
+}
+// ---- WIN-PACKAGING end ----

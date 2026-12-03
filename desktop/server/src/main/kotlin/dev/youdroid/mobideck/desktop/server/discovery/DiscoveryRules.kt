@@ -83,10 +83,45 @@ object DiscoveryRules {
             return "macOS is blocking MobiDeck from the local network, so phones cannot find this computer. " +
                 "Allow MobiDeck in System Settings > Privacy & Security > Local Network"
         }
+        // Phase 7 WIN-PACKAGING: WSAEACCES (10013) on the multicast socket: the firewall or a policy.
+        if (platform == Platform.Windows && WINDOWS_REFUSAL.containsMatchIn(message)) return WINDOWS_BLOCKED
         return message
     }
 
     private val LOCAL_NETWORK_REFUSAL = Regex("EHOSTUNREACH|EPERM|No route to host|Operation not permitted", RegexOption.IGNORE_CASE)
+
+    // ---- Phase 7 WIN-PACKAGING: Windows-only rules ----
+
+    /**
+     * Windows adapter descriptions (Java's display name there) of networks a phone on the Wi-Fi
+     * cannot reach: Hyper-V / WSL switches, VirtualBox, VMware, Docker, VPN and tunnel drivers
+     * (TAP, Wintun, WireGuard, Tailscale, ZeroTier, AnyConnect, GlobalProtect, FortiClient, Juniper,
+     * OpenVPN, NordLynx) and loopback / capture adapters (Npcap). Matched anywhere in the name. The
+     * Wi-Fi Direct adapter stays: it is the Mobile Hotspot phones can be on.
+     */
+    private val WINDOWS_UNREACHABLE_ADAPTER = Regex(
+        "hyper-v virtual|virtualbox|vmware|docker|\\bwsl\\b|tap-|wintun|wireguard|tailscale|zerotier|" +
+            "anyconnect|pangp|globalprotect|fortinet|forticlient|juniper|openvpn|nordlynx|npcap|loopback adapter|kernel debug",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Windows: [interfaces] without [WINDOWS_UNREACHABLE_ADAPTER] matches (name or description).
+     * Like [advertisedIPv4Addresses], if nothing is left every candidate is kept rather than going
+     * silent (an external Hyper-V switch carries the LAN through a "Hyper-V Virtual Ethernet Adapter").
+     */
+    fun windowsReachable(interfaces: List<NetworkCandidate>): List<NetworkCandidate> {
+        val reachable = interfaces.filterNot { candidate ->
+            WINDOWS_UNREACHABLE_ADAPTER.containsMatchIn(candidate.displayName) ||
+                WINDOWS_UNREACHABLE_ADAPTER.containsMatchIn(candidate.interfaceName)
+        }
+        return reachable.ifEmpty { interfaces }
+    }
+
+    /** WSAEACCES on a send ("An attempt was made to access a socket in a way forbidden by its access permissions"). */
+    private val WINDOWS_REFUSAL = Regex("access permissions|WSAEACCES|Permission denied", RegexOption.IGNORE_CASE)
+
+    const val WINDOWS_BLOCKED = "Windows is blocking MobiDeck from the local network: allow phones on this network in Settings."
     private const val HOST_ID_CHARS = 12
 }
 

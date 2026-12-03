@@ -1629,6 +1629,47 @@ Owns:
   mDNS from a phone, start at login, second launch, Authenticode signature), and the CI's Windows job
   can call `package-windows.ps1`.
 
+**WIN-PACKAGING: done** (branch `desktop-p7/win-packaging`; nothing run on Windows, see
+`final-test-plan.md` "Phase 7 — WIN-PACKAGING"):
+- MSI: `// ---- WIN-PACKAGING ----` block (icon.ico referenced, `menu`, desktop `shortcut`, `dirChooser = false`,
+  `console = false`; shared JVM options / modules). **No AppCDS on Windows yet**: it cannot be measured
+  here; the macOS archive buys ~13 % for 30 MB, so a Windows one waits for numbers from the Windows CI.
+  No WiX fragments were needed (no `desktopApp/packaging/windows/`).
+- `scripts/package-windows.ps1` (`-Channel -Version [-Jdk] [-AllowStable] [-Plan]`, MSI version limits;
+  createDistributable → sign launcher → `packageMsi -x createDistributable` → sign MSI) and
+  `scripts/sign-windows.ps1` (signtool `/fd SHA256 /tr /td SHA256 /sha1 … /s My`; a PFX from
+  `WINDOWS_CERT_PFX_BASE64` + `WINDOWS_CERT_PASSWORD` is imported into the user store for the run and
+  removed, so the password never reaches argv; or `WINDOWS_CERT_SHA1`). The CI's Windows job calls
+  `pwsh scripts/package-windows.ps1 -Channel beta -Version x.y.z` (signing only when the env is set).
+- Firewall: `S/firewall/WindowsFirewall.kt` over `PowerShellRunner` with two constant resources
+  (`RES/firewall-status.ps1`: read-only `Get-NetFirewallProfile` / `Get-NetFirewallRule` /
+  `Get-NetFirewallApplicationFilter` / `Get-NetConnectionProfile` → `off|allowed|missing|blocked|public`;
+  `RES/firewall-allow.ps1`: one `Start-Process netsh.exe -Verb RunAs`, UAC No = ERROR_CANCELLED 1223 →
+  `Declined`). Values travel in `MOBIDECK_FIREWALL_*` env; an elevated child does not inherit the
+  environment, so the allow script validates them (rule name `[A-Za-z0-9 ()._-]`, digits, a rooted path
+  without `"`) before quoting them onto netsh's command line. The rule is limited to the packaged
+  launcher (any protocol: the server port and mDNS UDP 5353), profiles private + domain; a Public
+  network is explained, not elevated; block rules left by Windows' own cancelled prompt are turned into
+  allow rules (`set rule name=all program=… new action=allow`). Dev runs (`java.exe`) get `NoFirewall`.
+  App: `A/firewall/**` (`FirewallViewModel`, first-run `FirewallPromptBanner` hosted under the migration
+  note, once per rule name in `<home>/desktop-firewall.json`), the Settings row "Phones on this network".
+- Start at login: `S/settings/WindowsLoginItem.kt` (`reg.exe query|add|delete` on
+  `HKCU\…\CurrentVersion\Run`, value = appName, data `"<exe>" --at-login`; Task Manager's
+  `StartupApproved` "disabled" counts as off and is cleared when switched on here; `adoptLegacy` on
+  stable only removes `electron.app.MobiDeck` / `dev.youdroid.mobideck.companion`). `windowsArgument()`
+  escapes inner `"` for Java's Windows quoting (the `-EncodedCommand` problem again, for reg's `/d`),
+  checked against an MSVC-rules decoder (`SF` `WindowsCommandLine`) and an in-memory `FakeRegistry`.
+- mDNS: `windowsDiscovery(...)` = `JmDnsDiscovery` over `WindowsNetworkInterfaces` (drops Hyper-V / WSL,
+  VirtualBox, VMware, Docker, TAP / Wintun / WireGuard / Tailscale / ZeroTier / AnyConnect / GlobalProtect /
+  Forti / Juniper / OpenVPN / NordLynx, Npcap / loopback adapters by *description*, since Java names
+  Windows adapters `eth3`; keeps all if nothing is left); `DiscoveryRules.describeAdvertiseError` maps
+  WSAEACCES on Windows to "allow phones on this network in Settings".
+- One copy: `AppLaunch.Windowed.decide(lock, platform)` → `Run | QuitQuietly | HandOver`; on Windows a
+  second user launch writes `%LOCALAPPDATA%\MobiDeck\<bundleId>.show` (`FileShowRequests`, beside the
+  lock) and exits; the running copy polls it every 500 ms and shows its window. macOS unchanged.
+- Follow-ups: the MSI cannot remove the `HKCU\…\Run` value on uninstall (Compose has no custom WiX
+  actions); the Settings "Start at login" subtitle still says "menu bar" on Windows (shared text).
+
 ### CI agent
 
 Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, style of
@@ -1680,7 +1721,7 @@ Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, 
       `systemEdges`, app slots, MSI skeleton (per-channel upgrade codes, per-user), fakes, this division
 - [ ] WIN-EDGES: every Windows edge on `WindowsProcess`, scripts as resources (sync test extended),
       ported TS Windows cases, hand checks
-- [ ] WIN-PACKAGING: MSI config, `package-windows.ps1` / `sign-windows.ps1`, firewall, mDNS, start at
+- [x] WIN-PACKAGING: MSI config, `package-windows.ps1` / `sign-windows.ps1`, firewall, mDNS, start at
       login, one copy on Windows, hand checks
 - [ ] CI: `.github/workflows/mobideck-desktop.yml` (macOS + Windows tests, packaging, packaged smoke
       test, artifacts, Node job), actionlint clean

@@ -342,3 +342,53 @@ tasks.test {
     systemProperty("mobideck.windowsChannel", releaseChannelId)
 }
 // ---- Phase 7 FOUNDATION end ----
+
+// ---- WIN-PACKAGING (phase 7, plan items 1, 3 and 4) ----
+// The rest of the MSI: icon, Start menu and desktop shortcuts, no install-folder chooser (per-user under
+// %LOCALAPPDATA%\<appName>, from the FOUNDATION block), and a GUI launcher (no console window). The JVM
+// options are the shared `packagedJvmArgs` (D20, D26) and the jlink module list is shared too.
+// `scripts/package-windows.ps1` runs the pipeline on Windows (createDistributable → sign the launcher →
+// packageMsi from that app image → sign the MSI); `scripts/sign-windows.ps1` signs (certificate from
+// the environment only). The launcher is `build/packaging/main/app/<Name>/<Name>.exe`, the MSI
+// `build/packaging/main/msi/<Name>-<version>.msi`.
+// No AppCDS on Windows (yet): the macOS archive buys ~13 % of a warm start for 30 MB, and a Windows
+// variant needs its own training run on Windows, which cannot be measured here; revisit with numbers
+// from the Windows CI job (docs/desktop-compose-plan.md, WIN-PACKAGING notes).
+val windowsIcon = rootProject.layout.projectDirectory.file("desktop-companion/assets/icon.ico")
+
+compose.desktop {
+    application {
+        nativeDistributions {
+            windows {
+                // Referenced, never copied: the Electron app's icon (launcher, shortcuts, Apps & features).
+                iconFile.set(windowsIcon)
+                // Start menu (folder "MobiDeck") and a desktop shortcut, as the Electron app's NSIS installer.
+                menu = true
+                shortcut = true
+                // Per-user install: nothing to choose (the folder is %LOCALAPPDATA%\<appName>).
+                dirChooser = false
+                // A tray app: no console window behind it (the CI smoke test polls the port instead).
+                console = false
+            }
+        }
+    }
+}
+
+tasks.test {
+    val windows = compose.desktop.application.nativeDistributions.windows
+    systemProperty(
+        "mobideck.windowsPackaging",
+        listOf(
+            "iconFile" to windows.iconFile.get().asFile.absolutePath,
+            "menu" to windows.menu,
+            "shortcut" to windows.shortcut,
+            "dirChooser" to windows.dirChooser,
+            "console" to windows.console,
+            "perUserInstall" to windows.perUserInstall,
+            "menuGroup" to windows.menuGroup,
+            "packageName" to releaseChannel.getValue("appName"),
+            "jvmArgs" to packagedJvmArgs.joinToString(" "),
+        ).joinToString(";") { (key, value) -> "$key=$value" },
+    )
+}
+// ---- WIN-PACKAGING end ----

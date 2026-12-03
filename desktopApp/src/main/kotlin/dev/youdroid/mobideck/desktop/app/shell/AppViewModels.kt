@@ -52,6 +52,8 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
     val webcam = dev.youdroid.mobideck.desktop.app.webcam.WebcamViewModel(services.webcam, services.copyText, scope, systemExtension = services.systemExtension)
     // LOGIN-SWITCH (phase 6): the first-run note (the Electron app's files found in the shared data folder).
     val migration = dev.youdroid.mobideck.desktop.app.migration.MigrationNoteViewModel(services.migration, services.build.channel, scope)
+    // WIN-PACKAGING (phase 7): the first-run firewall prompt and the Settings row (Windows only).
+    val firewall = dev.youdroid.mobideck.desktop.app.firewall.FirewallViewModel(services.firewall, services.firewallRule, services.firewallPrompts, scope)
 
     /** First loads, off the UI thread inside each port. */
     fun start() {
@@ -61,6 +63,7 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
         decks.load()
         clipboard.load()
         migration.load() // LOGIN-SWITCH: recorded by Main before this start (MigrationNotes.recordFirstRun)
+        firewall.check() // WIN-PACKAGING: read-only; a no-op without a rule (macOS, dev runs)
         // The steps editor's load / remove failures show in the deck editor's banner.
         keyActions.steps.state.map { it.notice }.distinctUntilChanged().filterNotNull()
             .onEach { editor.showNotice(it, NoticeTone.Warning) }

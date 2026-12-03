@@ -59,6 +59,10 @@ class AppServices(
     // Phase 7: FOUNDATION's slots; each agent wires its own in CompanionFactory.kt and appends new slots below.
     /** Phase 7 WIN-PACKAGING: the inbound rule for the server port (first-run check, elevated add on consent); default none needed. */
     val firewall: dev.youdroid.mobideck.desktop.server.firewall.Firewall = dev.youdroid.mobideck.desktop.server.firewall.NoFirewall,
+    /** Phase 7 WIN-PACKAGING: the rule [firewall] is asked about (channel, port, packaged launcher); null = no firewall row or prompt. */
+    val firewallRule: dev.youdroid.mobideck.desktop.server.firewall.FirewallRule? = null,
+    /** Phase 7 WIN-PACKAGING: which first-run firewall prompts were answered (once per rule); default in memory. */
+    val firewallPrompts: dev.youdroid.mobideck.desktop.app.firewall.FirewallPrompts = dev.youdroid.mobideck.desktop.app.firewall.InMemoryFirewallPrompts(),
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

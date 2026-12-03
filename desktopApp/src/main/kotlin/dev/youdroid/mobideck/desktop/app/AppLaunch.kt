@@ -2,6 +2,7 @@ package dev.youdroid.mobideck.desktop.app
 
 import dev.youdroid.mobideck.desktop.server.CliCommand
 import dev.youdroid.mobideck.desktop.server.ReleaseChannel
+import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.parseCli
 import dev.youdroid.mobideck.desktop.server.settings.AT_LOGIN_ARGUMENT
 import dev.youdroid.mobideck.desktop.server.settings.InstanceLock
@@ -25,9 +26,33 @@ internal sealed interface AppLaunch {
          * can and starts regardless (LaunchServices already keeps those to one copy).
          */
         fun proceeds(lock: InstanceLock): Boolean = lock.tryAcquire() || !trayOnly
+
+        /**
+         * Phase 7 WIN-PACKAGING: [proceeds] per OS. Windows has no LaunchServices, so a second
+         * launch by the user while a copy runs [LaunchDecision.HandOver]s (the running copy shows its
+         * window) instead of starting a second server on the busy port. Elsewhere as [proceeds].
+         */
+        fun decide(lock: InstanceLock, platform: Platform): LaunchDecision = when {
+            lock.tryAcquire() -> LaunchDecision.Run
+            trayOnly -> LaunchDecision.QuitQuietly
+            platform == Platform.Windows -> LaunchDecision.HandOver
+            else -> LaunchDecision.Run
+        }
     }
 
     data class Headless(val command: CliCommand) : AppLaunch
+
+    /** Phase 7 WIN-PACKAGING: what a windowed launch does, given the instance lock ([Windowed.decide]). */
+    enum class LaunchDecision {
+        /** Start the app (this copy holds the lock, or the OS keeps launches to one copy). */
+        Run,
+
+        /** A login launch meeting a running copy: exit without a word. */
+        QuitQuietly,
+
+        /** Windows: ask the running copy to show its window ([ShowRequests]), then exit. */
+        HandOver,
+    }
 
     companion object {
         const val HEADLESS_FLAG = "--headless"
