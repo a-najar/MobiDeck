@@ -298,6 +298,32 @@ class DesktopCompanion(
         refreshDevices(emptyList())
     }
 
+    /**
+     * Re-reads settings.json and applies it to the running server, as the reference's `setSettings`
+     * (companion.ts): the pointer speed, `pointer` / `keyboard` advertised (phones are told at once)
+     * and, when remote input is switched off, held buttons released and the input helper closed (a
+     * fresh one starts when it is switched on again). No-op while stopped: [start] reads the file.
+     */
+    suspend fun applySettings() = withContext(io) {
+        lifecycle.withLock {
+            val current = running ?: return@withLock
+            val loaded = loadSettings(stores.settings)
+            if (loaded.errors.isNotEmpty()) {
+                reportConfigProblem("settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}")
+            }
+            val remoteInput = loaded.settings.remoteInput
+            edges.inputInjector?.let { input ->
+                input.setPointerSpeed(remoteInput.pointerSpeed)
+                if (!remoteInput.enabled) {
+                    input.releaseAll()
+                    input.close()
+                }
+            }
+            current.sessions.setFeatures(featuresFor(loaded.settings))
+            logger.info("Remote input ${if (remoteInput.enabled) "enabled" else "disabled"} (pointer speed ${remoteInput.pointerSpeed})")
+        }
+    }
+
     override fun rotatePairingCode() {
         running?.pairing?.rotate()
     }

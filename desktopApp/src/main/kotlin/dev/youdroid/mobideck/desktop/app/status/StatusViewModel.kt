@@ -21,9 +21,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import dev.youdroid.mobideck.desktop.server.settings.AccessibilityGrant
+import dev.youdroid.mobideck.desktop.server.settings.AccessibilityState
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** What the banner calls the app until the responsible app is known (renderer.ts default). */
+private const val DEFAULT_APP_NAME = "MobiDeck"
 
 /** The Status / Pairing screen and the tray menu. */
 data class StatusUiState(
@@ -57,8 +65,13 @@ class StatusViewModel(
     private val api: CompanionApi,
     private val scope: CoroutineScope,
     private val qr: QrEncoder = NoQrEncoder,
+    /** The Accessibility grant and the responsible app's name (`SettingsApi.accessibility`; D3). */
+    private val accessibility: StateFlow<AccessibilityState>? = null,
+    /** This computer's LAN IPv4 addresses, for the QR / address list while mDNS does not advertise (off the UI thread). */
+    private val lanAddresses: suspend () -> List<String> = { emptyList() },
 ) {
     private val busy = MutableStateFlow(false)
+    private val fallbackHosts = MutableStateFlow<List<String>>(emptyList())
 
     private data class ServerSnapshot(
         val status: ServerStatus,
@@ -67,22 +80,33 @@ class StatusViewModel(
         val discovery: DiscoveryStatus,
     )
 
-    private data class Notices(val configWarning: String?, val accessibilityBlocked: Boolean)
+    private data class Notices(val configWarning: String?, val accessibilityBlocked: Boolean, val accessibility: AccessibilityState?)
 
     private val server = combine(api.status, api.pairingCode, api.pairedDevices, api.discovery, ::ServerSnapshot)
-    private val notices = combine(api.configWarning, api.accessibilityBlocked, ::Notices)
+    private val notices = combine(api.configWarning, api.accessibilityBlocked, accessibility ?: flowOf(null), ::Notices)
 
     val state: StateFlow<StatusUiState> =
-        combine(server, notices, busy) { snapshot, notes, isBusy -> uiState(snapshot, notes, isBusy) }
+        combine(server, notices, fallbackHosts, busy) { snapshot, notes, fallback, isBusy -> uiState(snapshot, notes, fallback, isBusy) }
             .stateIn(
                 scope,
                 SharingStarted.Eagerly,
                 uiState(
                     ServerSnapshot(api.status.value, api.pairingCode.value, api.pairedDevices.value, api.discovery.value),
-                    Notices(api.configWarning.value, api.accessibilityBlocked.value),
+                    Notices(api.configWarning.value, api.accessibilityBlocked.value, accessibility?.value),
+                    emptyList(),
                     false,
                 ),
             )
+
+    init {
+        // Not advertising (mDNS failed or still starting): pair by this computer's own addresses, as
+        // the reference does (its QR never depends on mDNS).
+        scope.launch {
+            combine(api.status, api.discovery) { status, discovery -> status is ServerStatus.Running && discovery !is DiscoveryStatus.Advertising }
+                .distinctUntilChanged()
+                .collectLatest { needed -> fallbackHosts.value = if (needed) lanAddresses() else emptyList() }
+        }
+    }
 
     fun start() = runServerCommand { api.start() }
 
@@ -110,22 +134,27 @@ class StatusViewModel(
         }
     }
 
-    private fun uiState(snapshot: ServerSnapshot, notices: Notices, isBusy: Boolean): StatusUiState {
+    private fun uiState(snapshot: ServerSnapshot, notices: Notices, fallback: List<String>, isBusy: Boolean): StatusUiState {
         val (status, code, devices, discovery) = snapshot
         val running = status as? ServerStatus.Running
-        val link = pairingLink(status, code, discovery)
+        val link = pairingLink(status, code, discovery, fallback)
+        val access = notices.accessibility
         return StatusUiState(
             status = status,
             pill = statusPill(status, devices),
             serverName = running?.serverName,
             problem = problemMessage(status),
             pairingCode = running?.let { formatPairingCode(code) },
-            addresses = reachableAddresses(status, discovery),
+            addresses = reachableAddresses(status, discovery).ifEmpty { running?.let { r -> fallback.map { "$it:${r.port}" } }.orEmpty() },
             pairingLink = link,
             pairingQr = link?.let(qr::encode),
             discoveryWarning = discoveryWarning(status, discovery),
             configWarning = notices.configWarning,
-            accessibilityWarning = accessibilityWarning(notices.accessibilityBlocked),
+            // D3: names the app System Settings lists; gone once the grant is on (re-checked by Settings).
+            accessibilityWarning = accessibilityWarning(
+                blocked = notices.accessibilityBlocked && access?.grant != AccessibilityGrant.Granted,
+                app = access?.appName ?: DEFAULT_APP_NAME,
+            ),
             tray = trayMenu(status, code, devices),
             busy = isBusy,
         )

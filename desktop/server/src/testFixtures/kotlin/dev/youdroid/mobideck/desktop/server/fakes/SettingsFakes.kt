@@ -10,7 +10,7 @@ import dev.youdroid.mobideck.desktop.server.settings.SettingsResult
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Scriptable [SettingsApi]: tests set the flows and read the recorded commands. */
-class FakeSettingsApi(
+open class FakeSettingsApi(
     initial: DesktopSettings = DesktopSettings(),
     accessibility: AccessibilityState = AccessibilityState(AccessibilityGrant.NotGranted, "MobiDeck Beta"),
 ) : SettingsApi {
@@ -36,7 +36,18 @@ class FakeSettingsApi(
 
     override suspend fun setStartAtLogin(enabled: Boolean): SettingsResult = save { it.copy(startAtLogin = enabled) }
 
-    override suspend fun refreshAccessibility() = Unit
+    var accessibilityRefreshes = 0
+        private set
+
+    /** When set, the grant the [refreshesUntilGrant]-th re-check finds (the user switched it on meanwhile). */
+    var grantOnRefresh: AccessibilityGrant? = null
+    var refreshesUntilGrant = 1
+
+    override suspend fun refreshAccessibility() {
+        accessibilityRefreshes++
+        val grant = grantOnRefresh ?: return
+        if (accessibilityRefreshes >= refreshesUntilGrant) accessibility.value = accessibility.value.copy(grant = grant)
+    }
 
     override suspend fun requestAccessibility() {
         accessibilityRequests++

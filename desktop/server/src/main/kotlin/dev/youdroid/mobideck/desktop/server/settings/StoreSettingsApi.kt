@@ -17,8 +17,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * [SettingsApi] over settings.json ([saveSettings] keeps unknown keys, nested ones included) and the
- * two OS edges. Foundation version: saves the remote-input switches; the SETTINGS agent makes the
- * running server pick them up ([onRemoteInputChanged]) and fills in the native edges.
+ * two OS edges. A saved remote-input change is handed to the running server through
+ * [onRemoteInputChanged] (`DesktopCompanion.applySettings`: re-advertise `pointer` / `keyboard`, apply
+ * the speed).
  */
 class StoreSettingsApi(
     private val store: SettingsStore,
@@ -66,6 +67,8 @@ class StoreSettingsApi(
             SettingsResult.Saved
         } catch (e: UnsupportedOperationException) {
             SettingsResult.Failed(e.message ?: "Start at login is not available.")
+        } catch (e: IOException) {
+            SettingsResult.Failed("Cannot change start at login: ${e.message}")
         }
     }
 
@@ -82,7 +85,11 @@ class StoreSettingsApi(
         mutableAccessibility.value = AccessibilityState(grant, responsibleApp() ?: DEFAULT_APP_NAME)
     }
 
-    override suspend fun requestAccessibility() = withContext(io) { permission.openSettings() }
+    override suspend fun requestAccessibility() {
+        withContext(io) { permission.openSettings() }
+        // The prompt may have been answered at once (or the grant was already there).
+        refreshAccessibility()
+    }
 
     private suspend fun updateRemoteInput(
         change: (dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings) -> dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings,

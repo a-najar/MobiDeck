@@ -2,22 +2,41 @@ package dev.youdroid.mobideck.desktop.app.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import dev.youdroid.mobideck.designsystem.component.DeckBanner
 import dev.youdroid.mobideck.designsystem.component.DeckBannerTone
 import dev.youdroid.mobideck.designsystem.component.DeckButton
 import dev.youdroid.mobideck.designsystem.component.DeckButtonVariant
-import dev.youdroid.mobideck.designsystem.component.DeckListRow
+import dev.youdroid.mobideck.designsystem.component.DeckDivider
 import dev.youdroid.mobideck.designsystem.component.DeckSectionHeader
+import dev.youdroid.mobideck.designsystem.component.DeckSlider
+import dev.youdroid.mobideck.designsystem.component.DeckSurface
+import dev.youdroid.mobideck.designsystem.component.DeckText
 import dev.youdroid.mobideck.designsystem.component.DeckToggleRow
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.desktop.app.common.ScreenFrame
+import dev.youdroid.mobideck.desktop.app.common.StatusDot
 import dev.youdroid.mobideck.desktop.server.settings.AccessibilityGrant
 
 /** Intents of [SettingsScreen], bound to [SettingsViewModel]. */
 class SettingsActions(
     val setRemoteInput: (Boolean) -> Unit,
+    /** Saves the speed the slider was released at. */
     val setPointerSpeed: (Double) -> Unit,
     val setStartAtLogin: (Boolean) -> Unit,
     val requestAccessibility: () -> Unit,
@@ -33,8 +52,10 @@ class SettingsActions(
 }
 
 /**
- * Settings (FOUNDATION skeleton). The SETTINGS agent owns this file. [decks] is the "Deck content"
- * section owned by the PROFILES-IMAGES agent (`decks/DecksSection.kt`): keep calling it.
+ * Settings, as the Electron window's Settings tab (index.html `#settings-view`): "This computer"
+ * (Accessibility, Remote input with the pointer speed, Start at login) and "Deck content", whose
+ * [decks] section belongs to the PROFILES-IMAGES agent (`decks/DecksSection.kt`). Stateless apart from
+ * the slider's in-drag position.
  */
 @Composable
 fun SettingsScreen(
@@ -44,32 +65,145 @@ fun SettingsScreen(
     decks: @Composable () -> Unit = {},
 ) {
     ScreenFrame(title = "Settings", modifier = modifier) {
-        state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
         state.settings.problem?.let { DeckBanner(it, tone = DeckBannerTone.Warning) }
-        Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
+        Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.md)) {
             DeckSectionHeader("This computer")
-            if (state.showAccessibility) {
-                DeckListRow(
-                    title = "Accessibility",
-                    subtitle = when (state.accessibility.grant) {
-                        AccessibilityGrant.Granted -> "“${state.accessibility.appName}” may press keys and type."
-                        AccessibilityGrant.NotGranted -> "Turn on “${state.accessibility.appName}” so keys can press shortcuts and type."
-                        AccessibilityGrant.Unknown, AccessibilityGrant.NotRequired -> "Needed for shortcuts, typing and remote input."
-                    },
-                    trailing = {
-                        if (state.accessibility.grant != AccessibilityGrant.Granted) {
-                            DeckButton("Grant access…", onClick = actions.requestAccessibility, variant = DeckButtonVariant.Secondary)
-                        }
-                    },
+            if (state.showAccessibility) AccessibilityCard(state, actions.requestAccessibility)
+            RemoteInputCard(state, actions)
+            SettingsCard {
+                DeckToggleRow(
+                    title = "Start at login",
+                    subtitle = "Open MobiDeck in the menu bar when you log in.",
+                    checked = state.settings.startAtLogin,
+                    onCheckedChange = actions.setStartAtLogin,
                 )
             }
-            DeckToggleRow(
-                title = "Remote input",
-                subtitle = "Phones may move the pointer and type on this computer.",
-                checked = state.settings.remoteInputEnabled,
-                onCheckedChange = actions.setRemoteInput,
-            )
+            state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
         }
-        decks()
+        Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.md)) {
+            DeckSectionHeader("Deck content")
+            decks()
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityCard(state: SettingsUiState, onGrant: () -> Unit) {
+    val grant = state.accessibility.grant
+    SettingsCard {
+        CardHead(
+            title = "Accessibility",
+            description = "Needed for hotkey and text keys, and for remote input.",
+        ) {
+            when (grant) {
+                AccessibilityGrant.Granted -> AllowedTag()
+                AccessibilityGrant.NotGranted, AccessibilityGrant.Unknown -> DeckButton(
+                    text = if (state.waitingForGrant) "Checking…" else "Grant access…",
+                    onClick = onGrant,
+                    variant = if (grant == AccessibilityGrant.NotGranted) DeckButtonVariant.Primary else DeckButtonVariant.Secondary,
+                )
+                AccessibilityGrant.NotRequired -> Unit
+            }
+        }
+        state.accessibilityHelp?.let { CardFoot(it) }
+        if (grant == AccessibilityGrant.Unknown) CardFoot("MobiDeck could not check the permission; if keys don't press, grant access.")
+    }
+}
+
+@Composable
+private fun RemoteInputCard(state: SettingsUiState, actions: SettingsActions) {
+    SettingsCard {
+        DeckToggleRow(
+            title = "Remote input",
+            subtitle = "Trackpad & keyboard mode on your phone.",
+            checked = state.settings.remoteInputEnabled,
+            onCheckedChange = actions.setRemoteInput,
+        )
+        DeckDivider()
+        PointerSpeedField(state, actions.setPointerSpeed)
+        CardFoot(
+            "Off by default. While on, every paired phone can move this computer's pointer, click and type. " +
+                "On macOS it needs the same Accessibility permission as hotkeys.",
+        )
+    }
+}
+
+@Composable
+private fun PointerSpeedField(state: SettingsUiState, onCommit: (Double) -> Unit) {
+    // The position while the thumb is held; saved (and cleared) on release.
+    var dragging by remember { mutableStateOf<Double?>(null) }
+    val enabled = state.pointerSpeedEnabled
+    val shown = dragging ?: state.pointerSpeed
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else DeckTheme.motion.disabledAlpha)
+            .padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DeckText("Pointer speed", style = DeckTheme.typography.bodyStrong, modifier = Modifier.weight(1f))
+            DeckText(pointerSpeedLabel(shown), style = DeckTheme.typography.label, color = DeckTheme.colors.textSecondary)
+        }
+        DeckSlider(
+            value = pointerSpeedFraction(shown),
+            onValueChange = { if (enabled) dragging = pointerSpeedAt(it) },
+            onValueChangeFinished = {
+                dragging?.let(onCommit)
+                dragging = null
+            },
+            contentDescription = "Pointer speed",
+            step = POINTER_SPEED_SLIDER_STEP,
+            modifier = Modifier.fillMaxWidth().height(DeckTheme.sizes.minTouchTarget),
+        )
+    }
+}
+
+/** A card of the Settings tab (styles.css `.card`): raised surface, rows inside. */
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    DeckSurface(Modifier.fillMaxWidth(), shape = DeckTheme.shapes.medium) {
+        Column(Modifier.padding(vertical = DeckTheme.spacing.sm), content = content)
+    }
+}
+
+/** `.card-head` + `.card-desc`: title and description on the left, the control on the right. */
+@Composable
+private fun CardHead(title: String, description: String, trailing: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.lg),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xxs)) {
+            DeckText(title, style = DeckTheme.typography.bodyStrong, modifier = Modifier.semantics { heading() })
+            DeckText(description, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary)
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun CardFoot(text: String) {
+    DeckText(
+        text,
+        style = DeckTheme.typography.caption,
+        color = DeckTheme.colors.textSecondary,
+        modifier = Modifier.padding(horizontal = DeckTheme.spacing.lg, vertical = DeckTheme.spacing.sm),
+    )
+}
+
+/** `.pill.ok` "Allowed". */
+@Composable
+private fun AllowedTag() {
+    DeckSurface(color = DeckTheme.colors.surfaceRaised, shape = DeckTheme.shapes.pill) {
+        Row(
+            Modifier.padding(horizontal = DeckTheme.spacing.md, vertical = DeckTheme.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.sm),
+        ) {
+            StatusDot(DeckTheme.colors.success)
+            DeckText("Allowed", style = DeckTheme.typography.label)
+        }
     }
 }

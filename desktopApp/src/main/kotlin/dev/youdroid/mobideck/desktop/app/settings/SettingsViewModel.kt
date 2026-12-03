@@ -6,6 +6,8 @@ import dev.youdroid.mobideck.desktop.server.settings.DesktopSettings
 import dev.youdroid.mobideck.desktop.server.settings.SettingsApi
 import dev.youdroid.mobideck.desktop.server.settings.SettingsResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,36 +20,80 @@ data class SettingsUiState(
     val accessibility: AccessibilityState,
     /** The last change could not be saved; user-facing. */
     val error: String? = null,
+    /** A pointer speed being saved: shown until the save answers, so the slider doesn't jump back. */
+    val pendingPointerSpeed: Double? = null,
+    /** After "Grant access…": the grant is re-checked every few seconds until it is on. */
+    val waitingForGrant: Boolean = false,
 ) {
     /** Show the Accessibility card (macOS only). */
     val showAccessibility: Boolean get() = accessibility.grant != AccessibilityGrant.NotRequired
+
+    val pointerSpeed: Double get() = pendingPointerSpeed ?: settings.pointerSpeed
+
+    /** The speed applies to remote input only: the slider is disabled while it is off (as the reference). */
+    val pointerSpeedEnabled: Boolean get() = settings.remoteInputEnabled
+
+    /** The "what to do" line under the Accessibility card while access is not granted. */
+    val accessibilityHelp: String?
+        get() = if (accessibility.grant == AccessibilityGrant.NotGranted) accessibilityHelp(accessibility.appName) else null
 }
 
 /**
- * The Settings screen's state holder (FOUNDATION skeleton over [SettingsApi]). The SETTINGS agent owns
- * this file and grows it (pointer-speed slider debounce, Accessibility panel, start at login).
+ * The Settings screen's state holder over [SettingsApi]: remote input and its pointer speed,
+ * Accessibility (with a re-check loop after "Grant access…", as the reference re-checks on window
+ * focus) and start at login. State is one [StateFlow]; intents are plain functions.
  */
 class SettingsViewModel(
     private val settings: SettingsApi,
     private val scope: CoroutineScope,
+    private val grantPollMs: Long = GRANT_POLL_MS,
+    private val grantPolls: Int = GRANT_POLLS,
 ) {
     private val error = MutableStateFlow<String?>(null)
+    private val pendingSpeed = MutableStateFlow<Double?>(null)
+    private val waitingForGrant = MutableStateFlow(false)
+    private var grantWatch: Job? = null
 
     val state: StateFlow<SettingsUiState> =
-        combine(settings.settings, settings.accessibility, error, ::SettingsUiState)
+        combine(settings.settings, settings.accessibility, error, pendingSpeed, waitingForGrant, ::SettingsUiState)
             .stateIn(scope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value, settings.accessibility.value))
 
     fun load() = run { settings.load() }
 
     fun setRemoteInput(enabled: Boolean) = save { settings.setRemoteInput(enabled) }
 
-    fun setPointerSpeed(speed: Double) = save { settings.setPointerSpeed(speed) }
+    /** Saves the speed the slider was released at; it is shown at once, the stored one again if the save fails. */
+    fun setPointerSpeed(speed: Double) {
+        pendingSpeed.value = speed
+        save {
+            settings.setPointerSpeed(speed).also { pendingSpeed.value = null }
+        }
+    }
 
     fun setStartAtLogin(enabled: Boolean) = save { settings.setStartAtLogin(enabled) }
 
-    fun requestAccessibility() = run { settings.requestAccessibility() }
+    /** Opens System Settings (prompting once), then re-checks until access is granted or [grantPolls] checks passed. */
+    fun requestAccessibility() {
+        grantWatch?.cancel()
+        grantWatch = scope.launch {
+            waitingForGrant.value = true
+            try {
+                settings.requestAccessibility()
+                repeat(grantPolls) {
+                    if (granted()) return@launch
+                    delay(grantPollMs)
+                    settings.refreshAccessibility()
+                }
+            } finally {
+                waitingForGrant.value = false
+            }
+        }
+    }
 
+    /** Re-checks the grant (the Settings screen calls it each time it is shown). */
     fun refreshAccessibility() = run { settings.refreshAccessibility() }
+
+    private fun granted() = settings.accessibility.value.grant.let { it == AccessibilityGrant.Granted || it == AccessibilityGrant.NotRequired }
 
     private fun run(command: suspend () -> Unit) {
         scope.launch { command() }
@@ -57,5 +103,12 @@ class SettingsViewModel(
         scope.launch {
             error.value = (command() as? SettingsResult.Failed)?.message
         }
+    }
+
+    companion object {
+        const val GRANT_POLL_MS = 2_000L
+
+        /** Two minutes of re-checks: long enough to find the switch in System Settings. */
+        const val GRANT_POLLS = 60
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -41,6 +42,8 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
             AppDestination.Settings -> {
                 val state by viewModels.settings.state.collectAsState()
                 val decks by viewModels.decks.state.collectAsState()
+                // Access may have been granted in System Settings meanwhile (the reference re-checks on focus).
+                LaunchedEffect(Unit) { viewModels.settings.refreshAccessibility() }
                 SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, viewModels.decks::select) })
             }
         }
