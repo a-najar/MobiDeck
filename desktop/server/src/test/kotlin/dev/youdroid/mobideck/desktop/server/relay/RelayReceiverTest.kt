@@ -21,6 +21,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 
 /** Ports desktop-companion/src/relay/receiver.test.ts: the real file system in temp folders; free space and the clock injected. */
 class RelayReceiverTest {
@@ -38,10 +39,11 @@ class RelayReceiverTest {
         downloadDir: Path = tempDir("mobideck-recv-").resolve("MobiDeck"),
         clipboard: FakeClipboard? = null,
         platform: Platform = Platform.Mac,
+        fs: RelayFs = NioRelayFs,
     ): Setup {
         val link = RecordingPhoneRelayLink()
         val notifier = RecordingNotifier()
-        val receiver = RelayReceiver(offer, link, env(), downloadDir, platform, clipboard, notifier) { at }
+        val receiver = RelayReceiver(offer, link, env(fs = fs), downloadDir, platform, clipboard, notifier) { at }
         return Setup(downloadDir, link, notifier, receiver)
     }
 
@@ -153,6 +155,96 @@ class RelayReceiverTest {
         s.receiver.onEnd(s.link, listOf(sha(x)))
         until { s.receiver.state == ReceiverState.Done }
         assertEquals("MacBook Pro 2026-12-02 14.30 (2)", s.receiver.saved)
+    }
+
+    /** Answers "free" for every name in the download folder: the name was taken after the check. */
+    private fun racingFs(downloadDir: Path): RelayFs = object : RelayFs by NioRelayFs {
+        override fun stat(path: Path): FileInfo? =
+            if (path.parent == downloadDir && !path.fileName.toString().startsWith(".")) null else NioRelayFs.stat(path)
+    }
+
+    @Test
+    fun `a file name taken after the check is numbered - the verified file is never lost`() = RelayTestRig().run {
+        val file = bytes(10, 3)
+        val downloadDir = tempDir().resolve("MobiDeck")
+        Files.createDirectories(downloadDir)
+        Files.writeString(downloadDir.resolve("photo.jpg"), "other transfer")
+        val s = setup(offerOf("photo.jpg" to file), downloadDir, fs = racingFs(downloadDir))
+        s.receiver.begin()
+        send(s.receiver, s.link, 0, file)
+        s.receiver.onEnd(s.link, listOf(sha(file)))
+        until { s.receiver.isFinished }
+        assertEquals(ReceiverState.Done, s.receiver.state)
+        assertEquals("photo (2).jpg", s.receiver.saved)
+        assertEquals("other transfer", Files.readString(downloadDir.resolve("photo.jpg")))
+        assertContentEquals(file, Files.readAllBytes(downloadDir.resolve("photo (2).jpg")))
+    }
+
+    @Test
+    fun `a folder name taken after the check is numbered - two transfers are never merged`() = RelayTestRig().run {
+        val downloadDir = tempDir().resolve("MobiDeck")
+        Files.createDirectories(downloadDir.resolve("MacBook Pro 2026-12-02 14.30"))
+        val x = bytes(5, 1)
+        val s = setup(offerOf("d/x" to x), downloadDir, fs = racingFs(downloadDir))
+        s.receiver.begin()
+        send(s.receiver, s.link, 0, x)
+        s.receiver.onEnd(s.link, listOf(sha(x)))
+        until { s.receiver.isFinished }
+        assertEquals("MacBook Pro 2026-12-02 14.30 (2)", s.receiver.saved)
+        assertFalse(Files.exists(downloadDir.resolve("MacBook Pro 2026-12-02 14.30").resolve("d")))
+    }
+
+    /** Holds `mkdirs` of the partial folder (begin() preparing storage) until [release]. */
+    private class GatedFs(private val partial: Path) : RelayFs by NioRelayFs {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+
+        override fun mkdirs(path: Path) {
+            if (path == partial && entered.count > 0) {
+                entered.countDown()
+                release.await()
+            }
+            NioRelayFs.mkdirs(path)
+        }
+    }
+
+    @Test
+    fun `cancelled while storage is prepared - never accepts and leaves no partial data`() = RelayTestRig().run {
+        val downloadDir = tempDir().resolve("MobiDeck")
+        val gate = GatedFs(partialDirOf(downloadDir, id))
+        val s = setup(offerOf("a" to bytes(100, 1)), downloadDir, fs = gate)
+        val begun = scope.launch(serial) { s.receiver.begin() }
+        until { gate.entered.count == 0L }
+        s.receiver.onCancel(RelayWire.CANCELLED)
+        gate.release.countDown()
+        begun.join()
+        assertEquals(ReceiverState.Cancelled, s.receiver.state)
+        assertTrue(s.link.ofType<RelayMessage.XferAccept>().isEmpty())
+        until(2_000, "cleanup") { !Files.exists(partialDirOf(downloadDir, id)) }
+    }
+
+    @Test
+    fun `a re-offer while storage is prepared waits for the real offsets - one accept, on the new link`() = RelayTestRig().run {
+        val file = bytes(100, 1)
+        val downloadDir = tempDir().resolve("MobiDeck")
+        val offer = offerOf("a" to file)
+        // 60 bytes already on disk from before a restart.
+        val partial = partialDirOf(downloadDir, id)
+        Files.createDirectories(partial)
+        Files.writeString(partial.resolve("offer.json"), manifestOf(offer))
+        Files.write(partial.resolve("0"), file.copyOfRange(0, 60))
+        val gate = GatedFs(partial)
+        val s = setup(offer, downloadDir, fs = gate)
+        val begun = scope.launch(serial) { s.receiver.begin() }
+        until { gate.entered.count == 0L }
+        val again = RecordingPhoneRelayLink()
+        s.receiver.reoffer(again)
+        settle()
+        assertTrue(again.ofType<RelayMessage.XferAccept>().isEmpty(), "no accept from 0 before the offsets are known")
+        gate.release.countDown()
+        begun.join()
+        assertEquals(listOf(RelayMessage.XferAccept(id, listOf(ResumeOffset(0, 60)))), again.ofType<RelayMessage.XferAccept>())
+        assertTrue(s.link.ofType<RelayMessage.XferAccept>().isEmpty())
     }
 
     @Test

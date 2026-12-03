@@ -54,6 +54,17 @@ interface RelayFs {
     /** Renames within one volume; never replaces an existing [to] (throws instead). */
     fun move(from: Path, to: Path)
 
+    /** [move] that answers false (and moves nothing) when [to] already exists; atomic per name. */
+    fun moveIfAbsent(from: Path, to: Path): Boolean = try {
+        move(from, to)
+        true
+    } catch (_: java.nio.file.FileAlreadyExistsException) {
+        false
+    }
+
+    /** Creates one folder (its parent must exist); false when the name is already taken. Atomic. */
+    fun createDirectory(path: Path): Boolean
+
     /** Deletes a file or a whole folder; no-op when missing. */
     fun deleteRecursively(path: Path)
 
@@ -81,6 +92,13 @@ object NioRelayFs : RelayFs {
 
     override fun mkdirs(path: Path) {
         Files.createDirectories(path)
+    }
+
+    override fun createDirectory(path: Path): Boolean = try {
+        Files.createDirectory(path)
+        true
+    } catch (_: java.nio.file.FileAlreadyExistsException) {
+        false
     }
 
     override fun list(path: Path): List<String> = Files.newDirectoryStream(path).use { stream -> stream.map { it.fileName.toString() } }

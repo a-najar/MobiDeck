@@ -11,10 +11,12 @@ import dev.youdroid.mobideck.desktop.server.fakes.RecordingPhoneRelayLink
 import dev.youdroid.mobideck.desktop.server.fakes.RecordingReveal
 import dev.youdroid.mobideck.desktop.server.fakes.ScriptedFilePicker
 import dev.youdroid.mobideck.desktop.server.fakes.TempDownloadsFolder
+import dev.youdroid.mobideck.desktop.server.files.DownloadsFolder
 import dev.youdroid.mobideck.desktop.server.files.RevealResult
 import dev.youdroid.mobideck.desktop.server.settings.SettingsResult
 import dev.youdroid.mobideck.desktop.server.storage.JsonDocument
 import dev.youdroid.mobideck.desktop.server.storage.RelaySettings
+import dev.youdroid.mobideck.protocol.relay.ClipKind
 import dev.youdroid.mobideck.protocol.relay.Mdx1
 import dev.youdroid.mobideck.protocol.relay.RelayMessage
 import dev.youdroid.mobideck.protocol.relay.RelayWire
@@ -27,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -55,6 +58,7 @@ class RelayEndpointTest {
         clipboard: FakeClipboard = FakeClipboard(),
         store: InMemorySettingsStore = InMemorySettingsStore(),
         wrap: (FakeClipboard) -> Clipboard = { it },
+        downloads: (Path) -> DownloadsFolder = ::TempDownloadsFolder,
     ): Setup {
         val dir = tempDir("mobideck-relay-svc-")
         val notifier = RecordingNotifier()
@@ -63,7 +67,7 @@ class RelayEndpointTest {
         val relay = RelayEndpoint(
             platform = Platform.Mac,
             settingsStore = store,
-            downloads = TempDownloadsFolder(dir.resolve("dl")),
+            downloads = downloads(dir.resolve("dl")),
             clipboard = wrap(clipboard),
             filePicker = picker,
             revealer = reveal,
@@ -231,6 +235,50 @@ class RelayEndpointTest {
         assertTrue(view.canReveal)
         assertEquals(RevealResult.Revealed, s.relay.reveal(id))
         assertEquals(listOf(s.dir.resolve("dl").resolve("a.txt")), s.reveal.revealed)
+    }
+
+    @Test
+    fun `an xferCancel while the offer is still being checked - never accepted, nothing created`() = RelayTestRig().run {
+        val checking = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val s = setup(
+            downloads = { root ->
+                object : DownloadsFolder by TempDownloadsFolder(root) {
+                    override fun freeBytes(path: Path): Long {
+                        checking.countDown()
+                        release.await()
+                        return Long.MAX_VALUE / 4
+                    }
+                }
+            },
+        )
+        s.relay.onMessage(s.link, RelayMessage.XferOfferIn(id, b, XferPurpose.Files, listOf(XferFile("a.txt", 2)), 2))
+        until { checking.count == 0L }
+        s.relay.onMessage(s.link, RelayMessage.XferCancel(id, RelayWire.CANCELLED))
+        settle()
+        release.countDown()
+        settle()
+        delay(50)
+        assertTrue(s.link.ofType<RelayMessage.XferAccept>().isEmpty(), "a cancelled offer is never accepted")
+        assertEquals(emptyList(), s.relay.transfers.value)
+        assertFalse(Files.exists(partialDirOf(s.dir.resolve("dl"), id)))
+    }
+
+    @Test
+    fun `finished transfers past the kept fifty are disposed - their work queues end`() = RelayTestRig().run {
+        val s = setup()
+        val job = scope.coroutineContext[kotlinx.coroutines.Job]!!
+        val text = "hi".encodeToByteArray()
+        repeat(70) { n ->
+            val tid = "0f8e4a2c-1b3d-4e5f-8a9b-0c1d2e3f%04x".format(n)
+            s.relay.onMessage(s.link, RelayMessage.XferOfferIn(tid, b, XferPurpose.Clipboard, listOf(XferFile("clipboard.txt", 2)), 2, ClipKind.Text))
+            until { s.link.ofType<RelayMessage.XferAccept>().any { it.id == tid } }
+            s.relay.onFrame(s.link, Mdx1.encode(tid, 0, 0, text))
+            s.relay.onMessage(s.link, RelayMessage.XferEnd(tid, listOf(sha(text))))
+            until { s.link.ofType<RelayMessage.XferDone>().any { it.id == tid } }
+        }
+        until(5_000, "pruned queues to end") { job.children.count { it.isActive } <= RelayEndpoint.MAX_KEPT_FINISHED + 2 }
+        assertTrue(s.relay.transfers.value.size <= RelayEndpoint.MAX_KEPT_FINISHED + 1)
     }
 
     @Test

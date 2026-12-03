@@ -86,7 +86,7 @@ private val ReceiverState.isTerminal get() = this == ReceiverState.Done || this 
 fun partialDirOf(downloadDir: Path, id: String): Path = downloadDir.resolve(PARTIAL_DIR).resolve(id)
 
 /** Same JSON as receiver.ts `manifestOf` (an Electron-written partial resumes here, and back). */
-private fun manifestOf(offer: RelayMessage.XferOfferIn): String = buildString {
+internal fun manifestOf(offer: RelayMessage.XferOfferIn): String = buildString {
     append("{\"from\":").append(jsonString(offer.from.id))
     append(",\"purpose\":").append(jsonString(offer.purpose.wire))
     append(",\"total\":").append(offer.total)
@@ -120,8 +120,10 @@ class RelayReceiver(
     private val partialDir = partialDirOf(downloadDir, id)
     private fun partialPath(index: Int): Path = partialDir.resolve(index.toString())
 
-    /** Clipboard data never touches the disk. */
-    private val memory: ByteArray? = if (purpose == XferPurpose.Clipboard) ByteArray(total.toInt()) else null
+    private val isClipboard = purpose == XferPurpose.Clipboard
+
+    /** Clipboard data never touches the disk; dropped (zeroed, then released) once the transfer ends. */
+    private var memory: ByteArray? = if (isClipboard) ByteArray(total.toInt()) else null
 
     private var link: SendLink? = link
     var state: ReceiverState = ReceiverState.Preparing
@@ -167,7 +169,12 @@ class RelayReceiver(
     }
 
     private suspend fun removePartial() {
-        if (memory != null) memory.fill(0) else withContext(env.io) { runCatching { fs.deleteRecursively(partialDir) } }
+        if (isClipboard) {
+            memory?.fill(0)
+            memory = null
+        } else {
+            withContext(env.io) { runCatching { fs.deleteRecursively(partialDir) } }
+        }
     }
 
     private fun enqueue(work: suspend () -> Unit) {
@@ -243,8 +250,9 @@ class RelayReceiver(
         val skip = (have - chunk.offset).toInt()
         val from = chunk.payloadFrom + skip
         val length = chunk.payloadLength - skip
-        if (memory != null) {
-            System.arraycopy(chunk.frame, from, memory, have.toInt(), length)
+        if (isClipboard) {
+            val buffer = memory ?: return
+            System.arraycopy(chunk.frame, from, buffer, have.toInt(), length)
         } else {
             val open = handleFor(index)
             withContext(env.io) { open.write(chunk.frame, from, length, have) }
@@ -260,7 +268,7 @@ class RelayReceiver(
     }
 
     private suspend fun verify(hashes: List<String>): Boolean {
-        if (memory != null) return hashes[0] == sha256Hex(memory)
+        if (isClipboard) return memory?.let { hashes[0] == sha256Hex(it) } ?: false
         return withContext(env.io) {
             files.indices.all { i ->
                 val path = partialPath(i)
@@ -270,26 +278,32 @@ class RelayReceiver(
         }
     }
 
-    private suspend fun exists(path: Path): Boolean = withContext(env.io) { fs.stat(path) != null }
+    /**
+     * Moves [from] into [dir] under [name], or the first free numbered name. Each candidate is claimed
+     * atomically by the never-replace move itself (no check-then-act): two transfers finishing
+     * together get `photo.jpg` and `photo (2).jpg` instead of one failing.
+     */
+    private suspend fun moveToFreeName(from: Path, dir: Path, name: String): String =
+        firstFreeName(name) { candidate -> !withContext(env.io) { fs.moveIfAbsent(from, dir.resolve(candidate)) } }
 
     private suspend fun placeFiles() {
         withContext(env.io) { fs.mkdirs(downloadDir) }
         if (isSingleFile(files)) {
-            val name = firstFreeName(localComponent(files[0].path, platform)) { exists(downloadDir.resolve(it)) }
-            withContext(env.io) { fs.move(partialPath(0), downloadDir.resolve(name)) }
+            val name = moveToFreeName(partialPath(0), downloadDir, localComponent(files[0].path, platform))
             saved = name
             savedPath = downloadDir.resolve(name)
         } else {
-            val folder = firstFreeName(receivedFolderName(from.name, now()), isFolder = true) { exists(downloadDir.resolve(it)) }
+            // Created atomically too: two transfers in the same minute get "<name> … (2)", never one merged folder.
+            val folder = firstFreeName(receivedFolderName(from.name, now()), isFolder = true) { candidate ->
+                !withContext(env.io) { fs.createDirectory(downloadDir.resolve(candidate)) }
+            }
             val root = downloadDir.resolve(folder)
-            withContext(env.io) { fs.mkdirs(root) }
             for (i in files.indices) {
                 val target = safeJoin(root, files[i].path, platform) ?: throw java.io.IOException("a path escaped the download folder")
                 val parent = target.parent
                 withContext(env.io) { fs.mkdirs(parent) }
                 // Windows-only renames (`?` → `_`) can make two names equal: number them.
-                val name = firstFreeName(target.fileName.toString()) { exists(parent.resolve(it)) }
-                withContext(env.io) { fs.move(partialPath(i), parent.resolve(name)) }
+                moveToFreeName(partialPath(i), parent, target.fileName.toString())
             }
             saved = folder
             savedPath = root
@@ -318,6 +332,7 @@ class RelayReceiver(
             }
         }
         data.fill(0)
+        memory = null
         saved = CLIPBOARD_SAVED
         val paste = if (platform == Platform.Windows) "Ctrl+V" else "⌘V"
         notify?.notify(RelayNotice(NOTICE_TITLE, "Clipboard from ${from.name}: paste with $paste"))
@@ -338,7 +353,7 @@ class RelayReceiver(
         closeHandle()
         if (!verify(hashes)) return doneFail(RelayWire.HASH_MISMATCH)
         try {
-            if (memory != null) {
+            if (isClipboard) {
                 placeClipboard()?.let { return doneFail(it) }
             } else {
                 placeFiles()
@@ -356,7 +371,7 @@ class RelayReceiver(
 
     /** Prepares storage (resuming what is on disk) and answers xferAccept. */
     suspend fun begin() {
-        if (memory == null) {
+        if (!isClipboard) {
             withContext(env.io) {
                 fs.mkdirs(partialDir)
                 val manifestPath = partialDir.resolve(MANIFEST)
@@ -375,6 +390,12 @@ class RelayReceiver(
                 }
             }
         }
+        if (state.isTerminal) {
+            // Cancelled while storage was being prepared: the queued cleanup may have run before the
+            // manifest was written, so clean up again and never accept.
+            removePartial()
+            return
+        }
         state = ReceiverState.Receiving
         sendAccept()
         env.onChange()
@@ -384,6 +405,9 @@ class RelayReceiver(
     fun reoffer(next: SendLink) {
         if (state.isTerminal) return
         link = next
+        // Still preparing: begin() answers (to this link) once it knows what is held on disk; an
+        // accept now would say "from 0" and make the sender restart a mostly received transfer.
+        if (state == ReceiverState.Preparing) return
         timer?.cancel()
         timer = null
         // After the queued writes, so the offsets are what is really held.

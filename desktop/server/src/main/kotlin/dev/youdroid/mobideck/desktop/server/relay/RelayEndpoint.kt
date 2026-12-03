@@ -100,8 +100,11 @@ class RelayEndpoint(
     private val senders = LinkedHashMap<String, Started<RelaySender>>()
     private val receivers = LinkedHashMap<String, Started<RelayReceiver>>()
 
-    /** Offers being checked (they suspend), so a duplicate offer can't start a second receiver. */
-    private val pendingOffers = HashSet<String>()
+    /**
+     * Offers being checked (they suspend), so a duplicate offer can't start a second receiver; the
+     * value is the reason an xferCancel for it gave meanwhile (then it is never accepted).
+     */
+    private val pendingOffers = HashMap<String, String?>()
 
     private class Started<T>(val transfer: T, val startedAt: Long)
 
@@ -199,6 +202,7 @@ class RelayEndpoint(
                 }
             }
             is RelayMessage.XferCancel -> {
+                if (message.id in pendingOffers) pendingOffers[message.id] = message.reason
                 senders[message.id]?.transfer?.onCancel(message.reason)
                 receivers[message.id]?.transfer?.onCancel(message.reason)
             }
@@ -425,11 +429,16 @@ class RelayEndpoint(
         }
         if (offer.id in pendingOffers) return
         if (offer.id in senders) return run { link.send(RelayMessage.XferCancel(offer.id, RelayWire.ERROR)) }
-        pendingOffers += offer.id
+        pendingOffers[offer.id] = null
         try {
             val settings = currentSettings()
             val verdict = withContext(io) { checkIncomingOffer(offer, settings, fs, downloads::freeBytes, clipboard) }
             if (closed) return
+            pendingOffers[offer.id]?.let { why ->
+                // Cancelled by the sender while we were checking: nothing was created; never accept.
+                logger.info("A transfer from ${offer.from.name} was cancelled before it started (${describeReason(why)}).")
+                return
+            }
             if (verdict is OfferCheck.Refused) {
                 logger.warn("Refused a transfer from ${offer.from.name}: ${verdict.message}.")
                 link.send(RelayMessage.XferCancel(offer.id, verdict.reason))
@@ -474,7 +483,15 @@ class RelayEndpoint(
     private fun prune() {
         val finished = senders.filterValues { it.transfer.isFinished }.map { Triple(it.key, it.value.startedAt, senders as MutableMap<String, *>) } +
             receivers.filterValues { it.transfer.isFinished }.map { Triple(it.key, it.value.startedAt, receivers as MutableMap<String, *>) }
-        finished.sortedByDescending { it.second }.drop(MAX_KEPT_FINISHED).forEach { (id, _, map) -> map.remove(id) }
+        // Disposed as they go: a receiver's work queue (and anything it holds) must not outlive it.
+        finished.sortedByDescending { it.second }.drop(MAX_KEPT_FINISHED).forEach { (id, _, map) ->
+            when (val gone = map.remove(id)) {
+                is Started<*> -> when (val transfer = gone.transfer) {
+                    is RelayReceiver -> transfer.dispose()
+                    is RelaySender -> transfer.dispose()
+                }
+            }
+        }
     }
 
     // ---- views ----
