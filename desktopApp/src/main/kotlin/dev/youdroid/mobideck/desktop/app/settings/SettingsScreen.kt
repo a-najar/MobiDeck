@@ -120,7 +120,7 @@ private fun StartAtLoginCard(state: SettingsUiState, actions: SettingsActions) {
     SettingsCard {
         DeckToggleRow(
             title = "Start at login",
-            subtitle = "Open MobiDeck in the menu bar when you log in.",
+            subtitle = "Start MobiDeck in the background when you log in.",
             checked = state.settings.startAtLogin,
             onCheckedChange = actions.setStartAtLogin,
             enabled = state.startAtLoginAvailable,

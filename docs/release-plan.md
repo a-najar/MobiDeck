@@ -3,6 +3,10 @@
 Branch: `feat/mobideck-kmp` → PR into `feat/mobideck`. Fix backlog: [`kmp-fixes.md`](kmp-fixes.md).
 Architecture: [`kmp-architecture.md`](kmp-architecture.md).
 
+**Everything left that needs you** (Apple account, real phones, this Mac's permissions, a Windows
+PC, the switch-over and retiring Electron) is one ordered checklist:
+[`final-test-plan.md`](final-test-plan.md). It includes F4, F17, F18 and steps 3, 5 and 6 below.
+
 ## Where we are (2026-12-02)
 
 | | Build | Tests | Launch | Pair | Live data | Keys |
@@ -134,10 +138,18 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   **Needs the user** (`docs/final-test-plan.md`, D34–D37): Developer ID signing and notarization,
   the real Camera Extension activation, SMAppService approval and the login checks, then the stable
   switch.
-- **Next: phase 7** (Windows: MSI, PowerShell edges, firewall rule, `HKCU\…\Run`, a Windows pass of
-  every phase) — 3–5 days; then `desktop-companion/` is deleted. Checklist: "Remaining to retire
-  Electron" in the plan; open follow-ups D2, D7, D8, D10, D11, D13–D37 there (D16, D17, D19, D22,
-  D27, D29, D32, D34, D35 block the switch).
+- **Phase 7 done, agent side (2026-12-04)** on `feat/mobideck-desktop-p7`: Windows edges on
+  PowerShell `-EncodedCommand` (scripts as resources, synced with the TS constants), the MSI
+  (per-user, Start menu + desktop shortcut, Authenticode through `package-windows.ps1` /
+  `sign-windows.ps1`), the Windows Defender Firewall prompt (one elevated netsh rule for the
+  launcher, private + domain), start at login through `HKCU\…\Run`, mDNS without virtual / VPN
+  adapters, one copy with hand-over, and the CI workflow (`.github/workflows/mobideck-desktop.yml`:
+  macOS + Windows tests, DMG / MSI, packaged smoke test, Node job). Gates: `:desktop:server:test`
+  1028, `:desktopApp:test` 390, shared and phone suites green, `npm test` 943. Not run on Windows
+  (no PC here): the first CI run on a pull request is the first Windows run.
+- **Next: the user's checklist** [`final-test-plan.md`](final-test-plan.md) A → E, then delete
+  `desktop-companion/` (item E8). Open follow-ups in the plan; D16, D17, D19, D22, D27, D29, D32,
+  D34, D35 block the switch.
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

@@ -1,411 +1,723 @@
-# Final test plan (Kotlin desktop companion)
+# Final test plan: the checks only you can run
 
-Checks that automated runs deliberately skip. Agents never trigger macOS privacy prompts, so every
-OS edge in tests and end-to-end runs is a fake or a dry run. Run these by hand on a Mac before the
-switch-over from the Electron companion.
+This is one ordered checklist of everything the agents could not check in phases 1-7 of the Compose
+desktop companion and in the KMP phone work. It covers:
 
-## Needs the user's Mac permissions
+- every "Needs the user" item from the old phase sections of this file;
+- F4, F17 and F18 in [kmp-fixes.md](kmp-fixes.md);
+- the user steps in [release-plan.md](release-plan.md);
+- D8, D16, D17, D21, D27, D29, D32, D34, D35 and D37 in [desktop-compose-plan.md](desktop-compose-plan.md);
+- the runbook in [switch-over.md](switch-over.md).
 
-### Phase 4 (clipboard history, snippets, v1.6 relay)
+The agents never trigger a macOS privacy prompt, never sign with your identity, never install into
+`/Applications`, and have no Windows PC. Everything they could check with fakes, dry runs, the
+Android emulator and the iOS simulator is listed under "Already covered" at the end of each section.
 
-- [ ] **Clipboard history with the real JXA reader.** In the beta app, switch Clipboard history on,
-      connect a phone, copy text in any app. The phone's Clipboard page shows a preview within about
-      a second. Copy a password from 1Password (concealed type): it never appears.
-- [ ] **pasteClip for real.** Press a Clipboard-page key: the text is typed into the frontmost app
-      (osascript / Accessibility; the first run may ask for Accessibility or Automation permission).
-- [ ] **Snippet with `{clipboard}`** types the current clipboard text (real `Clipboard.readText`).
-- [ ] **Relay clipboard into the real pasteboard.** Two computers (or the beta app plus the Electron
-      app on another Mac): "Copy from A → paste on B" on the phone; ⌘V on B pastes the text. Repeat
-      with a copied picture (PNG through AWT `ImageIO`).
-- [ ] **"Send clipboard" from the Transfers window** reads the real AWT clipboard: copied text goes
-      as text even when the app also put a picture on the clipboard (copy cells in Numbers, text in
-      Pages or Word), a copied picture as a PNG, copied Finder files as their names (as the
-      Electron companion does).
-- [ ] **A stalled clipboard helper** never hangs history: with history on, keep copying while the
-      system is under load; previews keep updating (the helper is killed after 5 s).
-- [ ] **File pickers.** "Send files…" / "Send folder…" open the macOS `FileDialog` (folders with
-      `apple.awt.fileDialogForDirectories`); "Change…" for the save folder.
-- [ ] **Real downloads folder.** Received files land in `~/Downloads/MobiDeck` (not the data folder),
-      ` (2)` names on collisions; the folder may need the Downloads folder permission.
-- [ ] **"Show in Finder"** (`open -R`) selects the received file.
-- [ ] **Received-file notification** shows (if notifications are implemented as more than log lines).
-- [ ] **Drag and drop** onto the Transfers screen — not implemented in phase 4 (pickers only).
+**Order.** Work through A → B → C → D → E. A produces the signed builds that B and C need. B and C
+can be done in either order. D needs a Windows PC and can run in parallel with B and C. E comes last:
+**`desktop-companion/` is deleted only after A-D pass.**
 
-Covered without permissions (phase 4 integration run): two headless harnesses (7712 / 7713, temp
-`MOBIDECK_HOME`, fake clipboards, dry-run actions) with the Android emulator paired to both —
-clipboard text A → B, a 2 MB file A → B (sha256 match), cancel mid-transfer (CANCELLED on both
-sides, `.partial` cleaned), clipboard history previews on the phone's Clipboard page and a
-pasteClip press logged as a dry run.
+**How to report.** Tick the box here and add a short note under the item, with the date, the build
+(e.g. `MobiDeck Beta 1.0.42`) and the device. When an item fails, leave it unticked, write
+`FAILED: <one line>` under it, and open the follow-up where the item's **Report** line says:
 
-Re-checked after the review fixes (same setup, Android emulator): clipboard A → B, a 2 MB file
-A → B (sha256 equal) sent twice (the second saved as `final-2mb (2).bin`), cancel of a 300 MB
-transfer (Cancelled on both sides, `.partial` empty), clipboard B → A from the phone's panel,
-history previews on the Clipboard page and a dry-run pasteClip. Screenshots
-`build/desktop-p4-final-*.png`.
+- **Desktop:** a new `D<n>` entry in [desktop-compose-plan.md](desktop-compose-plan.md) › Follow-ups.
+- **Phone:** a new `F<n>` entry in [kmp-fixes.md](kmp-fixes.md).
+- **CI:** a comment on the pull request whose run failed.
 
-### Phase 5 — CAMERA-IO (extension link, MJPEG stream for OBS)
+Logs to attach:
 
-- [ ] **The real Camera Extension on 127.0.0.1:7719** (needs the system-extension approval). With the
-      MobiDeck Camera Extension installed and enabled, start the beta app: the log says "connected to
-      the MobiDeck camera extension (127.0.0.1:7719)". Select "MobiDeck Camera" in FaceTime / Zoom:
-      the extension's demand reaches the phone, the phone's video shows in the call. Disable and
-      re-enable the extension: the app reconnects within 10 s without a restart.
-- [ ] **OBS with the real stream on 127.0.0.1:7720.** Add a Browser Source `http://127.0.0.1:7720/webcam`
-      (1280×720): the phone's video letterboxed on black, the placeholder about once a second while
-      the phone is off. With the Electron app still running on 7720 the beta app only warns that the
-      port is in use (the OBS route is off), nothing else breaks.
+- **Compose app on macOS:** run it from Terminal to capture stdout: `"/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" 2>&1 | tee ~/mobideck-beta.log`.
+- **Windows:** start `MobiDeck Beta.exe` from PowerShell and redirect its output the same way.
+- **Electron app:** `~/Library/Logs/MobiDeck/main.log`.
+- **Phones:** `adb logcat` (Android) or Console.app with the device selected (iOS).
 
-Covered without permissions (CAMERA-IO unit runs): the link against an in-process fake extension
-on ephemeral ports (hello + source, demand, frames byte for byte, drop past 2 MiB, back-off
-1 s → 10 s on a manual clock, oversized / unknown / malformed frames) and the MJPEG server on
-ephemeral ports (multipart parts, placeholder timing, 4 viewers + 503, 403 for foreign Hosts,
-page + CSP, 404 / 405 / HEAD, drop-not-queue for a stalled viewer, taken port).
+Names used below:
 
-### Phase 5 — WEBCAM-UI and the exit check
+- **Beta:** the Compose app `MobiDeck Beta`. It uses bundle ID `dev.youdroid.mobideck.companion.beta` and port 7711.
+- **Electron:** the shipping `MobiDeck.app`. It uses bundle ID `dev.youdroid.mobideck.companion` and port 7710.
+- **Stable:** the Compose app built with `-Pmobideck.channel=stable`. It takes over the Electron app's name, bundle ID and port 7710.
 
-- [ ] **The "MobiDeck Webcam" window on screen** (launches the desktop window, so it was never opened
-      here). Status → Webcam card → "Open webcam window": a 1280×720 window titled "MobiDeck Webcam"
-      shows the phone's video letterboxed on black; closing it drops the window's demand (the phone
-      stops when nothing else wants video); "Open" again brings the open window forward.
-- [ ] **"Copy" on the Webcam card** puts the stream page URL on the real clipboard.
-- [ ] **A real phone camera** (Android device and iPhone) streaming through the beta app to the
-      real Camera Extension (see CAMERA-IO above).
+---
 
-Covered without permissions (exit check, 2026-12-03): the harness with the fake extension on 7741
-and the MJPEG server on 7742; the Android emulator's virtual camera streamed to it (frames in the
-fake extension and in `/webcam.mjpg`, an extension demand of 640×360@15 reached the phone, the
-placeholder after Stop, 403 / 503); the iOS simulator paired and opened Webcam mode. The Webcam card
-and window content are headless renders (`desktopApp/build/screens/webcam-*.png`).
+## A. Needs the paid Apple Developer account
 
-### Phase 5 — review fixes
+Team ID: `9647KTC422`. Do A1-A3 first; B, C and E use the builds they produce.
 
-- [ ] **The "MobiDeck Webcam" window over a long call** (D32): open it with the phone streaming
-      1280×720@30 for 30 minutes; the app's memory (Activity Monitor) stays flat, no torn or
-      flickering frames. Pause the phone's camera (e.g. take a call on it) without leaving Webcam
-      mode: within ~1.5 s the window shows "Waiting for the phone…" instead of a frozen picture.
-- [ ] **OBS Browser Source still works with the cross-site refusal**: the Browser Source on
-      `http://127.0.0.1:7720/webcam` and on `http://127.0.0.1:7720/webcam.mjpg` both show video; a
-      web page on another site embedding `<img src="http://127.0.0.1:7720/webcam.mjpg">` gets
-      nothing and the Webcam card's "Stream viewers" stays 0.
-- [ ] **VoiceOver on the Webcam card**: "Use in Zoom/Meet with OBS" is announced with Collapsed /
-      Expanded and changes when activated.
+### A1. TestFlight build of the phone app (release-plan step 3, F4 prerequisite)
 
-Covered without permissions: the MJPEG server's head deadline, pending-connection cap, cross-site
-403 and close racing accepts on ephemeral ports; the window's staleness, clear vs. decode and
-bitmap reuse in unit tests; the e2e re-check on the Android emulator (`build/desktop-p5-final-*`).
+- [ ] **Team ID.** In `iosApp/Configuration/Config.xcconfig`, set `TEAM_ID=9647KTC422`. In App Store
+      Connect, register the bundle ID `dev.youdroid.mobideck`. Then open `iosApp/iosApp.xcodeproj`:
+      Signing & Capabilities shows "Automatically manage signing" with the team and no errors.
+      **Expected:** a device build runs on your iPhone from Xcode.
+      **Report:** kmp-fixes.md (new F).
+- [ ] **Archive and upload.** In Xcode, choose Product › Archive (Release, Any iOS Device), then
+      Distribute App › App Store Connect › Upload. Set the version and build from `Config.xcconfig`
+      (`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`) and raise the build number for each upload.
+      **Expected:** no ITMS-91053 privacy-manifest warning (`PrivacyInfo.xcprivacy` is in the
+      bundle), and the build reaches "Ready to Test".
+      **Report:** kmp-fixes.md.
+- [ ] **Internal group.** Create a TestFlight internal group for the team, add the build, and
+      install it on your iPhone through TestFlight.
+      **Expected:** it launches and shows the Connect screen.
+      **Report:** kmp-fixes.md.
 
-### Phase 6 — PACKAGING (DMG, Info.plist, JVM options, AppCDS, notarization)
+### A2. Developer ID signing and notarization of MobiDeck Beta (D35, D37)
 
-Build with `scripts/package-mac.sh` (ad-hoc) or
-`CSC_NAME="Developer ID Application: …" scripts/package-mac.sh --notarize` (needs `scripts/mac/sign-app.sh`).
+You need a "Developer ID Application" certificate in your login keychain. You also need a Developer
+ID provisioning profile for `dev.youdroid.mobideck.companion.beta` with the System Extension
+capability.
 
-- [ ] **Install from the DMG on a clean user account.** Open
-      `desktopApp/build/packaging/dmg/MobiDeck-Beta-<v>-arm64.dmg`: "MobiDeck Beta" and an Applications
-      link, the MobiDeck icon; drag it over, eject, launch from /Applications. No Dock icon
-      (LSUIElement), the tray icon appears, "Show window" opens the window; the Electron "MobiDeck"
-      keeps running next to it (other bundle ID, 7711 vs 7710).
-- [ ] **First-run prompts carry the usage strings**: Local Network ("…announces this computer on your
-      local network…") when a phone first discovers it; Automation (Apple Events) on the first media /
-      keystroke key; Camera, if macOS asks the extension host.
-- [ ] **Gatekeeper with a Developer ID build**: `--notarize` with `NOTARY_KEYCHAIN_PROFILE` (saved once
-      with `xcrun notarytool store-credentials`; or an App Store Connect API key in `NOTARY_API_KEY` /
-      `NOTARY_API_KEY_ID` / `NOTARY_API_ISSUER` — a password is never passed on argv) ends with "notarized and stapled"
-      for the .app and the DMG; `spctl -a -vv -t install <dmg>` and `spctl -a -vv <app>` say
-      "Notarized Developer ID"; the app opens on another Mac without the "unidentified developer"
-      alert, also offline (stapled ticket). Agents never run it (the user's identity).
-- [ ] **AppCDS after a real install**: with a temp `MOBIDECK_HOME`,
-      `JAVA_TOOL_OPTIONS=-Xlog:cds "/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" --headless help`
-      shows no "different version" / "mismatch" warning (checked here from the mounted DMG only, not
-      after a Finder copy).
-- [ ] **The windowed app with the packaged JVM options**: open the window, every section and the
-      webcam window; no "restricted method" warnings for the app in Console (D20).
-- [ ] **`-Xmx768m` against a 64 MiB relay clipboard transfer** (D26): send a 64 MiB clipboard item to
-      the packaged beta while its webcam window shows the phone; no OutOfMemoryError in the log, the
-      memory in Activity Monitor settles afterwards.
+- [ ] **Sign.**
+  1. Build:
+     `CSC_NAME="Developer ID Application: … (9647KTC422)" MOBIDECK_PROVISION_PROFILE=<profile> scripts/package-mac.sh`.
+     It runs `scripts/mac/sign-app.sh` inside-out.
+  2. Check `codesign -dv --verbose=4 "desktopApp/build/packaging/main/app/MobiDeck Beta.app"`: it
+     shows `flags=…(runtime)` and `TeamIdentifier=9647KTC422`.
+  3. Check `codesign -d --entitlements - "<app>/Contents/MacOS/mobideck-sysext"`: it shows
+     `com.apple.developer.system-extension.install`.
+  4. Check `codesign -dv "<app>/Contents/MacOS/mobideck-login-helper"`: it shows the same team and
+     the hardened runtime.
 
-Covered without permissions (PACKAGING, 2026-12-03): `scripts/package-mac.sh` ad-hoc end to end (app
-166 MB, DMG 71 MB); `scripts/check-mac-bundle.sh --run` on the built app (Info.plist keys, `.cfg`
-options, runtime modules, `codesign --verify --deep --strict`, the headless start listening on 7712
-in 0.39 s with no osascript child); the DMG mounted `-nobrowse` inside the build folder (signature
-valid, AppCDS mapped from there); never registered with LaunchServices; `notarize-mac.sh --plan` only.
+  The keychain may ask once to allow codesign. **Expected:** `scripts/check-mac-bundle.sh <app>`
+  passes; it fails a team-signed bundle whose extension Mach service lacks the `9647KTC422.` prefix.
+  **Report:** desktop-compose-plan.md (D35).
+- [ ] **Notarize.**
+  1. Save credentials once: `xcrun notarytool store-credentials` with the profile named in
+     `NOTARY_KEYCHAIN_PROFILE`, or use an App Store Connect API key in `NOTARY_API_KEY` /
+     `NOTARY_API_KEY_ID` / `NOTARY_API_ISSUER`.
+  2. Run `scripts/package-mac.sh --notarize`.
 
-### Phase 6 — SIGNING-EXTENSION (hardened runtime, signing, the embedded Camera Extension)
+  **Expected:**
+  - The run ends with "notarized and stapled" for the .app and the DMG.
+  - No "binary not signed" or "hardened runtime not enabled" issues are reported for the
+    jar-embedded `libskiko-*.dylib` / `libjnidispatch.jnilib`.
+  - `spctl -a -vv -t install <dmg>` and `spctl -a -vv <app>` both say "Notarized Developer ID".
+  - No password appears on any command line.
 
-Needs the user's Developer ID (team 9647KTC422), a Developer ID provisioning profile for
-`dev.youdroid.mobideck.companion.beta` with the System Extension capability, and the Mac's
-system-extension approval. Agents only ran the ad-hoc structure build.
+  **Report:** D35.
+- [ ] **Gatekeeper on another Mac, offline.** Copy the DMG to a second Mac with Wi-Fi off. Open it
+      and drag the beta to Applications.
+      **Expected:** it opens without the "unidentified developer" alert, thanks to the stapled
+      ticket.
+      **Report:** D35.
+- [ ] **First start time and AppCDS under the hardened runtime (D37).** Time the first launch of the
+      installed, notarized beta. The agents measured 4.8 s from a freshly mounted DMG and 0.32-0.36 s
+      for later launches. Then run
+      `MOBIDECK_HOME=$(mktemp -d) JAVA_TOOL_OPTIONS=-Xlog:cds "/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" --headless help`.
+      **Expected:** the second launch is under 1 s, and the CDS log shows no "different version" /
+      "mismatch" warning.
+      **Report:** D37.
+- [ ] **The window under the hardened runtime.** Open the installed beta.
+      **Expected:**
+      - The window and the tray icon come up. Skiko loads under `disable-library-validation`.
+      - Every section and the webcam window open.
+      - A key press works.
+      - The relay sends a file (JNA).
+      - Console shows no "restricted method" warnings for the app (D20).
 
-- [ ] **Developer ID signing.** `CSC_NAME="Developer ID Application: … (9647KTC422)"
-      MOBIDECK_PROVISION_PROFILE=<profile> scripts/mac/sign-app.sh "<app>"` (sign-app.sh sets the
-      extension's `CMIOExtensionMachServiceName` to `9647KTC422.dev.youdroid.mobideck.camera.extension`
-      from the same team; `check-mac-bundle.sh` fails a team-signed bundle without the prefix). `codesign -dv --verbose=4` on the
-      app shows `flags=…(runtime)` and the team; `codesign -d --entitlements - <app>/Contents/MacOS/mobideck-sysext`
-      shows `com.apple.developer.system-extension.install`; `spctl -a -vv <app>` after notarization says
-      "Notarized Developer ID". The keychain may ask to allow codesign the first time.
-- [ ] **`mobideck-sysext` is allowed to launch with its restricted entitlement** (review finding,
-      phase 6, follow-up D34): run `"<app>/Contents/MacOS/mobideck-sysext" status` from Terminal on
-      the signed, notarized beta. It must print a JSON line. If it is killed at once (no output,
-      Console: AMFI "No matching profile found" / "Restricted entitlements not validated"), the
-      secondary executable cannot use the app's profile: move the activator into an app-like helper
-      bundle (D34) before relying on the Webcam card. Until then the card shows "did not answer …
+      **Report:** D35.
+
+### A3. Camera Extension activation (D29, D34)
+
+Needs the signed, notarized beta from A2 in `/Applications`.
+
+- [ ] **`mobideck-sysext` may launch (D34).** In Terminal, run
+      `"/Applications/MobiDeck Beta.app/Contents/MacOS/mobideck-sysext" status`.
+      **Expected:** one JSON line.
+      **If it is killed at once** (no output, and Console shows AMFI "No matching profile found" /
+      "Restricted entitlements not validated"): stop here and report it. The fix is to move the
+      activator into a helper app bundle (D34). Until then the Webcam card says "did not answer …
       the OBS route below works without it".
-- [ ] **The signed JVM starts under the hardened runtime with the window** (the agents only ran it
-      headless): open the installed beta; the window and tray come up (Skiko loads under
-      `disable-library-validation`), a key press works, the relay sends a file (JNA).
-- [ ] **Notarization** (`scripts/notarize-mac.sh`, PACKAGING): accepted with no "binary not signed" /
-      "hardened runtime not enabled" issues for the jar-embedded `libskiko-*.dylib` and
-      `libjnidispatch.jnilib` (sign-app.sh signs them inside the jars).
-- [ ] **Install the camera from the Webcam card.** With MobiDeck Beta in /Applications: the card's
-      "MobiDeck Camera extension" row says "Not installed" → "Install camera" → "Needs approval" →
-      "Open System Settings" opens Login Items & Extensions → allow it under Camera Extensions → within
-      5 s the row says "Active", and "MobiDeck Camera" is listed in FaceTime / Photo Booth.
-      Check that `mobideck-sysext` as a second executable in `Contents/MacOS` is accepted as the
-      requesting app (its main bundle is MobiDeck Beta.app, the profile is the app's). **If sysextd
-      rejects it** (missing entitlement / extension not found), the fallback is to make the helper a
-      nested app (`Contents/Library/Helpers/MobiDeck Camera Installer.app` with its own profile and the
-      extension inside it) — the Kotlin side only needs the helper path changed.
-- [ ] **Run from outside /Applications** (e.g. the DMG or Downloads): "Install camera" ends in "Move
-      “MobiDeck Beta” to the Applications folder, open it from there, and try again."
-- [ ] **Replacement next to the Electron-era MobiDeckCamera.app** (same extension ID, same team):
-      with MobiDeckCamera.app's extension active, the beta's row says "Active" without a new request.
-      After a newer extension build is embedded in the beta, "Install camera" replaces it (no second
-      camera, FaceTime keeps the device); with an *older* one embedded, the beta keeps the installed
-      copy ("kept-newer" → the row re-checks and stays "Active").
-- [ ] **Ownership after deleting a host**: the extension belongs to the app that last activated it.
-      Delete that app from /Applications → "MobiDeck Camera" disappears from FaceTime; the other app's
-      card says "Not installed" and re-installs it.
-- [ ] **Restart required**: replacing an extension in use may answer `willCompleteAfterReboot` → the
-      row says "Restart required" until the restart.
-- [ ] **The real camera after activation**: the beta's log says "connected to the MobiDeck camera
-      extension (127.0.0.1:7719)" (CAMERA-IO checks above, now with the embedded copy).
+      **Report:** D34.
+- [ ] **Install from the Webcam card.** Go to Status › Webcam card › "MobiDeck Camera extension".
+      The row moves through:
+      1. "Not installed"
+      2. **Install camera**
+      3. "Needs approval"
+      4. **Open System Settings** opens Login Items & Extensions; allow the extension under Camera
+         Extensions.
+      5. Within 5 s the row says "Active".
 
-Covered without permissions (agent run): `createDistributable` (beta, Corretto 17) → `embed-camera-extension.sh`
-(extension built with `CODE_SIGNING_ALLOWED=NO`, structure checks, helper `--self-test`) →
-`sign-app.sh` ad hoc → `codesign --verify --deep --strict` ok, launcher `flags=adhoc,runtime` with
-the entitlements; `MOBIDECK_SYSEXT_DRY_RUN=1 mobideck-sysext check|status` inside the bundle →
-`{"state":"unsupported","code":"adhoc-signature"}` (no request submitted); the headless check of the
-signed bundle (temp `MOBIDECK_HOME`, camera ports 7721/7722, port 7712) listened and stopped on
-SIGTERM; no `osascript` or helper process; `lsregister -u` afterwards. The activator, the reply
-mapping and the card's states are unit-tested over `ScriptedHelperCommand` / `FakeSystemExtensionActivator`;
-renders in `desktopApp/build/screens/webcam-extension-*.png`.
+      **Expected:** "MobiDeck Camera" is listed in FaceTime and Photo Booth. If sysextd rejects the
+      request (missing entitlement / extension not found), report it: the fallback is a nested helper
+      app.
+      **Report:** D34.
+- [ ] **Outside /Applications.** Run the beta from the mounted DMG or from Downloads and press
+      "Install camera".
+      **Expected:** "Move “MobiDeck Beta” to the Applications folder, open it from there, and try
+      again."
+      **Report:** D35.
+- [ ] **Replacing the Electron-era MobiDeckCamera.app extension** (same extension ID, same team).
+      **Expected:**
+      - With that extension active, the beta's row says "Active" without a new request.
+      - With a newer extension build embedded in the beta, "Install camera" replaces the old one:
+        there is no second camera, and FaceTime keeps the device.
+      - With an older build embedded, the beta keeps the installed one ("kept-newer"), and the row
+        stays "Active".
+      - If the replaced extension was in use, the row says "Restart required" until you restart.
 
-### Phase 6 — LOGIN-SWITCH (start at login, tray-only start, migration note, the switch)
+      **Report:** D35.
+- [ ] **Ownership.** The extension belongs to the app that last activated it. Delete that app.
+      **Expected:** "MobiDeck Camera" disappears from FaceTime. The other app's card says "Not
+      installed" and can install the extension again.
+      **Report:** D35.
+- [ ] **Connected.** With the extension active, start the beta.
+      **Expected:** the log says "connected to the MobiDeck camera extension (127.0.0.1:7719)".
+      Disable and re-enable the extension: the beta reconnects within 10 s without a restart.
+      **Report:** D29.
 
-Runbook: [switch-over.md](switch-over.md). All of these need the installed, signed beta.
+---
 
-- [ ] **SMAppService registration** (Developer ID build, macOS 13+): Settings › Start at login on.
-      System Settings › General › Login Items lists "MobiDeck Beta" under Allow in the Background;
-      `sfltool dumpbtm | grep -A5 companion.beta.login` shows the agent. If macOS asks for approval
-      the row shows "Allow in the background" + **Allow in System Settings**; the button opens Login
-      Items and the row turns into a plain "on" toggle within ~2 s of allowing it.
-- [ ] **Registration loads the job at once**: right after switching it on, no second MobiDeck Beta
-      appears in the menu bar (the job runs `mobideck-login-helper launch --at-login`, which opens
-      the already running app through LaunchServices; `ps` shows one `MobiDeck Beta` process and no
-      lingering `mobideck-login-helper`).
-- [ ] **Switching it off in a copy that was started at login keeps it running** (review finding,
-      phase 6): log in so the beta starts through the agent, open the window, Settings › Start at
-      login off → the app, its server and phone connections stay up. Same with the item switched off
-      in System Settings › Login Items. (Were the job the app, launchd would terminate it.)
-- [ ] **Login launch is tray only**: log out and in; MobiDeck Beta is in the menu bar with no window;
-      "Show window" opens it; phones connect on 7711.
-- [ ] **Ad-hoc build falls back**: an ad-hoc signed beta's toggle still turns on (ServiceManagement
-      refuses; `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist` appears with
-      `open -a … --args --at-login`); after a re-login the app is in the menu bar without a window;
-      switching it off removes the file.
-- [ ] **Switching it off** unregisters the agent (Login Items no longer lists it) and removes any
-      fallback plist; a re-login starts nothing.
-- [ ] **Fallback first, Developer ID later** (review finding, phase 6): with the fallback LaunchAgent
-      on (ad-hoc build), install a Developer ID build and switch Start at login off and on: it
-      registers through SMAppService (the fallback's label `…beta.login.fallback` no longer collides
-      with the agent's `…beta.login`), and the fallback plist is gone.
-- [ ] **Helper signature**: `codesign -dv "MobiDeck Beta.app/Contents/MacOS/mobideck-login-helper"`
-      shows the app's identity and hardened runtime (SIGNING-EXTENSION's `sign-app.sh`).
-- [ ] **First-run note**: with the Electron app's `~/.mobideck` in place and no `desktop-app.json`,
-      the beta's first window shows the note with the right counts of paired phones and decks;
-      "Got it" hides it, and it never comes back (also not after a restart). With an empty data
-      folder no note appears.
-- [ ] **Stable switch dry run** (on the user's Mac only, Electron quit first): the stable build's
-      Info.plist has `dev.youdroid.mobideck.companion` / "MobiDeck"; `--headless start --no-os`
-      with a temp `MOBIDECK_HOME` listens on 7710 (`--no-os`: no mDNS or osascript under the Electron
-      app's identity); the Electron login item was switched off before the replacement, so a re-login
-      opens the stable app tray only.
-- [ ] **Stable takes over the Electron login item** (review finding, phase 6): leave the Electron
-      app's "Start at login" **on**, replace it with the stable build and open it once. Login Items
-      no longer lists the Electron-style item, the Settings row says on, and a re-login starts the
-      stable app in the menu bar only (no window). `mobideck-login-helper legacy-status` from
-      Terminal prints `notRegistered`.
-- [ ] **Rollbacks leave no login item behind**: stage 1 and stage 2 rollbacks in switch-over.md
-      start with Start at login off in the app being removed; afterwards Login Items lists nothing for
-      it and `~/Library/LaunchAgents` has no `dev.youdroid.mobideck.companion*.plist`.
+## B. Real phones
 
-Covered without permissions: the SMAppService item over a dry-run helper (register / refused →
-LaunchAgent fallback / requires approval / not found / broken helper), the LaunchAgent in a temp
-home, the factory over a temp bundle, the helper process edge with a shell script, the instance lock,
-the Settings row and its re-check loop, the migration record over a temp data folder (unknown keys
-kept), the stable channel table (`ReleaseChannelSwitchTest`); since the review fixes also
-`EmbedScriptsTest` (the real `embed-login-helper.sh` on a fake `.app` in a temp dir: helper built and
-run with `--help` only, the generated agent plist parsed, `check-mac-bundle.sh`'s login checks pass),
-the adoption of the Electron `.mainApp` item over the fake helper, the separate fallback label, and
-`check-mac-bundle.sh` failing a bundle without the helper / agent plist or with an agent whose job
-is the app. Before the review only the template was checked, not the generated plist.
+Use one iPhone (the TestFlight build from A1) and one Android phone (`:androidApp:assembleDebug`, or
+the release bundle from release-plan step 5). Run each block **against the Electron app (7710)** and
+**against MobiDeck Beta (7711)** where it says "both". Phones and the computer must be on the same
+Wi-Fi.
 
-### Phase 6 — INTEGRATION
+### B1. Pairing and discovery (F4, D16)
 
-- [ ] **The first start from a freshly mounted DMG took 4.8 s** (later starts 0.32-0.36 s, AppCDS
-      mapped). Check on the user's Mac whether the first launch of the installed, notarized beta is
-      also slow (Gatekeeper's first assessment) and whether a second launch is fast.
-- [ ] **mDNS of the packaged beta** (the Local Network prompt): agents ran the packaged app only with
-      `--no-os` (no mDNS). Open the installed beta, allow Local Network, and check the phone lists it
-      under Nearby computers.
+- [ ] **Local Network prompt, iPhone, first run (F4a).** Install fresh and open Connect.
+      **Expected:**
+      - The iOS Local Network alert appears once.
+      - While it is up, no explainer flashes behind it.
+      - **Allow** → Nearby computers lists the Mac.
+      - Reinstall, then **Don't Allow** → the explainer appears once the alert closes, with a
+        Settings link.
 
-Covered without permissions (INTEGRATION): `scripts/package-mac.sh` ad hoc end to end with the login
-helper and the Camera Extension embedded and signed inside-out; the DMG attached `-nobrowse -readonly`
-in the build folder; the packaged launcher `--headless start --no-os` on 7745 paired with the Android
-emulator by deep link, key presses logged as dry runs; the DMG and the .app deleted afterwards.
+      Note which error code was reported: PolicyDenied or NoAuth (F4b).
+      **Report:** kmp-fixes.md F4.
+- [ ] **Local Network prompt, Mac side (both).** On the first discovery by a phone, macOS asks
+      whether the beta may find devices on the local network. The prompt shows the usage string
+      ("…announces this computer on your local network…").
+      **Expected:** after **Allow**, the phone lists the computer under Nearby computers, by the
+      computer's name. With the Electron app running too, the beta's entry may be named "Name (2)"
+      (D8).
+      **Report:** D35 (beta), F4 (phone).
+- [ ] **Pair by QR (both, both phones).** On the computer, open Phones › Pair a phone; on the phone,
+      tap Scan QR. On the iPhone, check portrait, landscape, and a scan that first fails and is then
+      retried (the dropped-scan fix).
+      **Expected:** the deck appears within 2 s, and the computer's Phones list shows the phone.
+      **Report:** F4 (iPhone scanner), D16 (beta).
+- [ ] **Pair by deep link and by address (both).** Open a `mobideck://pair?...` link from Notes or
+      Messages. On the iPhone, also open one while MobiDeck is closed, so the link arrives behind the
+      "Open in MobiDeck?" prompt (F4c). Then pair once by "Connect by address" (IP + port + code).
+      **Expected:** both pair. A link whose code was already used says the code is wrong or expired
+      (D28: today it says "Couldn't reach").
+      **Report:** F4 / D28.
+- [ ] **Reconnect and persistence (both).** Force-quit the app, reopen it, then restart the
+      computer's app.
+      **Expected:** the phone reconnects without pairing again; on iOS the token survives in the
+      Keychain. A half-open connection (Wi-Fi off for 30 s, then back on) recovers within about 30 s
+      (pings, D5).
+      **Report:** F4 / D16.
+- [ ] **Pairing pause (beta).** Enter a wrong code 5 times from a second phone.
+      **Expected:** the beta shows the pause banner, **New code** lifts it, and the phone shows the
+      pause message. The Electron app has no banner; that is known (D19).
+      **Report:** D16.
 
-Covered without permissions (REVIEW FIXES, 2026-12-04): the DMG rebuilt ad hoc and mounted read-only;
-`check-mac-bundle.sh --run` passed on the mounted app (login helper and agent plist checks, headless
-start on 7712 in 0.41 s, no osascript); the embedded agent plist runs `mobideck-login-helper launch
---at-login` (the helper only ever ran `--help`); the packaged launcher `--headless start --no-os` on
-7745 paired with the Android emulator by deep link and logged two presses as dry runs
-(`build/desktop-p6-final-android-packaged.png`); no osascript, sysext or login-helper process.
+### B2. Keys, live data and the strip (both, both phones)
 
-## Needs a Windows PC (or VM)
+- [ ] **Keys.**
+      1. Press a hotkey key, a text key, an open-app key, an open-URL key, a multi-step key, and hold
+         / double-tap keys.
+      2. In Settings, switch on remote input: the trackpad moves the pointer, and scroll and clicks
+         work.
+      3. Without Accessibility granted, the phone shows the block (D17: today only the computer's
+         window shows it).
 
-### Phase 7 — WIN-EDGES (key presses, input helper, readers and setters on Windows)
+      **Expected:** each action happens on the Mac (after C1 grants permissions).
+      **Report:** D16 / D17.
+- [ ] **Live keys.** Clock, CPU, memory, battery, now playing (Music / Spotify), unread mail (Mail),
+      meeting state (Zoom / Teams).
+      **Expected:** the values update within their interval. The Mute toggle flips both on the phone
+      and in the menu-bar volume (D21).
+      **Report:** D21.
+- [ ] **Strip and follow.** Use the volume / brightness sliders, and switch the frontmost app.
+      **Expected:** the sliders follow the system both ways, and the followed page changes with the
+      app.
+      **Report:** desktop-compose-plan.md.
+- [ ] **Immersive deck (F4d).** On the iPhone deck, the status bar and the home indicator are hidden
+      (F2), and the iOS back swipe leaves the deck.
+      **Report:** F4.
+- [ ] **Haptics.** A key press gives a light tap on both phones; a failed press gives the error
+      pattern.
+      **Report:** F4 (iPhone) / kmp-fixes.md (Android).
 
-Every Windows edge now starts PowerShell as `-EncodedCommand` (the reference used `-Command`), so
-these checks also prove that each reference script survives the new argv. Run the beta from the MSI
-on Windows 10 and 11 with a phone paired; nothing here needs admin rights.
+### B3. Webcam (F17, D29, D32)
 
-- [ ] **Keys**: hotkeys `ctrl+shift+escape` (Task Manager), `alt+f4`, `ctrl+/` and `ctrl+]` in an
-      editor; `win+d` and `f20` answer "Not available on this computer".
-- [ ] **Media keys**: play / pause, next, previous with Spotify and the Media Player app; volume up /
-      down / mute change the system volume (the OSD shows).
+- [ ] **Android camera → beta.** On the phone, open Webcam mode and start the camera. On the Mac,
+      open Status › Webcam card › "Open webcam window".
+      **Expected:**
+      - The 1280×720 "MobiDeck Webcam" window shows the video letterboxed on black.
+      - Closing the window stops the phone's camera when nothing else wants video.
+      - Pressing "Open" again brings the open window forward.
+      - "Copy" puts the stream URL on the clipboard.
+
+      **Report:** D29.
+- [ ] **iPhone camera (F17).** Repeat the previous check with the iPhone.
+      **Expected:**
+      - Frames are upright and unmirrored in all four orientations, on both lenses, at about 30 fps.
+      - Frames drop on bad Wi-Fi instead of lagging.
+      - The camera is released on Back, on Stop and on disconnect.
+      - Interruptions (another app takes the camera, a phone call, Split View) show "camera failed"
+        with **Resume**, and backgrounding resumes by itself.
+      - Optionally, Instruments (Allocations + dropped-frame reasons) at 30 fps (F25).
+
+      **Report:** kmp-fixes.md F17.
+- [ ] **FaceTime / Zoom through the Camera Extension.** Needs A3. Pick "MobiDeck Camera" in
+      FaceTime.
+      **Expected:** the extension's demand reaches the phone (the phone starts) and the phone's video
+      shows in the call.
+      **Report:** D29.
+- [ ] **OBS (both).**
+      1. Add a Browser Source with `http://127.0.0.1:7720/webcam` at 1280×720.
+      2. Add a second one with `…/webcam.mjpg`.
+      3. Open a web page on another site that embeds `<img src="http://127.0.0.1:7720/webcam.mjpg">`.
+
+      **Expected:**
+      - Both Browser Sources show the phone's video. While the phone is off, the placeholder shows
+        about once a second.
+      - The cross-site page gets nothing, and "Stream viewers" stays 0.
+      - With the Electron app still holding 7720, the beta only warns that the port is in use.
+
+      **Report:** D29.
+- [ ] **Long call (D32).** Stream 1280×720@30 into the webcam window for 30 minutes.
+      **Expected:** the beta's memory in Activity Monitor stays flat, with no torn or flickering
+      frames. Pause the phone's camera without leaving Webcam mode (e.g. take a call): within about
+      1.5 s the window says "Waiting for the phone…".
+      **Report:** D32.
+
+### B4. Relay with two computers (F18, D27)
+
+You need two computers, for example this Mac running the beta and another Mac or PC running Electron
+or the beta, both paired with the same phone.
+
+- [ ] **Clipboard A → B.** On the phone, use "Copy from A → paste on B". ⌘V / Ctrl+V on B pastes
+      the text. Repeat with a copied picture (PNG).
+      **Report:** D27 (desktop) / F18 (iPhone as router).
+- [ ] **Files.** Send a 100 MB file and a folder from A's Transfers window ("Send files…" / "Send
+      folder…", the native file dialog).
+      **Expected:**
+      - They land in `~/Downloads/MobiDeck` on B; a second copy gets a ` (2)` name.
+      - **Show in Finder** selects the file.
+      - Cancelling mid-transfer shows Cancelled on both computers and leaves no `.partial` file.
+
+      **Report:** D27.
+- [ ] **iPhone in the background (F18, F24).** Background the iPhone mid-transfer.
+      **Expected:** the transfer finishes. If it doesn't, about 10 s before the background time ends
+      both computers get `xferCancel CANCELLED`, also on a slow link.
+      **Report:** kmp-fixes.md F18.
+- [ ] **"Send clipboard"** from the Transfers window.
+      **Expected:**
+      - Copied text goes as text, even when the app also put a picture on the clipboard (cells in
+        Numbers, text in Pages or Word).
+      - A copied picture goes as a PNG.
+      - Copied Finder files go as their names.
+
+      **Report:** D27.
+- [ ] **64 MiB clipboard item (D26).** Send one to the packaged beta while its webcam window shows
+      the phone.
+      **Expected:** no OutOfMemoryError in the log, and memory settles afterwards.
+      **Report:** D26.
+
+### B5. Accessibility on the phones (F4e, F22)
+
+- [ ] **VoiceOver (iPhone).**
+      **Expected:**
+      - Every key on the deck is announced with its label (an icon-only key gets a readable name).
+      - The rail and the strip are announced, and sliders are adjustable.
+      - On Connect, the nearby list and the pairing fields can be reached.
+
+      **Report:** F4.
+- [ ] **TalkBack (Android).** Same checks as VoiceOver.
+      **Report:** kmp-fixes.md (new F).
+- [ ] **VoiceOver on the Mac's Webcam card.** "Use in Zoom/Meet with OBS" is announced as Collapsed
+      / Expanded and changes when activated.
+      **Report:** D29.
+
+---
+
+## C. This Mac's permissions
+
+Run these on the installed, signed beta from A2, with Terminal capturing the log. The agents never
+granted or triggered any of them.
+
+- [ ] **C1. Accessibility.** Settings › This computer shows "Grant access…". Press it, and allow
+      "MobiDeck Beta" in System Settings › Privacy & Security › Accessibility.
+      **Expected:** within about 2 s the row turns granted, the Status banner clears, keys type and
+      the trackpad moves the pointer. Revoke it: the row and the phone show the block again.
+      **Report:** D35.
+- [ ] **C2. Automation (Apple Events).** The first media key, now-playing live key, Mail unread key
+      and meeting key each ask once for "MobiDeck Beta" to control Music / Spotify / Mail / System
+      Events.
+      **Expected:** after **Allow**, the key works. After **Don't Allow**, the key says it is not
+      allowed. No prompt repeats on later presses.
+      **Report:** D35.
+- [ ] **C3. Clipboard (D27).**
+      **Expected:**
+      - With Clipboard history on, a copy in any app shows on the phone's Clipboard page within
+        about a second.
+      - A password copied from 1Password (concealed type) never appears.
+      - A Clipboard-page key types the text into the frontmost app (`pasteClip`).
+      - A snippet with `{clipboard}` types the current clipboard.
+      - With the system under load (keep copying), the previews keep updating, because a stalled
+        helper is killed after 5 s.
+
+      **Report:** D27.
+- [ ] **C4. Files and Downloads.** The "Send files… / Send folder… / Change…" dialogs open. The first
+      save into `~/Downloads/MobiDeck` may ask for the Downloads folder permission. Drag and drop onto
+      Transfers is not implemented (D22).
+      **Report:** D27 / D22.
+- [ ] **C5. Start at login (D35).**
+  - **Toggle on.** Settings › Start at login on. With a Developer ID build on macOS 13+, System
+    Settings › General › Login Items lists "MobiDeck Beta" under Allow in the Background, and
+    `sfltool dumpbtm | grep -A5 companion.beta.login` shows the agent. If approval is needed, the row
+    shows **Allow in System Settings**, and within about 2 s of allowing it the row becomes a plain
+    "on" toggle.
+  - **No second copy.** Right after switching it on, no second beta appears in the menu bar:
+    `ps` shows one `MobiDeck Beta` and no lingering `mobideck-login-helper`.
+  - **Tray only at login.** Log out and in: the beta is in the menu bar with no window. "Show window"
+    opens it, and phones connect on 7711.
+  - **Off keeps it running.** In a copy started at login, switch the toggle off (and also try off in
+    System Settings): the app, the server and the phones stay up.
+  - **Off unregisters.** Off removes the agent from Login Items and removes any fallback plist; the
+    next login starts nothing.
+  - **Ad-hoc fallback.** An ad-hoc build's toggle still turns on through
+    `~/Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist`. After
+    installing a Developer ID build, off → on registers through SMAppService and removes the
+    fallback plist.
+
+  **Report:** D35.
+- [ ] **C6. The real Camera Extension and OBS.** These are B3's FaceTime and OBS checks, run on this
+      Mac after A3. The Camera prompt may appear for the extension host.
+      **Report:** D29.
+- [ ] **C7. First-run note.** With the Electron app's `~/.mobideck` in place and no
+      `desktop-app.json`, the beta's first window shows the note with the right counts of paired
+      phones and decks.
+      **Expected:** "Got it" hides it for good, also after a restart. With an empty data folder, no
+      note appears.
+      **Report:** D35.
+- [ ] **C8. Window screenshot (D8).** Take a screenshot of the beta's window with ⇧⌘4, for the
+      README and the release notes. The agents only have headless renders in
+      `desktopApp/build/screens/`.
+      **Report:** D8.
+
+---
+
+## D. Windows PC (or VM)
+
+You need Windows 10 and 11, a standard user account plus an administrator's password for the UAC
+checks, and a phone on the same Wi-Fi. None of this was run on Windows by the agents. Every piece is
+unit-tested on macOS with `Platform.Windows` and fakes. The PowerShell scripts were never parsed by
+PowerShell, so the first Windows CI run is their syntax check.
+
+### D1. CI on a real pull request (do this first)
+
+- [ ] **First run.** Open the pull request for this branch.
+      **Expected:**
+      - `.github/workflows/mobideck-desktop.yml` (see [ci.md](ci.md)) runs `companion-node` and
+        `desktop (macos-latest / windows-latest)`, all green.
+      - The artifacts `MobiDeck-Beta-1.0.<run>-macos-dmg` and `…-windows-msi` download.
+
+      **Report:** a comment on the pull request.
+- [ ] **Windows test steps.** This is the first time `:desktop:server:test` and `:desktopApp:test`
+      run on Windows. Tests that assume POSIX beyond the guarded list in `ci.md` will show up here,
+      for example `/`-separated paths compared as strings in `PngAndCommandsTest`. Guard the test
+      (guard line only), or fix the production path if it is a real Windows bug.
+      **Expected:** in `WindowsRunnersTest`, the real `powershell.exe` round-trip runs (it is
+      skipped on macOS) and passes.
+      **Report:** pull request.
+- [ ] **Windows packaging and smoke.**
+      **Expected:**
+      - `scripts/package-windows.ps1 -Channel beta` builds the MSI.
+      - `scripts/ci/smoke-windows.ps1` sees "Pairing code:" in the redirected stdout, so the pairing
+        checks run instead of printing `skip:`.
+      - `Stop-Process` stops the app, and no `powershell.exe` child appears with `--no-os`.
+      - AppCDS on Windows: compare the packaged start time in the log. Add a Windows archive only if
+        it gains about 13 %, as on macOS.
+
+      **Report:** pull request.
+- [ ] **Signing paths** (only once the secrets exist):
+      - macOS: the throwaway-keychain import, then `CSC_NAME`.
+      - Windows: `WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD`, used by `package-windows.ps1`
+        to sign the launcher and then the MSI.
+
+      **Expected:** `Get-AuthenticodeSignature` says Valid with a timestamp, the imported certificate
+      is gone from `Cert:\CurrentUser\My` afterwards, and no password appears in the log.
+      **Report:** pull request.
+
+### D2. MSI install, upgrade, uninstall
+
+- [ ] **Build.** Run `powershell -File scripts\package-windows.ps1 -Channel beta -Version 1.0.0 -Plan`.
+      **Expected:**
+      - It prints the four steps.
+      - Without `-Plan`, it writes `desktopApp\build\packaging\main\msi\MobiDeck Beta-1.0.0.msi` and
+        `…\app\MobiDeck Beta\MobiDeck Beta.exe`.
+      - `-Channel stable` without `-AllowStable` exits 2.
+
+      **Report:** desktop-compose-plan.md (new D).
+- [ ] **Per-user install without UAC.** As a standard user, double-click the MSI.
+      **Expected:**
+      - No UAC prompt and no folder chooser.
+      - The app lands in `%LOCALAPPDATA%\MobiDeck Beta`.
+      - Start menu › MobiDeck › MobiDeck Beta and a desktop shortcut exist, both with the icon.
+      - Apps & features lists "MobiDeck Beta".
+      - Launching shows no console window.
+
+      **Report:** new D.
+- [ ] **Upgrade.** Install 1.0.1 over 1.0.0.
+      **Expected:** one entry in Apps & features (same upgrade code), version 1.0.1, and settings and
+      paired phones kept. A stable MSI installs next to the beta.
+      **Report:** new D.
+- [ ] **Uninstall.**
+      **Expected:** `%LOCALAPPDATA%\MobiDeck Beta` is gone, and `%USERPROFILE%\.mobideck` stays. The
+      `HKCU\…\Run` value stays if Start at login was on, because the MSI cannot remove it. Note this
+      for the release notes: switch it off in the app first.
+      **Report:** new D.
+- [ ] **One copy.** With the app in the tray and its window closed, start it again from the Start
+      menu.
+      **Expected:**
+      - No second tray icon and no "port in use".
+      - The running copy's window comes to the front within about ½ s.
+      - A login launch while the app runs exits silently.
+      - `%LOCALAPPDATA%\MobiDeck\dev.youdroid.mobideck.companion.beta.lock` / `.show` exist.
+
+      **Report:** new D.
+
+### D3. Firewall and discovery
+
+- [ ] **First-run prompt.** On a *Private* Wi-Fi, the first start shows "Let phones on this network
+      connect" (`desktopApp/build/screens/firewall-prompt.png`). If Windows' own "Windows Defender
+      Firewall has blocked some features" dialog appears too, click **Cancel**.
+      **Expected:** the MobiDeck prompt still works, and its "Allow…" turns Windows' block rules into
+      allow rules. This confirms that netsh accepts `set rule name=all program=… new action=allow`.
+      **Report:** new D.
+- [ ] **UAC.** "Allow phones on this network" shows exactly one UAC prompt, for netsh.exe.
+      **Expected:**
+      - **No** → the banner says Windows did not change the firewall, and Settings › Phones on this
+        network still offers "Allow…".
+      - **Yes** → the banner says "Phones on this network can now reach MobiDeck Beta", and Settings
+        says Allowed.
+      - `Get-NetFirewallRule -DisplayName "MobiDeck Beta (TCP 7711)"` shows one inbound allow rule
+        for `…\MobiDeck Beta.exe` on the Private and Domain profiles.
+      - The prompt never shows again.
+
+      **Report:** new D.
+- [ ] **Public network / firewall off.**
+      **Expected:**
+      - With the Wi-Fi set to Public, Settings shows the "set to Public" text with "Check again",
+        and nothing elevates.
+      - With the firewall off for every profile, there is no prompt and no Settings row.
+
+      **Report:** new D.
+- [ ] **Phone over Wi-Fi.** Without the rule, the phone cannot connect, and Status says Windows is
+      blocking MobiDeck from the local network.
+      **Expected:** with the rule, the phone pairs on 7711 and lists the PC under Nearby computers.
+      With WSL / Hyper-V / VirtualBox / Tailscale / WireGuard running, only the Wi-Fi or Ethernet
+      addresses are advertised (Status lists them). It still works with Bonjour (iTunes) installed.
+      **Report:** new D.
+
+### D4. Start at login on Windows
+
+- [ ] **Run key.** Switch Settings › Start at login on, then run
+      `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v "MobiDeck Beta"`.
+      **Expected:**
+      - It shows `"C:\Users\…\AppData\Local\MobiDeck Beta\MobiDeck Beta.exe" --at-login` with the
+        quotes intact.
+      - After signing out and in, the beta is in the tray with no window.
+      - Disabling it in Task Manager › Startup apps turns the toggle off; turning the toggle on
+        re-enables it there.
+      - Off removes the value.
+      - The toggle's subtitle reads "Start MobiDeck in the background when you log in."
+
+      **Report:** new D.
+- [ ] **Stable takes over Electron's login item** (switch-over only). Turn on the Electron app's
+      Start at login: its Run value is `electron.app.MobiDeck` or `dev.youdroid.mobideck.companion`.
+      **Expected:** the first start of the stable MSI replaces that value with `MobiDeck`
+      (`--at-login`). The beta never touches it.
+      **Report:** new D.
+
+### D5. Every feature on Windows
+
+Run the beta from the MSI on Windows 10 and 11 with a phone paired. None of this needs admin rights.
+
+- [ ] **Keys.**
+      **Expected:**
+      - `ctrl+shift+escape` opens Task Manager; `alt+f4`, `ctrl+/` and `ctrl+]` work in an editor.
+      - `win+d` and `f20` answer "Not available on this computer".
+      - Play / pause, next and previous work with Spotify and the Media Player app.
+      - Volume up / down / mute change the system volume, and the volume overlay shows.
+
+      **Report:** new D.
 - [ ] **Typed text** into Notepad: `say "hi" — 'ok'`, `+^%~(){}[]`, a line break and a tab, `é ü ß`,
-      `👍🏽` and CJK text arrive exactly (SendKeys); the same strings through the remote keyboard
-      (SendInput, `t <base64>`).
-- [ ] **openApp** with an exe name (`notepad`) and a Start menu `.lnk` picked in the editor (a path
-      with spaces and `&`); **openUrl** (default browser); a **shell** key (`Get-Date | Out-File …`)
-      runs as PowerShell; the catalog's Lock screen key locks.
-- [ ] **Trackpad / remote input**: move, scroll both ways, left / right / middle click and drag,
-      modifier keys (`ctrl+c`, `alt+tab`, the Windows key as `cmd` / `win`); switching remote input off
-      in Settings releases a held button; Task Manager shows one `powershell.exe` helper, gone after
-      quitting MobiDeck (also after killing it: the helper ends with its parent).
-- [ ] **Dry run** (`--dry-run`): presses and slider moves are only logged; the input helper answers
-      `ok dry` and nothing moves.
-- [ ] **Clipboard history**: copies from Notepad and a browser show up within ~2 s (Unicode intact);
-      a password copied from Bitwarden / KeePassXC / 1Password (they set
-      `ExcludeClipboardContentFromMonitorProcessing`) is never listed and `{clipboard}` stays empty for
-      it; a 3,000-char copy is skipped.
-- [ ] **Foreground app follow**: switching between Notepad, a browser and Teams changes the strip's
-      app region and the followed page; switching to the MobiDeck window keeps the previous app.
-- [ ] **Volume / brightness sliders**: the volume slider follows the system volume both ways (Core
-      Audio); brightness on a laptop panel moves both ways (WMI); on a desktop monitor without WMI
-      brightness the brightness slider stays unavailable.
-- [ ] **App list and icons**: the editor's app picker lists Start menu apps of all users and this
-      user (no uninstallers / readmes); an app key's icon appears (32×32 scaled, as the reference); a
-      picture file (`.jpg` with spaces in the path) becomes a key image.
-- [ ] **Outlook unread**: with classic Outlook running the unread live key shows the inbox count;
-      with Outlook closed it shows "Not running" and Outlook is not started. Meeting keys bring Zoom /
-      Teams forward (only when running) and send their shortcut.
+      `👍🏽` and CJK text.
+      **Expected:** each arrives exactly as typed, through text keys (SendKeys) and through the
+      remote keyboard (SendInput).
+      **Report:** new D.
+- [ ] **openApp / openUrl / shell.**
+      **Expected:**
+      - `notepad` opens, and so does a Start menu `.lnk` picked in the editor (a path with spaces
+        and `&`).
+      - openUrl opens the default browser.
+      - A shell key (`Get-Date | Out-File …`) runs as PowerShell.
+      - The catalog's Lock screen key locks the PC.
 
-Covered without Windows (WIN-EDGES, macOS with `Platform.Windows` and fakes): the Windows cases of
-`build-commands.test.ts`, `meeting.test.ts`, `levels.test.ts`, `frontmost.test.ts`,
-`os-reader.test.ts`, `platform-commands.test.ts`, `commands.test.ts` / `service.test.ts` (scripts
-compared after decoding `-EncodedCommand`), and `windowsEdges` end to end over `ScriptedWindowsProcess`
-/ `FakeHelperSpawner` / `FakeLineSpawner` (`ST/windows/WindowsEdgesTest`: presses and their failures,
-dry run, remote-input stdin lines, slider monitor and setters, foreground app, clipboard polls
-including concealed copies, key pictures, Outlook unread, the Mute toggle); the resources against the
-TypeScript constants (`helper-scripts-sync.test.ts`). On the Windows CI job `WindowsRunnersTest` also
-runs its guarded check: a real `powershell.exe` gets quotes, spaces and Unicode intact through
-`-EncodedCommand`, `env` and stdin, and `-STA` gives an STA thread (read-only, prints and exits).
+      **Report:** new D.
+- [ ] **Trackpad / remote input.**
+      **Expected:**
+      - Move, scroll both ways, left / right / middle click and drag all work.
+      - `ctrl+c`, `alt+tab` and the Windows key work.
+      - Switching remote input off releases a held button.
+      - Task Manager shows one `powershell.exe` helper. It is gone after quitting the app, and also
+        after killing it.
 
-### Phase 7 — WIN-PACKAGING (MSI, firewall, mDNS, start at login, one copy, signing)
+      **Report:** new D.
+- [ ] **Dry run** (`MobiDeck Beta.exe --dry-run`).
+      **Expected:** presses and slider moves are only logged, and the input helper answers `ok dry`.
+      **Report:** new D.
+- [ ] **Clipboard history.**
+      **Expected:**
+      - Copies from Notepad and a browser show within about 2 s, with Unicode intact.
+      - A password from Bitwarden / KeePassXC / 1Password is never listed, and `{clipboard}` stays
+        empty for it.
+      - A 3,000-character copy is skipped.
 
-Needs a Windows 10/11 PC or VM (a standard user account plus an administrator's password for the UAC
-checks), WiX 3 and a JDK 17 with jpackage. Nothing here was run on Windows by the agent: every piece is
-unit-tested on macOS with fakes (`WindowsFirewallTest`, `WindowsLoginItemTest`, `WindowsDiscoveryTest`,
-`FirewallViewModelTest`, `AppLaunchTest`, `WindowsPackagingTest`), the PowerShell scripts were never
-parsed by PowerShell (no `pwsh` on the Mac): the first Windows CI run is their syntax check.
+      **Report:** new D.
+- [ ] **Foreground app follow.** Switch between Notepad, a browser and Teams.
+      **Expected:** the strip's app region and the followed page change. Switching to the MobiDeck
+      window keeps the previous app.
+      **Report:** new D.
+- [ ] **Volume / brightness sliders.**
+      **Expected:**
+      - The volume slider follows the system volume both ways.
+      - On a laptop panel, brightness moves both ways (WMI).
+      - On a desktop monitor without WMI brightness, the brightness slider is unavailable.
 
-- [ ] **Build**: `powershell -File scripts\package-windows.ps1 -Channel beta -Version 1.0.0 -Plan`
-      prints the four steps; without `-Plan` it writes
-      `desktopApp\build\packaging\main\msi\MobiDeck Beta-1.0.0.msi` and the app image
-      `…\app\MobiDeck Beta\MobiDeck Beta.exe`; `-Channel stable` without `-AllowStable` exits 2.
-- [ ] **Install per user without UAC**: as a standard user, double-click the MSI: no UAC prompt, no
-      folder chooser; the app lands in `%LOCALAPPDATA%\MobiDeck Beta`; Start menu › MobiDeck › MobiDeck
-      Beta and a desktop shortcut exist, both with the MobiDeck icon; Apps & features lists "MobiDeck
-      Beta" with the icon. Launching it shows no console window.
-- [ ] **Upgrade**: build 1.0.1, install it over 1.0.0: one entry in Apps & features (same upgrade code
-      `86BAD44A-…`), version 1.0.1, settings and paired phones kept. A stable MSI installs next to the beta.
-- [ ] **Uninstall** from Apps & features: `%LOCALAPPDATA%\MobiDeck Beta` is gone, `%USERPROFILE%\.mobideck`
-      (decks, paired phones) stays, the `HKCU\…\Run` value is left only if the user had it on (Windows
-      uninstallers do not know it; switch it off in the app first; note for the release notes).
-- [ ] **Firewall prompt, first run**: on a PC whose Wi-Fi is a *Private* network, the first start shows
-      "Let phones on this network connect" above the window (`build/screens/firewall-prompt.png`). If
-      Windows' own "Windows Defender Firewall has blocked some features" dialog appears too, click
-      Cancel (as a standard user would) and check the MobiDeck prompt still works (the cancelled dialog
-      leaves block rules; "Allow…" turns them into allow rules with `netsh … set rule name=all
-      program=… new action=allow` — confirm netsh accepts `name=all` with `set`).
-- [ ] **UAC**: "Allow phones on this network" shows exactly one UAC prompt for netsh.exe; **No** →
-      the banner says Windows did not change the firewall, Settings › Phones on this network still
-      offers "Allow…"; **Yes** → "Phones on this network can now reach MobiDeck Beta", Settings shows
-      Allowed; `Get-NetFirewallRule -DisplayName "MobiDeck Beta (TCP 7711)"` shows one inbound allow rule
-      for `…\MobiDeck Beta.exe`, profiles Private, Domain. The prompt never shows again on the next start.
-- [ ] **A phone connects** over Wi-Fi to the beta on 7711 after the rule exists (and not before, on a
-      PC where the firewall is on), pairing included.
-- [ ] **Public network**: set the Wi-Fi to Public: Settings shows the "This network is set to Public…"
-      text with "Check again"; no prompt, no elevation.
-- [ ] **Firewall off** (Windows Security › Firewall off for every profile): no prompt, no Settings row.
-- [ ] **mDNS from a phone**: with the rule in place the phone lists the PC under Nearby computers, with
-      WSL / Hyper-V / VirtualBox / a VPN (Tailscale, WireGuard) running: the advertised addresses are the
-      Wi-Fi / Ethernet ones only (Status shows them), and with Bonjour (iTunes) installed it still works.
-      Before the rule: the Status screen says Windows is blocking MobiDeck from the local network.
-- [ ] **Start at login**: Settings › Start at login on → `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v "MobiDeck Beta"`
-      shows `"C:\Users\…\AppData\Local\MobiDeck Beta\MobiDeck Beta.exe" --at-login` (quotes intact).
-      Sign out and in: MobiDeck Beta is in the tray with no window. Task Manager › Startup apps lists it;
-      disabling it there turns the Settings toggle off; turning the toggle on again re-enables it in
-      Task Manager. Off removes the value.
-- [ ] **Stable takes over the Electron app's login item** (switch-over only): with the Electron app's
-      start at login on (a Run value `electron.app.MobiDeck` or `dev.youdroid.mobideck.companion`),
-      the first start of the stable MSI replaces it with a `MobiDeck` value (`--at-login`); the beta
-      never touches it.
-- [ ] **Second launch**: with the app in the tray and its window closed, start it again from the Start
-      menu: no second tray icon, no "port in use", the running copy's window comes to the front within
-      ~½ s; the second process exits. A login launch while it runs exits silently.
-      `%LOCALAPPDATA%\MobiDeck\dev.youdroid.mobideck.companion.beta.lock` / `.show` exist.
-- [ ] **Authenticode**: with a code-signing certificate, `WINDOWS_CERT_PFX_BASE64` +
-      `WINDOWS_CERT_PASSWORD` (or `WINDOWS_CERT_SHA1`) set, `package-windows.ps1` signs the launcher
-      before the MSI and then the MSI; `Get-AuthenticodeSignature` on both says Valid with a timestamp;
-      the imported certificate is gone from Cert:\CurrentUser\My afterwards; no password in the log.
-      SmartScreen on a second PC shows the publisher.
-- [ ] **AppCDS on Windows**: measure the packaged start (`--headless start --no-os`, port poll) on the
-      Windows CI job; add a Windows archive only if it pays like on macOS (~13 %).
+      **Report:** new D.
+- [ ] **App list and icons.**
+      **Expected:**
+      - The app picker lists Start menu apps of all users and of this user, without uninstallers or
+        readmes.
+      - App keys show their icons.
+      - A `.jpg` with spaces in its path becomes a key image.
 
-### Phase 7 — CI
+      **Report:** new D.
+- [ ] **Outlook and meetings.**
+      **Expected:**
+      - With classic Outlook running, the unread key shows the inbox count.
+      - With Outlook closed, it shows "Not running" and does not start Outlook.
+      - Meeting keys bring Zoom / Teams forward (only when running) and send the shortcut.
 
-The workflow (`.github/workflows/mobideck-desktop.yml`, see `docs/ci.md`) cannot run from a Mac
-checkout: agents validated it with `actionlint` 1.7.12 (with shellcheck) only.
+      **Report:** new D.
+- [ ] **Relay, webcam and clipboard on Windows.** Use B3's OBS check
+      (`http://127.0.0.1:7720/webcam`) and B4's relay checks, with this PC as computer B.
+      **Report:** new D.
 
-- [ ] **First run on a real pull request** (user): both `desktop` jobs and `companion-node` green; the
-      DMG and MSI artifacts download and are named `MobiDeck-Beta-1.0.<run>-macos-dmg` /
-      `…-windows-msi`.
-- [ ] **Windows test steps**: the first Windows run is the first time `:desktop:server:test` and
-      `:desktopApp:test` run on Windows. Tests that assume POSIX beyond the guarded list in
-      `docs/ci.md` (e.g. `/`-separated paths compared as strings) show up there; guard them (guard
-      line only) or fix the production path if it is a real Windows bug.
-- [ ] **Windows smoke test**: `scripts/ci/smoke-windows.ps1` never ran (no PowerShell here). Check
-      that the GUI launcher writes "Pairing code:" to the redirected stdout (then the pairing checks
-      run instead of `skip:`), that `Stop-Process` stops it, and that no `powershell.exe` child shows
-      up with `--no-os`.
-- [ ] **Signing paths** (only with secrets): the macOS keychain import + `CSC_NAME`, and
-      `sign-windows.ps1` on the MSI once WIN-PACKAGING lands. Not exercised by agents.
+---
 
-Covered without permissions (CI): `node --test scripts/ci/*.test.mjs` (21 tests: the smoke client
-against a fake companion with each protocol fault, its CLI, and `smoke-unix.sh` end to end: pass,
-protocol failure, SIGTERM ignored, early exit, bad usage); `smoke-unix.sh --require-pairing` against
-the real `mobideck-server start --port 7799 --no-os` (installDist) and against the packaged
-`MobiDeck Beta.app` launcher (`:desktopApp:createDistributable`, `--headless start --port 7799
---no-os`, temp `MOBIDECK_HOME`): all six handshake checks ok, stopped on SIGTERM, no osascript; the
-bundle unregistered from LaunchServices afterwards.
+## E. Switch-over and retiring Electron
+
+Runbook: [switch-over.md](switch-over.md). Only after A, B and C pass on macOS, and D on Windows.
+
+- [ ] **E1. Stage 1: beta side by side** (switch-over.md stage 1, steps 1-7). You have done most of
+      this in A-C.
+      **Expected:** Electron keeps working on 7710 next to the beta on 7711, and decks and paired
+      phones are shared.
+      **Report:** D35.
+- [ ] **E2. Stage 1 rollback rehearsal.** Switch the beta's Start at login off, quit it and trash it.
+      **Expected:** Login Items lists nothing for it, `~/Library/LaunchAgents` has no
+      `dev.youdroid.mobideck.companion*.plist`, and Electron is unaffected.
+      **Report:** D35.
+- [ ] **E3. Stable dry run.**
+      1. Build: `./gradlew :desktopApp:createDistributable -Pmobideck.channel=stable …` through
+         `scripts/package-mac.sh`, then sign and notarize as in A2.
+      2. Check: the Info.plist has `dev.youdroid.mobideck.companion` / "MobiDeck", and
+         `scripts/check-mac-bundle.sh` passes.
+      3. **With Electron quit**, run
+         `MOBIDECK_HOME=$(mktemp -d) "<stable>.app/Contents/MacOS/MobiDeck" --headless start --no-os`.
+
+      **Expected:** it listens on 7710. Use `--no-os`, not `--dry-run`, so no prompt is recorded
+      against Electron's identity.
+      **Report:** D35.
+- [ ] **E4. Stage 2: the stable switch** (switch-over.md stage 2, steps 1-8).
+      1. Switch Electron's Start at login off.
+      2. Quit Electron and the beta.
+      3. Replace `/Applications/MobiDeck.app` with the stable build and open it.
+
+      **Expected:**
+      - The stable note appears, or does not appear for beta users.
+      - Accessibility may need to be granted again.
+      - Start at login turns on.
+      - Phones keep working on 7710 without pairing again.
+      - **Takeover check:** if Electron's Start at login was left on, Login Items no longer lists
+        the Electron-style item, and `mobideck-login-helper legacy-status` prints `notRegistered`.
+
+      **Report:** D35.
+- [ ] **E5. Stage 2 rollback rehearsal.** Switch the stable app's Start at login off, quit it, put
+      the last Electron `MobiDeck.app` back and switch its Start at login on again.
+      **Expected:** no Compose login item is left, and Electron starts at login.
+      **Report:** D35.
+- [ ] **E6. Windows switch.**
+      1. Uninstall the Electron Windows build, after switching its Start at login off.
+      2. Install the stable MSI (`-Channel stable -AllowStable`).
+
+      **Expected:** the D4 takeover check passes, and phones keep working on 7710.
+      **Report:** new D.
+- [ ] **E7. Stage 3: stop shipping Electron.**
+      - Stop publishing `npm run dist:mac` / `dist:win`; the stable Compose DMG and MSI are the
+        downloads.
+      - Release notes: same data, same port, same name; Accessibility may need granting once more;
+        Start at login carries over (tray only); on Windows, switch Start at login off before
+        uninstalling.
+
+      **Report:** release-plan.md.
+- [ ] **E8. Delete `desktop-companion/`.** Do this only after A-D and E1-E7 are ticked, no item is
+      `FAILED`, and the follow-ups that block the switch (D16, D17, D19, D22, D27, D29, D32, D34,
+      D35) are closed or accepted.
+      1. Remove the folder, the `companion-node` CI job, and the `helper-scripts-sync.test.ts`
+         dependency. The Kotlin resources become the source of the scripts.
+      2. Run `./gradlew :desktop:server:test :desktopApp:test` and the phone suites, all green.
+
+      `desktop-companion/release` and `dist` are deleted with it, only at this step.
+      **Report:** desktop-compose-plan.md › "Remaining to retire Electron".
+
+---
+
+## Already covered by agents (no action needed)
+
+All of these ran with temp `MOBIDECK_HOME` folders, dev ports, `--dry-run` / `--no-os`, and fakes for
+every OS edge. No osascript or helper process was spawned (checked with `ps` / `pgrep`).
+
+- **Phase 1-3.**
+  - The Kotlin server's protocol, pairing, stores, keys, live keys, strip and follow are unit-tested.
+  - The Android emulator and the iOS simulator paired and ran keys against dry-run harnesses on
+    7711 / 7712.
+- **Phase 4.**
+  - Two headless harnesses were paired with the Android emulator: clipboard A → B, 2 MB files
+    (sha256 equal, ` (2)` names), cancel of a 300 MB transfer, history previews, and a dry-run
+    `pasteClip`.
+  - The iOS simulator was checked for clipboard only (`build/desktop-p4-final-*.png`).
+- **Phase 5.**
+  - The fake Camera Extension and the MJPEG server ran on dev ports, fed by the emulator's virtual
+    camera. Checked: frames, demand, the placeholder, 403 / 503, the head deadline, the connection
+    cap, and the window's staleness logic.
+  - The iOS simulator reached Webcam mode.
+- **Phase 6.**
+  - `package-mac.sh` was run ad hoc end to end, with the login helper and the Camera Extension
+    embedded, the DMG mounted read-only, and `check-mac-bundle.sh --run`.
+  - The packaged launcher, run with `--headless start --no-os`, was paired with the Android
+    emulator by deep link, and its presses were logged as dry runs.
+  - The SMAppService / LaunchAgent logic was tested over fakes.
+- **Phase 7.**
+  - Every Windows edge was tested over `ScriptedWindowsProcess` / `FakeHelperSpawner` /
+    `FakeLineSpawner`, with scripts compared after decoding `-EncodedCommand`.
+  - The resources were checked against the TS constants (`helper-scripts-sync.test.ts`).
+  - Also tested: the firewall over a fake PowerShell, `HKCU\…\Run` over `FakeRegistry`, the
+    Windows command-line quoting decoder, mDNS adapter filtering, the one-copy handover, and the MSI
+    settings (`WindowsPackagingTest`).
+  - The workflow passed `actionlint`.
+  - `smoke-unix.sh --require-pairing` passed against the installDist server and the packaged
+    `MobiDeck Beta.app` launcher.
+  - Phase-7 integration: see the "Phase 7 status" note in desktop-compose-plan.md.

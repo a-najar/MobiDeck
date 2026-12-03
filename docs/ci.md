@@ -10,7 +10,7 @@ by hand (`workflow_dispatch`). A newer push to the same ref cancels the older ru
 |---|---|---|
 | `companion-node` | macos-latest, Node 24 | `desktop-companion`: `npm ci && npm test` (the Electron companion keeps shipping). Then `node --test "scripts/ci/*.test.mjs"`: the smoke scripts' own tests, against `scripts/ci/fake-companion.mjs` |
 | `desktop (macos-latest)` | Temurin 17, Gradle cache, Node 24 | tests → `scripts/package-mac.sh --channel beta` (ad hoc unless signing secrets exist) → `scripts/check-mac-bundle.sh` → smoke test → DMG artifact |
-| `desktop (windows-latest)` | same | tests → MSI (`scripts/package-windows.ps1` once it exists, else `:desktopApp:packageMsi`) → signing (secrets only) → smoke test → MSI artifact |
+| `desktop (windows-latest)` | same | tests → `scripts/package-windows.ps1` (app image, launcher signed, MSI, MSI signed; signing only with secrets) → smoke test → MSI artifact |
 
 Tests, in this order (one step each, so the failing one is named): `:shared:protocol:desktopTest
 :shared:core:desktopTest`, `:desktop:server:test`, `:desktopApp:test` (headless; `java.awt.headless`
@@ -83,7 +83,7 @@ DMG is ad hoc and the MSI unsigned.
 | Secret | Used by |
 |---|---|
 | `MAC_CSC_NAME`, `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD` | a throwaway keychain on the runner (GitHub's documented pattern; deleted at the end of the job), then `CSC_NAME` for `package-mac.sh` / `sign-app.sh` |
-| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `scripts/sign-windows.ps1` (reads them from the environment; skipped until that script exists) |
+| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `scripts/sign-windows.ps1`, called by `package-windows.ps1` for the launcher and the MSI (reads them from the environment; unsigned without them) |
 
 Values never reach a log (GitHub masks them, and no step echoes them). One known exception to
 "no secret on argv": `security import` takes the p12 password with `-P`, as in GitHub's guide; it is

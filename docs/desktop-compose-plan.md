@@ -1759,9 +1759,29 @@ GitHub yet: the first real PR is the check (`final-test-plan.md`, "Phase 7 — C
       login, one copy on Windows, hand checks
 - [x] CI: `.github/workflows/mobideck-desktop.yml` (macOS + Windows tests, packaging, packaged smoke
       test, artifacts, Node job), actionlint clean
-- [ ] INTEGRATION: merge, all gates, the CI workflow on a real PR (user), the Windows pass of every
-      phase's checks (`final-test-plan.md`, the user's PC or a VM), then the Windows switch and
-      deleting `desktop-companion/`
+- [x] INTEGRATION (agent side): merge, all gates, the macOS packaging + smoke path of the CI job run
+      locally, Android emulator regression against the packaged launcher, one final test plan
+- [ ] User: the CI workflow on a real PR, the Windows pass (`final-test-plan.md` section D), then the
+      switch (section E) and deleting `desktop-companion/`
+
+### Phase 7 status (2026-12-04): agent side done
+
+- Merged `desktop-p7/win-edges`, `desktop-p7/win-packaging`, `desktop-p7/ci`; only
+  `final-test-plan.md` conflicted (both sides kept, then the file was rewritten).
+- Integration fixes: the workflow's Windows job calls `scripts/package-windows.ps1` directly (it
+  signs the launcher and the MSI itself when the certificate is in the environment), so the separate
+  "Sign the MSI" step and the pre-WIN-PACKAGING fallbacks are gone (a second signing of the MSI would
+  have been redundant and left the launcher unsigned); `ci.md` follows. The "Start at login"
+  subtitle no longer says "menu bar" (Windows has a tray): "Start MobiDeck in the background when
+  you log in."
+- Gates: `:desktop:server:test` 1028 (1 skipped: the Windows-only `powershell.exe` round trip),
+  `:desktopApp:test` 390 (3 skipped: Windows-only `-Plan` runs), shared and phone suites green
+  (incl. `:shared:app:iosSimulatorArm64Test`), `npm test` 943, `actionlint` clean.
+- Checked: `scripts/package-mac.sh --channel beta` ad hoc, `check-mac-bundle.sh`, and
+  `scripts/ci/smoke-unix.sh --require-pairing` on the packaged launcher (6/6, SIGTERM, no
+  osascript) — the CI job's macOS path; the Android emulator paired with the packaged launcher
+  (`--headless start --no-os`, port 7752) by deep link and a key press was logged as a dry run.
+- Everything left is the user's: [final-test-plan.md](final-test-plan.md) sections A-E.
 
 ## Remaining to retire Electron
 
@@ -1780,8 +1800,9 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
       2026-12-04, review fixes applied). Left for the user: Developer ID signing + notarization, the
       real extension activation (D34), the login-item checks, then the switch (`switch-over.md`)
       — about 1 day of round trips on the user's Mac.
-- [ ] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, a Windows pass of
-      every phase — 3–5 days; then delete `desktop-companion/` — ½ day.
+- [x] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, CI (agent side
+      done 2026-12-04). Left for the user: [final-test-plan.md](final-test-plan.md) A-E, then delete
+      `desktop-companion/` (E8) — ½ day.
 - [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
       tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
       the pairing pause), D22 (drag and drop onto Transfers), D27 (the phase-4 hand checks in
