@@ -1,10 +1,21 @@
 package dev.youdroid.mobideck.desktop.server.deck
 
+import dev.youdroid.mobideck.desktop.server.actions.ActionPreparer
 import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
+import dev.youdroid.mobideck.desktop.server.actions.ActionValidation
+import dev.youdroid.mobideck.desktop.server.actions.ActionValidator as ReferenceValidation
 import dev.youdroid.mobideck.desktop.server.actions.BuildResult
+import dev.youdroid.mobideck.desktop.server.actions.ClipboardHistoryView
 import dev.youdroid.mobideck.desktop.server.actions.CommandBuilder
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.actions.PrepareContext
+import dev.youdroid.mobideck.desktop.server.actions.Preparation
+import dev.youdroid.mobideck.desktop.server.actions.SnippetTemplate
+import dev.youdroid.mobideck.desktop.server.actions.toJson
+import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** What a press on a profile key does before anything runs. Reference: `routeKeyPress` in server.ts. */
@@ -56,16 +67,29 @@ sealed interface RunOutcome {
 }
 
 /**
- * Action → commands → run. Reference: the tail of `handlePress` in server.ts (prepare / relay come
- * with their phases). An exception from the runner becomes [RunOutcome.Threw], never escapes.
+ * Action → (press-time preparation) → commands → run. Reference: the tail of `handlePress` in
+ * server.ts (relay comes with its phase). An exception from the runner becomes [RunOutcome.Threw],
+ * never escapes.
+ *
+ * D4: `snippet` / `pasteClip` (also inside a multi or this computer's side of a platform variant) are
+ * turned into `text` by [ActionPreparer] with the profile's [SnippetTemplate]s, one [now] per press
+ * and the clipboard history ([clipboard]; null until phase 4, so `pasteClip` answers "Clipboard
+ * history is off"). A preparation failure is answered like an unavailable action (not a key failure),
+ * as in the reference. Actions without those steps go to the builder unchanged.
  */
 class ActionExecution(
     private val builder: CommandBuilder,
     private val runner: ActionRunner,
     private val platform: Platform,
+    private val now: () -> LocalDateTime = LocalDateTime::now,
+    private val clipboard: ClipboardHistoryView? = null,
 ) {
-    suspend fun run(action: JsonObject): RunOutcome {
-        val commands = when (val built = builder.build(action, platform)) {
+    suspend fun run(action: JsonObject, snippets: List<SnippetTemplate> = emptyList()): RunOutcome {
+        val runnable = when (val prepared = prepare(action, snippets)) {
+            is Prepared.Ready -> prepared.action
+            is Prepared.Failed -> return RunOutcome.Unavailable(prepared.message)
+        }
+        val commands = when (val built = builder.build(runnable, platform)) {
             is BuildResult.Unavailable -> return RunOutcome.Unavailable(built.message)
             is BuildResult.Ok -> built.commands
         }
@@ -79,7 +103,45 @@ class ActionExecution(
         }
     }
 
+    private sealed interface Prepared {
+        data class Ready(val action: JsonObject) : Prepared
+
+        data class Failed(val message: String) : Prepared
+    }
+
+    private suspend fun prepare(action: JsonObject, snippets: List<SnippetTemplate>): Prepared {
+        if (!needsPreparation(action)) return Prepared.Ready(action)
+        // An invalid action goes to the builder as it is; it answers "Invalid action: …".
+        val typed = (ReferenceValidation.validate(action) as? ActionValidation.Valid)?.action ?: return Prepared.Ready(action)
+        return when (val prepared = ActionPreparer.prepare(typed, PrepareContext(snippets, now, platform, clipboard))) {
+            is Preparation.Ready -> Prepared.Ready(prepared.action.toJson())
+            is Preparation.Failed -> Prepared.Failed(prepared.message)
+        }
+    }
+
     companion object {
         const val ACTION_FAILED = "Action failed"
+        private val PREPARED_TYPES = setOf("snippet", "pasteClip")
+
+        /** True when [action] has a step that only becomes runnable at press time. */
+        fun needsPreparation(action: JsonObject): Boolean {
+            val type = action.str("type")
+            return when {
+                type == null -> listOf("mac", "windows").any { side -> action.obj(side)?.let(::needsPreparation) == true }
+                type == "multi" -> (action["actions"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.let(::needsPreparation) == true }
+                else -> type in PREPARED_TYPES
+            }
+        }
     }
+}
+
+/**
+ * The profile's `snippets` library (raw in [ProfileConfig.snippets]) as press-time templates;
+ * malformed entries are skipped (the template itself is checked when it is expanded).
+ */
+fun snippetTemplates(raw: JsonElement?): List<SnippetTemplate> = (raw as? JsonArray).orEmpty().mapNotNull { item ->
+    val snippet = item as? JsonObject ?: return@mapNotNull null
+    val id = snippet.str("id") ?: return@mapNotNull null
+    val text = snippet.str("text") ?: return@mapNotNull null
+    SnippetTemplate(id, snippet.str("name") ?: id, text)
 }
