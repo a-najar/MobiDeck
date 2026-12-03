@@ -19,6 +19,26 @@ import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.discovery.Discovery
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
+import dev.youdroid.mobideck.desktop.server.images.DiskImagesApi
+import dev.youdroid.mobideck.desktop.server.images.ImageLoader
+import dev.youdroid.mobideck.desktop.server.images.ImageResolver
+import dev.youdroid.mobideck.desktop.server.images.ImageSource
+import dev.youdroid.mobideck.desktop.server.images.ImagesApi
+import dev.youdroid.mobideck.desktop.server.images.LayoutPublisher
+import dev.youdroid.mobideck.desktop.server.images.SourceContext
+import dev.youdroid.mobideck.desktop.server.images.resolveUserPath
+import dev.youdroid.mobideck.desktop.server.profiles.DEFAULT_PROFILE_ID
+import dev.youdroid.mobideck.desktop.server.profiles.DeckLibrary
+import dev.youdroid.mobideck.desktop.server.profiles.DeckManager
+import dev.youdroid.mobideck.desktop.server.profiles.DeckSwitcher
+import dev.youdroid.mobideck.desktop.server.profiles.ProfilesApi
+import dev.youdroid.mobideck.desktop.server.profiles.SelectOutcome
+import dev.youdroid.mobideck.desktop.server.profiles.SettingsActiveDeck
+import dev.youdroid.mobideck.desktop.server.profiles.SingleDeckProfiles
+import dev.youdroid.mobideck.desktop.server.session.SessionProfiles
+import dev.youdroid.mobideck.protocol.WireProfileSummary
+import java.nio.file.Path
+import java.nio.file.Paths
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEditorService
 import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.input.InputInjector
@@ -90,6 +110,8 @@ class CompanionEdges(
      * (D6); implementations cache it.
      */
     val responsibleApp: () -> String? = { null },
+    /** Key pictures (files via `sips`, app icons); default: none, so tests never spawn a process. */
+    val imageLoader: ImageLoader = ImageLoader.NONE,
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -98,6 +120,8 @@ class CompanionStores(
     val devices: DeviceStore,
     val settings: SettingsStore,
     val profile: ProfileStore,
+    /** v1.4 decks: the data folder holding `profiles/<id>.json` ([profile] is its default deck); null = one deck. */
+    val decksHome: Path? = null,
 ) {
     companion object {
         fun inHome(config: ServerConfig) = CompanionStores(
@@ -105,6 +129,7 @@ class CompanionStores(
             devices = FileDeviceStore(config.home),
             settings = FileSettingsStore(config.home),
             profile = FileProfileStore.inHome(config.home),
+            decksHome = config.home,
         )
     }
 }
@@ -172,7 +197,7 @@ class DesktopCompanion(
      */
     val editor: DeckEditorApi by lazy {
         ProfileEditorService(
-            activeProfile = { stores.profile },
+            activeProfile = ::activeStore,
             validator = edges.actionValidator,
             platform = edges.platform,
             onWritten = ::requestProfileReload,
@@ -185,7 +210,93 @@ class DesktopCompanion(
         reloadRequests.trySend(Unit)
     }
 
-    private class Running(val server: DeckServer, val sessions: DeckSessions, val pairing: PairingService, val jobs: List<Job>)
+    // ---- v1.4 decks and key images (PROFILES-IMAGES) ----
+
+    private val library: DeckLibrary? = stores.decksHome?.let { DeckLibrary(it, edges.actionValidator) }
+    private val activeDeck = SettingsActiveDeck(stores.settings)
+    private val switcher: DeckSwitcher? = library?.let { DeckSwitcher(it, activeDeck, ::activateDeck) }
+
+    init {
+        switcher?.subscribe { running?.sessions?.profilesChanged() }
+    }
+
+    private val imageContext = SourceContext(edges.platform, config.home, Paths.get(System.getProperty("user.home")))
+    private val imageResolver = ImageResolver(edges.imageLoader, imageContext, logger, io = io)
+
+    /** Key pictures for the window (same conversion and cache as the ones phones get). */
+    val images: ImagesApi by lazy { DiskImagesApi(imageResolver, imageContext, io) }
+
+    /** The decks on this computer (Settings › Decks); a single deck when there is no decks folder. */
+    val profiles: ProfilesApi by lazy {
+        val decks = library
+        val active = switcher
+        if (decks == null || active == null) {
+            SingleDeckProfiles()
+        } else {
+            DeckManager(decks, active, { spec -> loadDeckImage(spec) }, edges.actionValidator, edges.clock, io)
+        }
+    }
+
+    /** The ACTIVE deck's file (profile.json for the default deck, else profiles/<id>.json). */
+    private fun activeStore(): ProfileStore {
+        val id = switcher?.activeId() ?: return stores.profile
+        if (id == DEFAULT_PROFILE_ID) return stores.profile
+        return library?.storeFor(id) ?: stores.profile
+    }
+
+    private fun activeDeckId(): String = switcher?.activeId() ?: DEFAULT_PROFILE_ID
+
+    /** A switch (window or phone): publish the deck, then the editor shows it; the watcher follows on its own. */
+    private suspend fun activateDeck(id: String, config: ProfileConfig) {
+        logger.info("Switched to deck \"${config.name}\" ($id).")
+        running?.publisher?.publish(config)
+        editor.reload()
+        requestProfileReload()
+    }
+
+    /** export.ts `loadImage`: an image path as written in a deck → PNG bytes. */
+    private suspend fun loadDeckImage(spec: String): ByteArray =
+        edges.imageLoader.load(ImageSource.File(resolveUserPath(spec, imageContext.profileDir, imageContext.homeDir).toString()))
+
+    private fun sessionProfiles(decks: DeckSwitcher) = object : SessionProfiles {
+        override fun activeId(): String = decks.activeId()
+
+        override fun list(): List<WireProfileSummary> = decks.list()
+
+        override suspend fun select(id: String): SessionProfiles.Outcome = when (val outcome = decks.select(id)) {
+            SelectOutcome.Ok -> SessionProfiles.Outcome.Ok
+            is SelectOutcome.Failed -> SessionProfiles.Outcome.Failed(outcome.code == SelectOutcome.Code.UnknownProfile, outcome.message)
+        }
+    }
+
+    /**
+     * The deck phones see at start: the persisted active deck, else profile.json (also when the
+     * active deck is gone or broken, as the reference does). Returns its document and config.
+     */
+    private fun startDeck(defaultDocument: JsonDocument, defaultConfig: ProfileConfig): Pair<JsonDocument, ProfileConfig> {
+        val decks = library ?: return defaultDocument to defaultConfig
+        switcher?.prime()
+        val persisted = activeDeck.get()
+        val id = activeDeckId()
+        if (id == DEFAULT_PROFILE_ID) {
+            if (persisted != null && persisted != DEFAULT_PROFILE_ID) logger.warn("The active deck \"$persisted\" no longer exists; showing profile.json.")
+            return defaultDocument to defaultConfig
+        }
+        val document = decks.storeFor(id)?.read() ?: JsonDocument.Missing
+        val loaded = validateProfile(document)
+        if (loaded is ConfigResult.Ok) return document to loaded.config
+        logger.error("The active deck \"$id\" is invalid; showing profile.json instead.")
+        activeDeck.forgetForThisRun()
+        return defaultDocument to defaultConfig
+    }
+
+    private class Running(
+        val server: DeckServer,
+        val sessions: DeckSessions,
+        val pairing: PairingService,
+        val jobs: List<Job>,
+        val publisher: LayoutPublisher,
+    )
 
     @Volatile private var running: Running? = null
 
@@ -212,11 +323,12 @@ class DesktopCompanion(
         // D6: the process walk runs here (IO dispatcher), not before the window opens.
         edges.responsibleApp()
         mutableConfigWarning.value = null
-        val profileDocument = readProfile(createIfMissing = true)
-        val profile = when (val loaded = validateProfile(profileDocument)) {
+        val defaultDocument = readProfile(createIfMissing = true)
+        val defaultProfile = when (val loaded = validateProfile(defaultDocument)) {
             is ConfigResult.Ok -> loaded.config
             is ConfigResult.Invalid -> return ServerStatus.ConfigError("profile.json is invalid:\n${formatErrors(loaded.errors)}")
         }
+        val (profileDocument, profile) = startDeck(defaultDocument, defaultProfile)
         val settings = loadSettings(stores.settings).let { loaded ->
             if (loaded.errors.isNotEmpty()) {
                 reportConfigProblem("settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}")
@@ -246,7 +358,11 @@ class DesktopCompanion(
             remoteInput = edges.inputInjector,
             features = featuresFor(settings),
             handshakeTimeoutMs = handshakeTimeoutMs ?: ProtocolLimits.HANDSHAKE_TIMEOUT_MS,
+            profiles = switcher?.let(::sessionProfiles),
         )
+        // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
+        val publisher = LayoutPublisher(imageResolver::resolve, sessions::updateDeck, scope, logger)
+        publisher.publish(profile)
         edges.inputInjector?.setPointerSpeed(settings.remoteInput.pointerSpeed)
         val server = DeckServer(config, sessions)
         try {
@@ -258,10 +374,10 @@ class DesktopCompanion(
         val jobs = listOf(
             scope.launch { pairing.codes.collect { mutablePairingCode.value = it } },
             scope.launch { sessions.connectedDevices.collect { refreshDevices(it) } },
-            scope.launch { watchFiles(sessions, profileDocument, profile) },
+            scope.launch { watchFiles(sessions, publisher, profileDocument, profile) },
             scope.launch { edges.accessibilityBlocked.collect { mutableAccessibilityBlocked.value = true } },
         )
-        running = Running(server, sessions, pairing, jobs)
+        running = Running(server, sessions, pairing, jobs, publisher)
         refreshDevices()
         try {
             edges.discovery.advertise(identity, port)
@@ -384,15 +500,22 @@ class DesktopCompanion(
      * Polls profile.json (hot reload, keeping the last good one) and devices.json (revokes elsewhere).
      * Starts from the document [start] loaded, so an edit saved while starting is still picked up.
      */
-    private suspend fun watchFiles(sessions: DeckSessions, initialDocument: JsonDocument, initial: ProfileConfig) {
+    private suspend fun watchFiles(sessions: DeckSessions, publisher: LayoutPublisher, initialDocument: JsonDocument, initial: ProfileConfig) {
+        var watchedId = activeDeckId()
         var lastProfile: JsonDocument = initialDocument
         // A corrupt devices.json must not end the watcher: it retries every tick.
         var lastDevices = runCatching { stores.devices.list() }.getOrNull()
         var lastGood = initial
         while (scope.isActive) {
             withTimeoutOrNull(reloadIntervalMs) { reloadRequests.receive() }
-            val document = stores.profile.read()
-            if (document != lastProfile && document !is JsonDocument.Missing) {
+            val document = activeStore().read()
+            val id = activeDeckId()
+            if (id != watchedId) {
+                // A deck switch: activateDeck already published it; watch its file from here.
+                watchedId = id
+                lastProfile = document
+                (validateProfile(document) as? ConfigResult.Ok)?.let { lastGood = it.config }
+            } else if (document != lastProfile && document !is JsonDocument.Missing) {
                 lastProfile = document
                 when (val result = validateProfile(document)) {
                     is ConfigResult.Ok -> {
@@ -401,8 +524,10 @@ class DesktopCompanion(
                         if (result.config != lastGood) {
                             lastGood = result.config
                             logger.info("Reloaded profile.json")
-                            sessions.updateDeck(result.config)
+                            publisher.publish(result.config)
                         }
+                        // A hand edit may have renamed the deck.
+                        switcher?.changed()
                     }
                     is ConfigResult.Invalid ->
                         reportConfigProblem("Ignoring invalid edit to profile.json (keeping the last good profile):\n${formatErrors(result.errors)}")

@@ -398,7 +398,15 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   `DiscoveryRules.advertisedIPv4Addresses` (drops VPN / virtual / link-local, keeps all if that
   leaves none) — from mDNS while advertising, else read directly, so the QR still works when mDNS is
   blocked (the reference's QR never depended on mDNS).
-- [ ] PROFILES-IMAGES
+- [x] PROFILES-IMAGES: key images (`images/`: png.ts, platform-commands.ts, resolver.ts, publisher.ts
+  ported; `ProcessImageLoader` = osascript + sips; `DiskImagesApi`; layout waits ≤ 3 s for images,
+  `getImage` serves them), decks (`profiles/`: `DeckLibrary` = store.ts, `DeckSwitcher` = switcher.ts,
+  `DeckManager` = manager.ts, `DeckBundle` / `DeckTransfer` = bundle.ts, export.ts, import.ts;
+  `activeProfile` written by changing only that key of settings.json), `profiles` advertised +
+  `selectProfile` in `DeckSessions` (`SessionProfiles`), the watcher and the editor follow the active
+  deck, Settings › Decks UI (`decks/`, file dialogs behind `DeckFiles`). Not ported: Touch-strip
+  images (phase 3), the app picker's batch icons (apps/app-icons.ts, ACTIONS). Existing
+  `DesktopCompanionTest` cases now read the `profiles` message after `layout`.
 
 ## Follow-ups
 

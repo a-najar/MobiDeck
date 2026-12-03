@@ -134,6 +134,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         assertEquals("welcome", client.next().type)
         assertEquals("layout", client.next().type)
+        assertEquals("profiles", client.next().type)
         waitUntil { companion.pairedDevices.value.singleOrNull()?.connected == true }
         assertEquals("Pixel 9", companion.pairedDevices.value.single().deviceName)
 
@@ -158,6 +159,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // profiles (v1.4 decks)
         // `mobideck revoke` (or the Electron build) edits devices.json while we run.
         FileDeviceStore(home).remove(device)
         assertEquals("PAIRING_REQUIRED", client.next().code)
@@ -175,6 +177,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // profiles (v1.4 decks)
 
         writeProfile("Two")
         val layout = client.next()
@@ -203,6 +206,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // profiles (v1.4 decks)
 
         companion.editor.reload()
         assertIs<EditResult.Applied>(companion.editor.apply(ProfileEdit.RenameKey("k", "Edited")))
@@ -223,6 +227,7 @@ class DesktopCompanionTest {
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         client.next()
         client.next()
+        client.next() // profiles (v1.4 decks)
         assertFalse(companion.accessibilityBlocked.value)
         repeat(CompanionApi.MAX_RECENT_FAILURES + 2) { i ->
             client.send("""{"type":"press","keyId":"k","requestId":"r-$i"}""")
@@ -273,7 +278,7 @@ class DesktopCompanionTest {
         val client = TestWsClient.connect(port)
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         val welcome = client.next()
-        assertEquals(JsonArray(listOf("gestures", "pointer", "keyboard").map(::JsonPrimitive)), welcome["features"])
+        assertEquals(JsonArray(listOf("gestures", "profiles", "pointer", "keyboard").map(::JsonPrimitive)), welcome["features"])
         assertEquals("""{"remoteInput":{"enabled":true,"pointerSpeed":2},"futureKey":1}""", Files.readString(home.resolve("settings.json")))
         companion.stop()
 
@@ -281,7 +286,7 @@ class DesktopCompanionTest {
         noInjector.start()
         val client2 = TestWsClient.connect(assertIs<ServerStatus.Running>(noInjector.status.value).port)
         client2.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${noInjector.pairingCode.value}"}""")
-        assertEquals(JsonArray(listOf(JsonPrimitive("gestures"))), client2.next()["features"])
+        assertEquals(JsonArray(listOf("gestures", "profiles").map(::JsonPrimitive)), client2.next()["features"])
     }
 
     @Test

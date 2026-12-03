@@ -12,6 +12,7 @@ import dev.youdroid.mobideck.designsystem.component.DeckNavItem
 import dev.youdroid.mobideck.designsystem.component.DeckNavRail
 import dev.youdroid.mobideck.designsystem.icon.DeckIcons
 import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import dev.youdroid.mobideck.desktop.app.decks.DecksActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksSection
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorScreen
 import dev.youdroid.mobideck.desktop.app.phones.PhonesScreen
@@ -43,7 +44,7 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
                 val decks by viewModels.decks.state.collectAsState()
                 // Access may have been granted in System Settings meanwhile (the reference re-checks on focus).
                 LaunchedEffect(Unit) { viewModels.settings.refreshAccessibility() }
-                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, viewModels.decks::select) })
+                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) })
             }
         }
     }

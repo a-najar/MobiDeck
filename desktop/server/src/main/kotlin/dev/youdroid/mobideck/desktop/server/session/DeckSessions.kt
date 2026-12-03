@@ -78,13 +78,15 @@ class DeckSessions(
     private val remoteInput: InputInjector? = null,
     features: List<String> = DEFAULT_FEATURES,
     private val handshakeTimeoutMs: Long = ProtocolLimits.HANDSHAKE_TIMEOUT_MS,
+    /** v1.4 decks: advertises `profiles`, sends the deck list and answers `selectProfile`. Null = one deck. */
+    private val profiles: SessionProfiles? = null,
 ) : SessionHandler {
 
     private class Deck(val config: ProfileConfig, val images: ProfileImages, val wire: ProfileDto, val wireJson: String)
 
     @Volatile private var deck: Deck = deckOf(config, images)
 
-    @Volatile private var advertised: List<String> = features.distinct()
+    @Volatile private var advertised: List<String> = withProfiles(features)
 
     private val sessions = CopyOnWriteArraySet<Session>()
 
@@ -116,10 +118,24 @@ class DeckSessions(
 
     /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
     fun setFeatures(features: List<String>) {
-        val unique = features.distinct()
+        val unique = withProfiles(features)
         if (unique.toSet() == advertised.toSet() && unique.size == advertised.size) return
         advertised = unique
         authenticatedSessions().forEach { send(it, ServerMessages.features(unique)) }
+    }
+
+    /** v1.4: the deck list or the active deck changed; every phone gets a fresh `profiles` message. */
+    fun profilesChanged() {
+        authenticatedSessions().forEach(::sendProfiles)
+    }
+
+    /** `profiles` is advertised exactly when there is a deck switcher (server.ts `defaultFeatures`). */
+    private fun withProfiles(features: List<String>): List<String> {
+        val unique = features.distinct()
+        if (profiles == null || ServerFeatureNames.PROFILES in unique) return unique
+        // Same order as the reference: gestures, profiles, then the rest.
+        val at = unique.indexOf(ServerFeatureNames.GESTURES) + 1
+        return unique.take(at) + ServerFeatureNames.PROFILES + unique.drop(at)
     }
 
     /** Closes the device's connections with PAIRING_REQUIRED (used right after revoking it). */
@@ -280,10 +296,7 @@ class DeckSessions(
             }
             is ClientMessage.GetImage -> handleGetImage(session, message.hash)
             is ClientMessage.Slide -> handleSlide(session, message)
-            // Reached only while advertised; the services arrive with phases 2-5.
-            is ClientMessage.SelectProfile -> if (stillPaired(session)) {
-                if (!session.pressLimiter.tryAcquire()) rateLimitedPresses(session) else sendError(session, ErrorCodes.FEATURE_DISABLED, "Profiles are not available")
-            }
+            is ClientMessage.SelectProfile -> handleSelectProfile(session, message.id, scope)
             is ClientMessage.CameraStatus -> Unit
             else -> handleRemoteInput(session, message)
         }
@@ -336,8 +349,31 @@ class DeckSessions(
         notifyConnections()
     }
 
-    /** layout (then, with their phases: strip, profiles, camera demand). */
-    private fun sendInitialState(session: Session) = sendLayout(session)
+    /** layout, then the deck list (then, with their phases: strip, camera demand). */
+    private fun sendInitialState(session: Session) {
+        sendLayout(session)
+        sendProfiles(session)
+    }
+
+    private fun sendProfiles(session: Session) {
+        val decks = profiles ?: return
+        send(session, ServerMessages.profiles(decks.activeId(), decks.list()))
+    }
+
+    // ---- profiles (v1.4) ----
+
+    private fun handleSelectProfile(session: Session, id: String, scope: CoroutineScope) {
+        if (!stillPaired(session)) return
+        if (!session.pressLimiter.tryAcquire()) return rateLimitedPresses(session)
+        val decks = profiles ?: return sendError(session, ErrorCodes.FEATURE_DISABLED, "Profiles are not available")
+        scope.launch {
+            // A switch is global: once started it finishes even if this phone disconnects.
+            val outcome = withContext(NonCancellable) { decks.select(id) }
+            if (outcome is SessionProfiles.Outcome.Failed) {
+                sendError(session, if (outcome.unknown) ErrorCodes.UNKNOWN_PROFILE else ErrorCodes.FEATURE_DISABLED, outcome.message)
+            }
+        }
+    }
 
     private fun sendLayout(session: Session) = send(session, ServerMessage.Layout(deck.wire))
 
@@ -483,7 +519,7 @@ class DeckSessions(
     }
 
     private fun deckOf(config: ProfileConfig, images: ProfileImages): Deck {
-        val wire = toWireProfile(config, images.byKey, platform)
+        val wire = toWireProfile(config, images.byKey, platform, profileId = profiles?.activeId())
         return Deck(config, images, wire, RemoteProtocol.encode(ServerMessage.Layout(wire)))
     }
 

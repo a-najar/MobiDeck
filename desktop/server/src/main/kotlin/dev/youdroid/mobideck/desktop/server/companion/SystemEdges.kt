@@ -68,5 +68,7 @@ fun systemEdges(
         logger = logger,
         accessibilityBlocked = accessibilityBlocked,
         responsibleApp = responsibleApp,
+        // Read-only (sips / osascript / PowerShell write into a private temp dir), so also on in a dry run.
+        imageLoader = dev.youdroid.mobideck.desktop.server.images.ProcessImageLoader(platform),
     )
 }
