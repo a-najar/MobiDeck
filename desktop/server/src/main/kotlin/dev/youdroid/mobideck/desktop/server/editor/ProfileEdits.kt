@@ -9,7 +9,11 @@ import dev.youdroid.mobideck.desktop.server.deck.ProfileLimits
 import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.isIconName
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
+import dev.youdroid.mobideck.desktop.server.follow.FollowLimits
 import dev.youdroid.mobideck.desktop.server.storage.formatErrors
+import dev.youdroid.mobideck.desktop.server.strip.ControlId
+import dev.youdroid.mobideck.desktop.server.strip.StripLimits
+import java.util.Locale
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,8 +27,8 @@ import kotlinx.serialization.json.JsonPrimitive
 object ProfileEdits {
     private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     private val COLOR = Regex("^#[0-9A-Fa-f]{6}$")
+    private val CONTROL_CHARS = Regex("[\\u0000-\\u001f\\u007f]")
     private const val MAX_ID_BASE = 56
-    private const val NOT_AVAILABLE_YET = "This change is not available in this build yet."
 
     fun apply(
         profile: JsonObject,
@@ -90,12 +94,10 @@ object ProfileEdits {
             is ProfileEdit.ClearGestureAction -> clearGestureAction(edit)
             is ProfileEdit.AddFolder -> addFolder(edit)
             is ProfileEdit.RemoveFolder -> removeFolder(edit.keyId)
-            // Phase 3 STRIP-FOLLOW replaces these with the ported transforms.
-            is ProfileEdit.SetStrip,
-            is ProfileEdit.SetFollowApp,
-            is ProfileEdit.RemoveFollowApp,
-            is ProfileEdit.SetFollowApps,
-            -> Draft.Failed(NOT_AVAILABLE_YET)
+            is ProfileEdit.SetStrip -> setStrip(edit)
+            is ProfileEdit.SetFollowApp -> setFollowApp(edit)
+            is ProfileEdit.RemoveFollowApp -> removeFollowApp(edit.match)
+            is ProfileEdit.SetFollowApps -> setFollowApps(edit)
         }
 
         // -----------------------------------------------------------------------------------------
@@ -459,6 +461,77 @@ object ProfileEdits {
             pages.removeAt(pageIndex)
             dropFollowAppsFor(target)
             return Draft.Done(pageId = parentId)
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // Touch strip (profile-editor.ts `setStrip`): switches and control order; items / apps untouched.
+
+        private fun setStrip(edit: ProfileEdit.SetStrip): Draft {
+            if (edit.enabled == null && edit.escape == null && edit.functionKeys == null && edit.controls == null) {
+                return Draft.Failed("Nothing to change.")
+            }
+            edit.controls?.let { controls ->
+                if (controls.size > StripLimits.MAX_CONTROLS) return Draft.Failed("The strip has room for at most ${StripLimits.MAX_CONTROLS} controls.")
+                if (controls.any { ControlId.fromWire(it) == null }) return Draft.Failed("That control is not available.")
+                if (controls.toSet().size != controls.size) return Draft.Failed("Each control can be shown once.")
+            }
+            val strip = profile.objectAt("touchStrip") ?: linkedMapOf<String, Any?>()
+            edit.enabled?.let { strip["enabled"] = JsonPrimitive(it) }
+            edit.escape?.let { strip["escape"] = JsonPrimitive(it) }
+            edit.functionKeys?.let { strip["functionKeys"] = JsonPrimitive(it) }
+            edit.controls?.let { controls -> strip["controls"] = controls.mapTo(mutableListOf<Any?>()) { JsonPrimitive(it) } }
+            profile["touchStrip"] = strip
+            return Draft.Done()
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // Follow the frontmost app (follow/editor.ts)
+
+        private fun followBlock(): Raw {
+            profile.objectAt("followApps")?.let { existing ->
+                if (existing.listAt("apps") == null) existing["apps"] = mutableListOf<Any?>()
+                return existing
+            }
+            return linkedMapOf<String, Any?>("apps" to mutableListOf<Any?>()).also { profile["followApps"] = it }
+        }
+
+        private fun sameMatch(entry: Any?, match: String): Boolean =
+            (entry as? Raw)?.string("match")?.trim()?.lowercase(Locale.ROOT) == match.trim().lowercase(Locale.ROOT)
+
+        private fun setFollowApp(edit: ProfileEdit.SetFollowApp): Draft {
+            if (findPage(edit.pageId) == null) return gone("page")
+            val match = edit.match.trim()
+            if (match.isEmpty() || match.length > FollowLimits.MAX_MATCH || CONTROL_CHARS.containsMatchIn(match)) return Draft.Failed("Pick an app from the list.")
+            val block = followBlock()
+            val apps = block.listAt("apps")!!.filterNotTo(mutableListOf()) { sameMatch(it, match) }
+            if (apps.size >= FollowLimits.MAX_APPS) return Draft.Failed("At most ${FollowLimits.MAX_APPS} apps can switch pages.")
+            apps += linkedMapOf<String, Any?>("match" to JsonPrimitive(match), "page" to JsonPrimitive(edit.pageId))
+            block["apps"] = apps
+            return Draft.Done(pageId = edit.pageId)
+        }
+
+        private fun removeFollowApp(match: String): Draft {
+            val noLonger = Draft.Failed("That app no longer switches pages.")
+            val apps = profile.objectAt("followApps")?.listAt("apps") ?: return noLonger
+            val index = apps.indexOfFirst { sameMatch(it, match) }
+            if (index < 0) return noLonger
+            @Suppress("UNCHECKED_CAST")
+            val entry = apps.removeAt(index) as Raw
+            return Draft.Done(pageId = entry.string("page"))
+        }
+
+        private fun setFollowApps(edit: ProfileEdit.SetFollowApps): Draft {
+            if (edit.enabled == null && edit.defaultPage == null) return Draft.Failed("Nothing to change.")
+            val defaultPage = edit.defaultPage
+            if (defaultPage != null && defaultPage != FollowApps.NO_DEFAULT && findPage(defaultPage) == null) return gone("page")
+            val block = followBlock()
+            edit.enabled?.let { block["enabled"] = JsonPrimitive(it) }
+            when (defaultPage) {
+                null -> Unit
+                FollowApps.NO_DEFAULT -> block.remove("defaultPage")
+                else -> block["defaultPage"] = JsonPrimitive(defaultPage)
+            }
+            return Draft.Done()
         }
     }
 }

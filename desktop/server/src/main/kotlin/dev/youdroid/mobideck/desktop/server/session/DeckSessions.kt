@@ -11,6 +11,7 @@ import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.deck.RunOutcome
 import dev.youdroid.mobideck.desktop.server.deck.routeKeyPress
 import dev.youdroid.mobideck.desktop.server.deck.toWireProfile
+import dev.youdroid.mobideck.desktop.server.follow.FollowAppService
 import dev.youdroid.mobideck.desktop.server.input.ClickState
 import dev.youdroid.mobideck.desktop.server.input.InputInjector
 import dev.youdroid.mobideck.desktop.server.input.InputOutcome
@@ -19,6 +20,8 @@ import dev.youdroid.mobideck.desktop.server.input.PointerButton
 import dev.youdroid.mobideck.desktop.server.pairing.PairOutcome
 import dev.youdroid.mobideck.desktop.server.pairing.PairingService
 import dev.youdroid.mobideck.desktop.server.storage.ServerIdentity
+import dev.youdroid.mobideck.desktop.server.strip.StripService
+import dev.youdroid.mobideck.desktop.server.strip.StripTarget
 import dev.youdroid.mobideck.protocol.ClientMessage
 import dev.youdroid.mobideck.protocol.CloseCodes
 import dev.youdroid.mobideck.protocol.ErrorCodes
@@ -85,6 +88,10 @@ class DeckSessions(
     // -- KEYSTATE-LIVE --
 
     // -- STRIP-FOLLOW --
+    /** v1.2 Touch strip: `strip` after the layout, `strip:` / `fn:` presses, `slide`, app icons. Null = no strip. */
+    private val strip: StripService? = null,
+    /** v1.4 follow-the-frontmost-app: gets every deck (its `showPage` hints are sent with [sendToPhones]). */
+    private val follow: FollowAppService? = null,
 
     // -- REMOTE-INPUT --
 
@@ -97,6 +104,12 @@ class DeckSessions(
     @Volatile private var deck: Deck = deckOf(config, images)
 
     @Volatile private var advertised: List<String> = withProfiles(features)
+
+    init {
+        // STRIP-FOLLOW: the strip and follow-the-app start from this deck.
+        strip?.setProfile(config, images)
+        follow?.setProfile(config)
+    }
 
     private val sessions = CopyOnWriteArraySet<Session>()
 
@@ -124,6 +137,14 @@ class DeckSessions(
         val next = deckOf(config, images)
         deck = next
         if (next.wireJson != previous.wireJson) authenticatedSessions().forEach(::sendLayout)
+        // After the layout: the strip re-sends itself only if what phones see changed.
+        strip?.setProfile(config, images)
+        follow?.setProfile(config)
+    }
+
+    /** Sends [message] to every authenticated phone (strip changes, slider values, `showPage` hints). */
+    fun sendToPhones(message: ServerMessage) {
+        authenticatedSessions().forEach { send(it, message) }
     }
 
     /** v1.4: replaces the advertised features and tells every phone (no-op if unchanged). */
@@ -359,9 +380,10 @@ class DeckSessions(
         notifyConnections()
     }
 
-    /** layout, then the deck list (then, with their phases: strip, camera demand). */
+    /** layout, then (v1.2) the current strip, then the deck list (then, with its phase: camera demand). */
     private fun sendInitialState(session: Session) {
         sendLayout(session)
+        strip?.let { send(session, it.current()) }
         sendProfiles(session)
     }
 
@@ -401,9 +423,19 @@ class DeckSessions(
             rateLimitedPresses(session)
             return reply(false, "Too many presses, slow down")
         }
-        // Strip ids (v1.2) resolve against the current strip only; there is none until phase 3.
+        // Strip ids (v1.2) resolve against the *current* strip only; anything else is a profile key.
         val isStripId = keyId.startsWith(STRIP_PREFIX) || keyId.startsWith(FN_PREFIX)
-        val route = if (isStripId) null else deck.config.findKey(keyId)?.let { routeKeyPress(it, message.gesture ?: Gestures.TAP) }
+        val route = if (isStripId) {
+            when (val target = strip?.resolve(keyId)) {
+                is StripTarget.Action -> {
+                    if ((message.gesture ?: Gestures.TAP) != Gestures.TAP) return reply(false, "Strip items only react to a tap")
+                    KeyRoute.Run(target.action)
+                }
+                else -> null
+            }
+        } else {
+            deck.config.findKey(keyId)?.let { routeKeyPress(it, message.gesture ?: Gestures.TAP) }
+        }
         val action = when (route) {
             is KeyRoute.Done -> return reply(route.ok, route.message)
             is KeyRoute.Run -> route.action
@@ -444,7 +476,7 @@ class DeckSessions(
             return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND} image requests per second")
         }
         // Only images of the current profile are served.
-        val bytes = deck.images.byHash[hash] ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")
+        val bytes = deck.images.byHash[hash] ?: strip?.imageBytes(hash) ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")
         send(session, ServerMessage.Image(hash, IMAGE_MIME, Base64.getEncoder().encodeToString(bytes)))
     }
 
@@ -453,8 +485,9 @@ class DeckSessions(
         if (!session.slideLimiter.tryAcquire()) {
             return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_SLIDES_PER_SECOND} slides per second")
         }
-        // The Touch strip arrives in phase 3: no slider exists yet.
-        sendError(session, ErrorCodes.UNKNOWN_KEY, "No slider \"${message.id.take(64)}\" in the current strip")
+        if (strip?.slide(message.id, message.value.toDouble()) != true) {
+            sendError(session, ErrorCodes.UNKNOWN_KEY, "No slider \"${message.id.take(64)}\" in the current strip")
+        }
     }
 
     /** Checks at arrival (pairing, limits); the injection itself is queued so events keep their order. */

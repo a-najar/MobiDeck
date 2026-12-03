@@ -1,9 +1,11 @@
 package dev.youdroid.mobideck.desktop.server.deck
 
+import dev.youdroid.mobideck.desktop.server.follow.validateFollowApps
 import dev.youdroid.mobideck.desktop.server.storage.ValidationError
 import dev.youdroid.mobideck.desktop.server.storage.booleanValue
 import dev.youdroid.mobideck.desktop.server.storage.integerValue
 import dev.youdroid.mobideck.desktop.server.storage.stringValue
+import dev.youdroid.mobideck.desktop.server.strip.validateStripConfig
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -181,10 +183,9 @@ fun validateProfileConfig(input: JsonElement, actions: ActionValidator = Structu
             if (id !in known) err(path, "snippet \"$id\" is not in the profile's \"snippets\" list")
         }
     }
-    for (block in listOf("touchStrip", "followApps")) {
-        val value = input[block]
-        if (value != null && value !is JsonObject) err(block, "must be an object")
-    }
+    // Phase 3 (STRIP-FOLLOW): the typed blocks live in strip/ and follow/; here they are only validated.
+    input["touchStrip"]?.let { validateStripConfig(it, "touchStrip", errors, actions) }
+    input["followApps"]?.let { validateFollowApps(it, "followApps", pageIds, errors) }
 
     if (errors.isNotEmpty()) return ConfigResult.Invalid(errors)
     return ConfigResult.Ok(ProfileConfig(name!!, columns, rows, pages, input["touchStrip"], input["followApps"], snippets))

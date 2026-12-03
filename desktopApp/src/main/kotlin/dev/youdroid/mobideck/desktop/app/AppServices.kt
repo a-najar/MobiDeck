@@ -9,6 +9,12 @@ import dev.youdroid.mobideck.desktop.server.images.ImagesApi
 import dev.youdroid.mobideck.desktop.server.pairing.QrEncoder
 import dev.youdroid.mobideck.desktop.server.profiles.ProfilesApi
 import dev.youdroid.mobideck.desktop.server.settings.SettingsApi
+import dev.youdroid.mobideck.desktop.server.strip.EMPTY_STRIP
+import dev.youdroid.mobideck.desktop.server.strip.RegionSource
+import dev.youdroid.mobideck.desktop.server.strip.StripApi
+import dev.youdroid.mobideck.desktop.server.strip.StripPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Every port the window talks to (all in-process, no IPC). Built by [createAppServices] with the real
@@ -26,4 +32,13 @@ class AppServices(
     val platform: Platform,
     /** This computer's LAN IPv4 addresses (the pairing QR while mDNS does not advertise); suspends off the UI thread. */
     val lanAddresses: suspend () -> List<String> = { emptyList() },
+    /** Phase 3 STRIP-FOLLOW: the Touch strip preview; default none (an empty, disabled strip). */
+    val strip: StripApi = NoStripApi,
 )
+
+/** No strip service (tests that don't need one): an empty preview, nothing to hold. */
+object NoStripApi : StripApi {
+    override val preview: StateFlow<StripPreview> = MutableStateFlow(StripPreview(EMPTY_STRIP, RegionSource.Disabled, watching = false))
+
+    override fun holdPreview(active: Boolean) = Unit
+}

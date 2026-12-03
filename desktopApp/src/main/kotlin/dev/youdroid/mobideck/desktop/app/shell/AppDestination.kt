@@ -10,6 +10,7 @@ enum class AppDestination(val label: String, val icon: String) {
     Status("Status", "qr-code"),
     Phones("Phones", "phone"),
     Deck("Deck", "grid"),
+    Strip("Touch strip", "fn"),
     Settings("Settings", "settings"),
 }
 

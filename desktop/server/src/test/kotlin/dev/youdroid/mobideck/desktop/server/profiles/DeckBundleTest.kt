@@ -73,7 +73,7 @@ class DeckBundleTest {
     @Test
     fun `touch strip buttons, scrubber entries, toggles and gestures count as risky`() {
         val strip = ""","touchStrip":{"items":[{"id":"run","label":"Run","action":{"type":"shell","command":"make"}},
-            {"id":"scrub","kind":"scrubber","label":"S","items":[{"id":"a","label":"A","action":{"type":"openApp","app":"Mail"}}]}, "volume"],
+            {"id":"scrub","kind":"scrubber","label":"S","items":[{"id":"a","label":"A","action":{"type":"openApp","app":"Mail"}}]}, "emoji"],
             "apps":{"Safari":[{"id":"shot","label":"Shot","action":{"type":"openApp","app":"Screenshot"}}]}}"""
         val result = assertIs<BundleResult.Ok>(validateDeckBundle(bundle(profileExtra = strip)))
         assertEquals(

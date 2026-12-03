@@ -65,6 +65,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.map
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -410,6 +411,103 @@ class ScreensRenderTest {
                     actions.steps.state.value, MultiStepActions.NONE,
                 )
             }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    // ---- STRIP-FOLLOW --------------------------------------------------------------------------
+
+    private fun stripPreview(app: dev.youdroid.mobideck.desktop.server.follow.FrontmostAppInfo?, config: dev.youdroid.mobideck.desktop.server.strip.StripConfig, watching: Boolean = true) =
+        dev.youdroid.mobideck.desktop.server.strip.composeStrip(
+            dev.youdroid.mobideck.desktop.server.strip.ComposeInput(
+                config, Platform.Mac, app,
+                sliders = mapOf(
+                    dev.youdroid.mobideck.desktop.server.strip.SliderId.Brightness to dev.youdroid.mobideck.desktop.server.strip.SliderState(0.7, 0.01),
+                    dev.youdroid.mobideck.desktop.server.strip.SliderId.Volume to dev.youdroid.mobideck.desktop.server.strip.SliderState(0.35, 0.01),
+                ),
+            ),
+        ).let { dev.youdroid.mobideck.desktop.server.strip.StripPreview(it.message, it.source, watching) }
+
+    private fun TestScope.renderStrip(name: String, preview: dev.youdroid.mobideck.desktop.server.strip.StripPreview, editor: FakeDeckEditorApi = FakeDeckEditorApi()): java.io.File {
+        val vm = dev.youdroid.mobideck.desktop.app.strip.StripViewModel(
+            dev.youdroid.mobideck.desktop.server.fakes.FakeStripApi(preview), editor, uiScope(), io = UnconfinedTestDispatcher(testScheduler),
+        )
+        return Screenshots.render(name, heightDp = 900) {
+            AppFrame(AppDestination.Strip, {}) {
+                dev.youdroid.mobideck.desktop.app.strip.StripScreen(vm.state.value, dev.youdroid.mobideck.desktop.app.strip.StripActions())
+            }
+        }
+    }
+
+    @Test
+    fun `touch strip - Safari in front, built-in buttons`() = runTest {
+        val preview = stripPreview(dev.youdroid.mobideck.desktop.server.follow.FrontmostAppInfo("Safari", "com.apple.Safari"), dev.youdroid.mobideck.desktop.server.strip.StripConfig.DEFAULT)
+        assertTrue(renderStrip("strip", preview).length() > 0)
+    }
+
+    @Test
+    fun `touch strip - messages scrubber, custom controls`() = runTest {
+        val editor = FakeDeckEditorApi()
+        editor.apply(dev.youdroid.mobideck.desktop.server.editor.ProfileEdit.SetStrip(escape = false, controls = listOf("volume", "next", "playPause")))
+        val config = dev.youdroid.mobideck.desktop.server.strip.StripConfig.DEFAULT.copy(
+            escape = false,
+            controls = listOf(
+                dev.youdroid.mobideck.desktop.server.strip.ControlId.Volume,
+                dev.youdroid.mobideck.desktop.server.strip.ControlId.Next,
+                dev.youdroid.mobideck.desktop.server.strip.ControlId.PlayPause,
+            ),
+        )
+        val preview = stripPreview(dev.youdroid.mobideck.desktop.server.follow.FrontmostAppInfo("Messages", "com.apple.MobileSMS"), config, watching = false)
+        assertTrue(renderStrip("strip-custom", preview, editor).length() > 0)
+    }
+
+    @Test
+    fun `touch strip - off`() = runTest {
+        val editor = FakeDeckEditorApi()
+        editor.apply(dev.youdroid.mobideck.desktop.server.editor.ProfileEdit.SetStrip(enabled = false))
+        val preview = stripPreview(null, dev.youdroid.mobideck.desktop.server.strip.StripConfig.DEFAULT.copy(enabled = false), watching = false)
+        assertTrue(renderStrip("strip-off", preview, editor).length() > 0)
+    }
+
+    private fun TestScope.renderFollow(name: String, configure: suspend (dev.youdroid.mobideck.desktop.app.editor.FollowPanelViewModel, FakeDeckEditorApi) -> Unit): java.io.File {
+        val editor = FakeDeckEditorApi()
+        val vm = DeckEditorViewModel(editor, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, uiScope())
+        vm.selectPage("stream")
+        val apps = FakeInstalledApps(
+            listOf(
+                dev.youdroid.mobideck.desktop.server.apps.InstalledApp("OBS", "/Applications/OBS.app"),
+                dev.youdroid.mobideck.desktop.server.apps.InstalledApp("Safari", "/Applications/Safari.app"),
+                dev.youdroid.mobideck.desktop.server.apps.InstalledApp("Slack", "/Applications/Slack.app"),
+            ),
+        )
+        val follow = dev.youdroid.mobideck.desktop.app.editor.FollowPanelViewModel(editor, apps, vm.state.map { it.selectedPageId }, uiScope())
+        kotlinx.coroutines.runBlocking { configure(follow, editor) }
+        return Screenshots.render(name) {
+            AppFrame(AppDestination.Deck, {}) {
+                DeckEditorScreen(vm.state.value, DeckEditorActions.None, follow = {
+                    dev.youdroid.mobideck.desktop.app.editor.FollowPanel(follow.state.value, dev.youdroid.mobideck.desktop.app.editor.FollowActions())
+                })
+            }
+        }
+    }
+
+    @Test
+    fun `deck editor - follow panel collapsed`() = runTest {
+        val file = renderFollow("deck-editor-follow") { follow, _ ->
+            follow.addApp("OBS")
+            follow.addApp("Streamlabs")
+            follow.dismissNotice()
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `deck editor - follow panel expanded`() = runTest {
+        val file = renderFollow("deck-editor-follow-open") { follow, _ ->
+            follow.addApp("OBS")
+            follow.setDefaultPage("main")
+            follow.toggleExpanded()
+            follow.setDraft("s")
         }
         assertTrue(file.length() > 0)
     }

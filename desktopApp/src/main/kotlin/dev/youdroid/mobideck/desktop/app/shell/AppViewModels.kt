@@ -7,6 +7,8 @@ import dev.youdroid.mobideck.desktop.app.decks.DecksViewModel
 import dev.youdroid.mobideck.desktop.app.editor.ActionPickTarget
 import dev.youdroid.mobideck.desktop.app.editor.ActionPickerHost
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorViewModel
+import dev.youdroid.mobideck.desktop.app.editor.FollowPanelViewModel
+import dev.youdroid.mobideck.desktop.app.strip.StripViewModel
 import dev.youdroid.mobideck.desktop.app.editor.NoticeTone
 import dev.youdroid.mobideck.desktop.app.phones.PhonesViewModel
 import dev.youdroid.mobideck.desktop.app.settings.SettingsViewModel
@@ -35,6 +37,10 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
         services.editor, services.catalog, services.apps, services.images, services.platform, scope, KeyActionsPickerHost(keyActions),
     )
     val settings = SettingsViewModel(services.settings, scope)
+
+    // STRIP-FOLLOW: the Touch strip screen, and the deck editor's Follow panel for its open page.
+    val strip = StripViewModel(services.strip, services.editor, scope)
+    val follow = FollowPanelViewModel(services.editor, services.apps, editor.state.map { it.selectedPageId }.distinctUntilChanged(), scope)
     val decks = DecksViewModel(services.profiles, scope)
 
     /** First loads, off the UI thread inside each port. */

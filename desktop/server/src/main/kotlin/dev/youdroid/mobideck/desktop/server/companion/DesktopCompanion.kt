@@ -69,6 +69,16 @@ import dev.youdroid.mobideck.desktop.server.storage.formatErrors
 import dev.youdroid.mobideck.desktop.server.storage.loadSettings
 import dev.youdroid.mobideck.desktop.server.storage.writePrivateFile
 import dev.youdroid.mobideck.protocol.ServerFeatureNames
+import dev.youdroid.mobideck.desktop.server.follow.FollowAppService
+import dev.youdroid.mobideck.desktop.server.follow.FrontmostHub
+import dev.youdroid.mobideck.desktop.server.images.ImageOutcome
+import dev.youdroid.mobideck.desktop.server.strip.AppIcon
+import dev.youdroid.mobideck.desktop.server.strip.StripApi
+import dev.youdroid.mobideck.desktop.server.strip.StripListener
+import dev.youdroid.mobideck.desktop.server.strip.StripService
+import dev.youdroid.mobideck.protocol.ServerMessage
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.net.BindException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -384,6 +394,8 @@ class DesktopCompanion(
             // -- KEYSTATE-LIVE --
 
             // -- STRIP-FOLLOW --
+            strip = stripService,
+            follow = follow,
 
             // -- REMOTE-INPUT --
 
@@ -391,6 +403,7 @@ class DesktopCompanion(
 
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
+        startStripFollow(sessions)
         val publisher = LayoutPublisher(imageResolver::resolve, sessions::updateDeck, scope, logger)
         publisher.publish(profile)
         edges.inputInjector?.setPointerSpeed(settings.remoteInput.pointerSpeed)
@@ -427,6 +440,7 @@ class DesktopCompanion(
         val current = running ?: return
         running = null
         current.jobs.forEach { it.cancel() }
+        stopStripFollow()
         current.sessions.closeAll()
         try {
             edges.discovery.stop()
@@ -610,6 +624,49 @@ class DesktopCompanion(
     // endregion
 
     // region STRIP-FOLLOW
+
+    /** One frontmost-app helper for both the strip and follow-the-app (follow/shared-frontmost.ts). */
+    private val frontmostHub = FrontmostHub(edges.frontmostApp)
+
+    private val stripService: StripService by lazy {
+        StripService(edges.platform, edges.levelControl, frontmostHub.subscriber(), ::loadAppIcon, scope, edges.clock, logger)
+    }
+
+    private val follow: FollowAppService by lazy { FollowAppService(frontmostHub.subscriber()) }
+
+    /** The Touch strip for the window's preview; its settings are edited through [editor]. */
+    val strip: StripApi get() = stripService
+
+    /** Subscriptions and the phones-connected watcher of the running server. */
+    @Volatile private var stripFollowWiring: List<AutoCloseable> = emptyList()
+
+    /** Strip changes, slider values and `showPage` hints go to phones; the watchers run while one is connected. */
+    private fun startStripFollow(sessions: DeckSessions) {
+        val toPhones = stripService.subscribe(object : StripListener {
+            override fun strip(message: ServerMessage.Strip) = sessions.sendToPhones(message)
+
+            override fun sliderValue(id: String, value: Double) = sessions.sendToPhones(ServerMessage.SliderValue(id, value.toFloat()))
+        })
+        val hints = follow.subscribe(sessions::sendToPhones)
+        val holder = scope.launch {
+            sessions.connectedDevices.map { it.isNotEmpty() }.distinctUntilChanged().collect { connected ->
+                stripService.hold(StripService.HOLD_PHONES, connected)
+                follow.hold(StripService.HOLD_PHONES, connected)
+            }
+        }
+        stripFollowWiring = listOf(toPhones, hints, AutoCloseable { holder.cancel() })
+    }
+
+    private fun stopStripFollow() {
+        stripFollowWiring.forEach(AutoCloseable::close)
+        stripFollowWiring = emptyList()
+        stripService.hold(StripService.HOLD_PHONES, false)
+        follow.hold(StripService.HOLD_PHONES, false)
+    }
+
+    /** The frontmost app's icon for `strip.app.image`, converted and cached like key pictures. */
+    private suspend fun loadAppIcon(path: String): AppIcon? =
+        (imageResolver.load(ImageSource.App(path)) as? ImageOutcome.Ok)?.image?.let { AppIcon(it.hash, it.bytes) }
 
     // endregion
 

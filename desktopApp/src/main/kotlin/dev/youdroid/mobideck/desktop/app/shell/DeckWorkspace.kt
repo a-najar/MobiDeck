@@ -43,11 +43,13 @@ fun DeckWorkspace(
     steps: MultiStepUiState,
     stepsActions: MultiStepActions,
     modifier: Modifier = Modifier,
+    /** STRIP-FOLLOW: the Follow panel under the grid. */
+    follow: @Composable () -> Unit = {},
 ) {
     val panel = workspacePanel(picker, steps)
     Row(modifier.fillMaxSize()) {
         // The panel takes the inspector's place: at the default 900 dp window the grid keeps its room.
-        Box(Modifier.weight(1f).fillMaxHeight()) { DeckEditorScreen(editor, editorActions, showInspector = panel == WorkspacePanel.None) }
+        Box(Modifier.weight(1f).fillMaxHeight()) { DeckEditorScreen(editor, editorActions, showInspector = panel == WorkspacePanel.None, follow = follow) }
         if (panel != WorkspacePanel.None) {
             Box(Modifier.width(DeckTheme.sizes.sidePanel).fillMaxHeight()) {
                 when (panel) {
