@@ -1,5 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
 
 // MobiDeck desktop companion — Compose Desktop shell (tray + windows). Built on :shared:designsystem
 // (DeckTheme, no Material) and talks to :desktop:server in-process through CompanionApi (no IPC).
@@ -117,4 +120,177 @@ tasks.test {
     // Headless screenshots (screens/ScreensRenderTest): build/screens/<name>.png, no Screen Recording needed.
     systemProperty("mobideck.screens", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
     systemProperty("java.awt.headless", "true")
+}
+
+// ---- PACKAGING (phase 6, plan item 1) ----
+// The packaged app: JVM options, minimal jlink runtime, Info.plist, icon, AppCDS. `scripts/package-mac.sh`
+// runs the pipeline (createDistributable + appCdsArchive → embed → sign → check → DMG) and
+// `scripts/check-mac-bundle.sh` checks a bundle. Numbers: docs/desktop-compose-plan.md ("PACKAGING measurements").
+val macPackaging = layout.projectDirectory.dir("packaging/macos")
+
+/**
+ * Info.plist keys from fragments, one file per phase-6 agent (10-packaging, 20-camera-extension,
+ * 30-login): the `.xml` files in `packaging/macos/info-plist` joined in name order. Read at configuration time
+ * (the configuration cache tracks the files).
+ */
+val infoPlistFragments: String = macPackaging.dir("info-plist").asFile
+    .listFiles { file -> file.isFile && file.name.endsWith(".xml") }.orEmpty()
+    .sortedBy { it.name }
+    .joinToString("\n") { it.readText().trim() }
+
+/**
+ * The packaged app's JVM options (the launcher's .cfg; `run` gets them too):
+ * - D20: JNA (OSHI, the input helper bindings) calls restricted methods; without the flag every start
+ *   warns (JDK 17 accepts it, 22+ needs it).
+ * - D26: a 64 MiB relay clipboard transfer is held in the heap while it runs (plus a copy when it is
+ *   handed to the clipboard), next to the webcam window's frames, the clipboard history previews and
+ *   Compose itself. 768 MiB leaves room for that and caps the default (a quarter of the Mac's RAM)
+ *   for a menu-bar app.
+ */
+val packagedJvmArgs = listOf("--enable-native-access=ALL-UNNAMED", "-Xmx768m")
+
+compose.desktop {
+    application {
+        jvmArgs += packagedJvmArgs
+        nativeDistributions {
+            // jlink: the plugin's defaults (java.base, java.desktop, java.logging, jdk.crypto.ec) plus what
+            // `./gradlew :desktopApp:suggestRuntimeModules` (jdeps) finds: java.instrument (coroutines debug
+            // probes), java.management (OSHI, coroutines), java.net.http (artwork downloads; HTTPS with the
+            // java.base cacerts + jdk.crypto.ec), jdk.unsupported (sun.misc.Unsafe: JNA, Ktor, Skiko).
+            // Not jdk.localedata (the UI is English) nor jdk.accessibility (Windows only).
+            modules("java.instrument", "java.management", "java.net.http", "jdk.unsupported")
+            vendor = "MobiDeck"
+            copyright = "Apache-2.0"
+            description = "MobiDeck desktop companion"
+            macOS {
+                // Referenced, never copied: the Electron app's icon.
+                iconFile.set(rootProject.layout.projectDirectory.file("desktop-companion/assets/icon.icns"))
+                dockName = releaseChannel.getValue("appName")
+                appCategory = "public.app-category.utilities"
+                // The Camera Extension (mac-camera) targets 13.0; SMAppService (login item) is 13+.
+                minimumSystemVersion = "13.0"
+                infoPlist { extraKeysRawXml = infoPlistFragments }
+            }
+        }
+    }
+}
+
+// D20 in the test JVMs too (`run` has it from jvmArgs above).
+tasks.test { jvmArgs("--enable-native-access=ALL-UNNAMED") }
+
+/**
+ * AppCDS for the packaged app. JDK 17's jlink'd runtime has no `bin/java` and no default CDS archive
+ * (so a dynamic archive has no base): this writes a static archive of the JDK + app classes the
+ * companion loads at start.
+ * 1. Training: the bundle's own launcher, `--headless start --dry-run` on an ephemeral port with a temp
+ *    MOBIDECK_HOME (seeded with `packaging/macos/appcds/training-profile.json`: the example deck's first
+ *    page, no openApp icons to fetch) and ephemeral camera / webcam ports, with `-XX:DumpLoadedClassList` (through
+ *    JAVA_TOOL_OPTIONS, which the jpackage launcher's JVM reads); SIGTERM once it listens.
+ * 2. Dump: the launcher with `-Xshare:dump -XX:SharedClassListFile -XX:SharedArchiveFile` (the run-time
+ *    classpath; the JVM exits after writing the archive).
+ * 3. Proof: `-Xshare:on` (fails if the archive can't be mapped) + `--headless help`.
+ * 4. The .cfg gets `-Xshare:auto -XX:SharedArchiveFile=$APPDIR/mobideck.jsa`: a stale archive is
+ *    skipped, never fatal; JDK 15+ maps it wherever the app is copied (the classpath is relative).
+ * The window's Compose classes are not in it (a build never opens the window). Runs after
+ * createDistributable and before embedding / signing (scripts/package-mac.sh).
+ */
+abstract class AppCdsArchiveTask : DefaultTask() {
+    @get:Inject abstract val exec: ExecOperations
+    @get:Internal abstract val appDir: DirectoryProperty
+    @get:Internal abstract val appName: Property<String>
+    @get:Internal abstract val archiveName: Property<String>
+    @get:Internal abstract val workDir: DirectoryProperty
+    @get:Internal abstract val trainingProfile: RegularFileProperty
+
+    @TaskAction
+    fun run() {
+        val app = appDir.get().asFile.resolve("${appName.get()}.app")
+        val launcher = app.resolve("Contents/MacOS/${appName.get()}")
+        val cfg = app.resolve("Contents/app/${appName.get()}.cfg")
+        val archive = app.resolve("Contents/app/${archiveName.get()}")
+        if (!launcher.canExecute() || !cfg.isFile) throw GradleException("appCdsArchive: no app image at $app (run createDistributable first)")
+        val work = workDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+        val classList = work.resolve("classes.lst")
+        // Idempotent: an earlier archive and its .cfg lines go first (the training run must not use them).
+        writeLines(cfg, cfg.readLines().filterNot { "-XX:SharedArchiveFile=" in it || "-Xshare:" in it })
+        archive.delete()
+
+        train(launcher, work, classList)
+        if (!classList.isFile || classList.length() == 0L) throw GradleException("appCdsArchive: the training run wrote no class list")
+
+        // JAVA_TOOL_OPTIONS splits on spaces ("MobiDeck Beta.app"): the archive is written in the work dir, then copied.
+        val built = work.resolve(archive.name)
+        val dump = launch(launcher, work, "dump", "-Xshare:dump -XX:SharedClassListFile=${classList.absolutePath} -XX:SharedArchiveFile=${built.absolutePath}")
+        if (dump != 0 || !built.isFile) throw GradleException("appCdsArchive: -Xshare:dump failed ($dump), see ${work.resolve("dump.log")}")
+        val proof = launch(launcher, work, "proof", "-Xshare:on -XX:SharedArchiveFile=${built.absolutePath}", "--headless", "help")
+        if (proof != 0) throw GradleException("appCdsArchive: the archive does not map with -Xshare:on ($proof), see ${work.resolve("proof.log")}")
+        built.copyTo(archive, overwrite = true)
+
+        val lines = cfg.readLines().toMutableList()
+        val javaOptions = lines.indexOf("[JavaOptions]")
+        if (javaOptions < 0) throw GradleException("appCdsArchive: no [JavaOptions] in $cfg")
+        lines.addAll(javaOptions + 1, listOf("java-options=-Xshare:auto", "java-options=-XX:SharedArchiveFile=\$APPDIR/${archiveName.get()}"))
+        writeLines(cfg, lines)
+        val classes = classList.readLines().count { it.isNotBlank() && !it.startsWith("#") }
+        logger.lifecycle("appCdsArchive: ${archive.length() / (1024 * 1024)} MB, $classes classes → $archive")
+    }
+
+    private fun writeLines(file: File, lines: List<String>) = file.writeText(lines.joinToString("\n", postfix = "\n"))
+
+    private fun launch(launcher: File, work: File, step: String, javaToolOptions: String, vararg args: String): Int {
+        val log = work.resolve("$step.log")
+        return log.outputStream().use { out ->
+            exec.exec {
+                commandLine(listOf(launcher.absolutePath) + args)
+                environment("JAVA_TOOL_OPTIONS", javaToolOptions)
+                environment("MOBIDECK_HOME", work.resolve("home-$step").absolutePath)
+                standardOutput = out
+                errorOutput = out
+                isIgnoreExitValue = true
+            }.exitValue
+        }
+    }
+
+    /** The headless companion until it listens (OS edges off: --dry-run, temp home, ephemeral ports). */
+    private fun train(launcher: File, work: File, classList: File) {
+        val ports = List(3) { ServerSocket(0).use { socket -> socket.localPort } }
+        val log = work.resolve("training.log")
+        // A deck without openApp keys: their icons would be fetched with osascript (NSWorkspace) at start.
+        val home = work.resolve("home-training").apply { mkdirs() }
+        trainingProfile.get().asFile.copyTo(home.resolve("profile.json"))
+        val builder = ProcessBuilder(launcher.absolutePath, "--headless", "start", "--port", ports[0].toString(), "--dry-run")
+            .redirectErrorStream(true)
+            .redirectOutput(log)
+        builder.environment().apply {
+            put("JAVA_TOOL_OPTIONS", "-XX:DumpLoadedClassList=${classList.absolutePath}")
+            put("MOBIDECK_HOME", home.absolutePath)
+            put("MOBIDECK_CAMERA_PORT", ports[1].toString())
+            put("MOBIDECK_WEBCAM_HTTP_PORT", ports[2].toString())
+            remove("MOBIDECK_PORT")
+        }
+        val process = builder.start()
+        try {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+            while ("listening" !in log.readText()) {
+                if (!process.isAlive) throw GradleException("appCdsArchive: the training run exited (${process.exitValue()}), see $log")
+                if (System.nanoTime() > deadline) throw GradleException("appCdsArchive: the training run did not listen within 60 s, see $log")
+                Thread.sleep(100)
+            }
+            Thread.sleep(1_500) // the first pairing code, the mDNS registration, the status flows
+        } finally {
+            process.destroy() // SIGTERM: the shutdown hook stops the companion
+            if (!process.waitFor(20, TimeUnit.SECONDS)) process.destroyForcibly().waitFor()
+        }
+    }
+}
+
+tasks.register<AppCdsArchiveTask>("appCdsArchive") {
+    group = "compose desktop"
+    description = "Adds an AppCDS archive to the app image (after createDistributable, before embedding and signing)."
+    dependsOn("createDistributable")
+    appDir.set(packagingDir.map { it.dir("main/app") })
+    appName.set(releaseChannel.getValue("appName"))
+    archiveName.set("mobideck.jsa")
+    workDir.set(layout.buildDirectory.dir("tmp/appcds"))
+    trainingProfile.set(macPackaging.file("appcds/training-profile.json"))
 }

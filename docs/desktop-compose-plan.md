@@ -1232,6 +1232,60 @@ minimumSystemVersion, infoPlist { extraKeysRawXml } }`, AppCDS, the icon from
 options, no file outside the bundle) and its tests under `AT/packaging/`. Measures and records DMG
 size, app size and cold start of the headless mode (before / after jlink + CDS).
 
+#### PACKAGING: done (branch `desktop-p6/packaging`)
+
+- **Gradle** (`// ---- PACKAGING ----` in `desktopApp/build.gradle.kts`): `jvmArgs` =
+  `--enable-native-access=ALL-UNNAMED` (D20; also on the test JVMs) + `-Xmx768m` (D26: a 64 MiB relay
+  transfer and its clipboard copy, the webcam window, history previews, Compose; caps the default quarter
+  of RAM); jlink `modules(...)` = the plugin defaults (`java.base`, `java.desktop`, `java.logging`,
+  `jdk.crypto.ec`) + `java.instrument`, `java.management`, `java.net.http`, `jdk.unsupported` (what
+  `suggestRuntimeModules` and `jdeps --print-module-deps` over the bundled jars report);
+  `macOS { iconFile = desktop-companion/assets/icon.icns (referenced), dockName, appCategory utilities,
+  minimumSystemVersion 13.0 (Camera Extension and SMAppService), infoPlist.extraKeysRawXml = PK/info-plist/*.xml }`,
+  `vendor`, `copyright`, `description`; the version is FOUNDATION's `-Pmobideck.version`.
+- **Correction to FOUNDATION's note**: the skeleton's runtime was not "the full JDK 17" but the Compose
+  plugin's default four modules, without `java.net.http` (artwork downloads would have thrown
+  `NoClassDefFoundError`) or `jdk.unsupported` / `java.management`.
+- **Info.plist** `PK/info-plist/10-packaging.xml`: `LSUIElement`, `NSAppleEventsUsageDescription`,
+  `NSLocalNetworkUsageDescription`, `NSBonjourServices` `_mobideck._tcp` (all as in the Electron
+  `package.json`), `NSCameraUsageDescription` (the extension host). `AT/packaging/InfoPlistFragmentsTest`
+  parses every fragment, forbids a key in two fragments and compares with the Electron values.
+- **AppCDS** (`:desktopApp:appCdsArchive`, after `createDistributable`, before embedding / signing):
+  JDK 17's jlink'd runtime has no `bin/java` and no default CDS archive, so the task runs the bundle's
+  own launcher with `JAVA_TOOL_OPTIONS`: a headless `--dry-run` training start (temp home seeded with
+  `PK/appcds/training-profile.json` = the example deck's first page, no openApp icons, so no osascript;
+  ephemeral server / camera / webcam ports) with `-XX:DumpLoadedClassList`, then `-Xshare:dump` into a
+  static archive, then a `-Xshare:on` proof, then `-Xshare:auto -XX:SharedArchiveFile=$APPDIR/mobideck.jsa`
+  in the `.cfg`. ~4300 classes, 30 MB. It maps from a copy elsewhere (checked from the mounted DMG:
+  699 of 813 classes of `--headless help` from the archive). The window's Compose classes are not in it.
+- **Scripts**: `scripts/package-mac.sh [--channel] [--version] [--no-appcds] [--notarize] [--plan]` runs
+  the pipeline above (`CSC_NAME` or ad-hoc; a real identity is refused while `scripts/mac/sign-app.sh`
+  is missing; the DMG is `hdiutil` ULMO with an /Applications link, signed when an identity is given,
+  `hdiutil verify`ed; `lsregister -u` afterwards). `scripts/notarize-mac.sh <app|dmg> [--plan]`
+  (`NOTARY_KEYCHAIN_PROFILE`, or `APPLE_ID` + `APPLE_TEAM_ID` + `APPLE_APP_SPECIFIC_PASSWORD`; refuses
+  ad-hoc / unsigned input before uploading; staples) — never run here. `scripts/check-mac-bundle.sh
+  <app> [--channel] [--version] [--skip-signature] [--run]`: Info.plist vs the build-info baked into
+  the app, `.cfg` options, no absolute path, archive named ⇔ present, runtime modules, symlinks,
+  `codesign --verify --deep --strict`, and with `--run` the headless check (fails on an osascript child,
+  refuses 7710). Tests: `AT/packaging/MacBundleCheckTest` (a fake jpackage-shaped bundle, one broken
+  thing per case), `PackagingScriptsTest` (`--plan` output and refusals).
+
+#### PACKAGING measurements (Apple silicon, Corretto 17.0.18, ad-hoc, 2026-12-03)
+
+| Build | App | DMG | Headless start → "listening" (median of 9 / first exec after signing) |
+|---|---|---|---|
+| FOUNDATION skeleton (plugin-default jlink, UDZO not built) | 134 MB | — | 2.1 s (other method: profile with app icons, polling) |
+| jlink module list, no AppCDS | 136 MB | 65 MB | 0.39 s / 1.10 s |
+| jlink + AppCDS (shipped) | 166 MB | 71 MB | 0.34 s / 0.33 s |
+
+Measured with `--headless start --port 7712 --dry-run`, temp `MOBIDECK_HOME` seeded with the training
+deck, `MOBIDECK_CAMERA_PORT=7721`, `MOBIDECK_WEBCAM_HTTP_PORT=7722`, time from exec to the "listening"
+line; no osascript child was seen. AppCDS costs 30 MB on disk / 6 MB in the DMG for ~13 % warm start.
+The DMG format: ULMO 73.5 MB vs UDZO (zlib-9) 85.4 MB for the same app. `-Xmx768m` is not measured
+against a real 64 MiB transfer in the packaged app (D26 hand check in `docs/final-test-plan.md`).
+Not packaged: x86_64 (jpackage bundles the host JDK; an Intel DMG needs an x64 JDK 17 via
+`MOBIDECK_JDK`, or one build per arch on CI).
+
 ### SIGNING-EXTENSION agent (plan items 2 and 3)
 
 Owns: `PK/entitlements.plist` (+ an ad-hoc variant if needed: network client/server, camera,
@@ -1291,8 +1345,8 @@ LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.k
 - [x] FOUNDATION: `ReleaseChannel` + build-time channel / version (`generateBuildInfo`, `BuildInfo`),
       packaging skeleton under a never-indexed `build/packaging`, `--headless` / `--at-login` launch
       modes, `LoginItemStatus`, `SystemExtensionActivator` + fakes, app slots, this division
-- [ ] PACKAGING: DMG, Info.plist, JVM args, jlink, AppCDS, icon, version, package / notarize scripts,
-      size and cold-start numbers
+- [x] PACKAGING: DMG, Info.plist, JVM args, jlink, AppCDS, icon, version, package / notarize scripts,
+      size and cold-start numbers (`desktop-p6/packaging`; see "PACKAGING: done")
 - [ ] SIGNING-EXTENSION: entitlements, inside-out signing, Camera Extension embedding, activator +
       Webcam card status
 - [ ] LOGIN-SWITCH: SMAppService / LaunchAgent login item, Settings toggle, tray-only start, migration
