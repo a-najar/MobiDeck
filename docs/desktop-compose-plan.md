@@ -625,7 +625,12 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
       phase-3 `ProfileEdit` signatures, fakes, `CompanionEdges` slots, merge markers
 - [ ] KEYSTATE-LIVE
 - [ ] STRIP-FOLLOW
-- [ ] REMOTE-INPUT
+- [x] REMOTE-INPUT: `InputInjector.setEnabled` (service.ts `setSettings`: queued input refused with
+      "Remote input is turned off on the computer" once switched off, held buttons released, helper
+      closed with a fresh restart budget), backend exceptions → "Remote input failed", start / apply
+      hand settings.json to the injector, `DesktopCompanion.accessibilityBlocks` → the window re-checks
+      the grant on each block (D14 for this trigger); tests: service.test.ts + server-v14 remote-input
+      cases, `RemoteInputEndToEndTest` (phone client → sessions → real injector → fake helper child)
 - [x] SECURITY: D1 global pairing pause (`PairingBackoff` / `pairPauseMs`: first burnt code free,
       then 30 s doubling to 15 min for every `pair`, cleared by a pairing or an hour without a wrong
       code; answered `TOO_MANY_ATTEMPTS` + 4005, so phones need no change) and browser `Origin` → 403

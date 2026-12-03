@@ -76,12 +76,17 @@ class HelperProcess(
         return withTimeoutOrNull(replyTimeoutMs) { reply.await() } ?: timedOut(reply, target)
     }
 
-    /** Ends stdin (the helper releases held buttons itself) and fails anything pending. */
+    /**
+     * Ends stdin (the helper releases held buttons itself) and fails anything pending. A deliberate
+     * close also resets the restart budget: the next command starts a fresh helper, as the reference
+     * creates a new helper process when remote input is switched on again.
+     */
     fun close() {
         val target = synchronized(lock) {
             val running = child
             child = null
             buffer.clear()
+            starts.clear()
             failAll("Remote input stopped")
             running
         } ?: return

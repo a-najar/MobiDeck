@@ -426,4 +426,30 @@ class ScreensRenderTest {
         val vm = DeckEditorViewModel(editor, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, uiScope())
         assertTrue(renderEditor("deck-editor-error", vm).length() > 0)
     }
+
+    // ---- REMOTE-INPUT --------------------------------------------------------------------------
+
+    @Test
+    fun `remote input - macOS refused the events, the grant is re-checked, both screens say so`() = runTest {
+        val api = FakeSettingsApi(
+            DesktopSettings(remoteInputEnabled = true, pointerSpeed = 2.0),
+            AccessibilityState(AccessibilityGrant.Granted, "Terminal"),
+        ).apply { grantOnRefresh = AccessibilityGrant.NotGranted }
+        val blocks = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val settings = SettingsViewModel(api, uiScope(), accessibilityBlocks = blocks)
+        val companion = runningCompanion().apply { accessibilityBlocked.value = true }
+        val status = StatusViewModel(companion, uiScope(), QrCodeEncoder, api.accessibility)
+        blocks.emit(Unit) // the input helper answered "ax": the grant was switched off meanwhile
+        assertTrue(settings.state.value.accessibilityHelp != null)
+        val decks = DecksViewModel(FakeProfilesApi(), uiScope())
+        val settingsFile = Screenshots.render("remote-input-blocked-settings", heightDp = 860) {
+            AppFrame(AppDestination.Settings, {}) {
+                SettingsScreen(settings.state.value, SettingsActions({}, {}, {}, {}), decks = { DecksSection(decks.state.value, {}) })
+            }
+        }
+        val statusFile = Screenshots.render("remote-input-blocked-status") {
+            AppFrame(AppDestination.Status, {}) { StatusScreen(status.state.value, StatusActions({}, {}, {}, {})) }
+        }
+        assertTrue(settingsFile.length() > 0 && statusFile.length() > 0)
+    }
 }

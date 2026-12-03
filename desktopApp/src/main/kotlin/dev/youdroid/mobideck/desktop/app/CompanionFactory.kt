@@ -63,6 +63,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         qr = QrCodeEncoder,
         platform = edges.platform,
         lanAddresses = ::lanIPv4Addresses,
+        accessibilityBlocks = companion.accessibilityBlocks,
     )
 }
 

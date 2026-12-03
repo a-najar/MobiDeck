@@ -11,6 +11,7 @@ import dev.youdroid.mobideck.desktop.server.discovery.DiscoveryStatus
 import dev.youdroid.mobideck.desktop.server.input.ClickState
 import dev.youdroid.mobideck.desktop.server.input.InputInjector
 import dev.youdroid.mobideck.desktop.server.input.InputOutcome
+import dev.youdroid.mobideck.desktop.server.input.REMOTE_INPUT_OFF
 import dev.youdroid.mobideck.desktop.server.input.Modifier
 import dev.youdroid.mobideck.desktop.server.input.PointerButton
 import dev.youdroid.mobideck.desktop.server.storage.ServerIdentity
@@ -66,7 +67,11 @@ class FakeCommandBuilder(var unavailable: String? = null) : CommandBuilder {
     }
 }
 
-/** Records input events in order; never touches the real pointer or keyboard. */
+/**
+ * Records input events in order; never touches the real pointer or keyboard. Keeps the port's on/off
+ * promise: while switched off events are refused with [REMOTE_INPUT_OFF] and not recorded; switching
+ * off releases held buttons and closes the helper.
+ */
 class RecordingInputInjector(var outcome: InputOutcome = InputOutcome.OK) : InputInjector {
     val events: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
@@ -83,8 +88,22 @@ class RecordingInputInjector(var outcome: InputOutcome = InputOutcome.OK) : Inpu
     var closed = false
         private set
 
+    @Volatile var enabled = true
+        private set
+
+    /** Every [setEnabled] call, in order. */
+    val enabledChanges: MutableList<Boolean> = java.util.Collections.synchronizedList(mutableListOf())
+
     override fun setPointerSpeed(multiplier: Double) {
         pointerSpeed = multiplier
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        enabledChanges += enabled
+        this.enabled = enabled
+        // [closed]: the helper is stopped now; switching on lets a fresh one start on the next event.
+        closed = !enabled
+        if (!enabled) releaseAll()
     }
 
     override suspend fun pointer(dx: Double, dy: Double) = record("pointer $dx $dy")
@@ -108,6 +127,7 @@ class RecordingInputInjector(var outcome: InputOutcome = InputOutcome.OK) : Inpu
     private suspend fun record(event: String): InputOutcome {
         started++
         gate?.await()
+        if (!enabled) return InputOutcome(ok = false, message = REMOTE_INPUT_OFF)
         events += event
         return outcome
     }

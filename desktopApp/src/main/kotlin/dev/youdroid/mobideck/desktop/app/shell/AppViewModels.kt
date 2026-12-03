@@ -34,7 +34,7 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
     val editor: DeckEditorViewModel = DeckEditorViewModel(
         services.editor, services.catalog, services.apps, services.images, services.platform, scope, KeyActionsPickerHost(keyActions),
     )
-    val settings = SettingsViewModel(services.settings, scope)
+    val settings = SettingsViewModel(services.settings, scope, accessibilityBlocks = services.accessibilityBlocks)
     val decks = DecksViewModel(services.profiles, scope)
 
     /** First loads, off the UI thread inside each port. */

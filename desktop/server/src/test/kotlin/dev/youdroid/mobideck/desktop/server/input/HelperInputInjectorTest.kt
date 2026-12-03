@@ -13,15 +13,16 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
-// Port of desktop-companion/src/remote-input/service.test.ts. The remote-input on/off switch is
-// the server's check in the Kotlin port (InputInjector contract), so its cases live there.
+// Port of desktop-companion/src/remote-input/service.test.ts.
 class HelperInputInjectorTest {
     private class RecordingBackend : InputBackend {
         val sent = mutableListOf<InputCommand>()
         var closed = 0
         var reply: HelperReply = HelperReply.Ok("")
+        var failure: Exception? = null
 
         override suspend fun send(command: InputCommand): HelperReply {
+            failure?.let { throw it }
             sent += command
             return reply
         }
@@ -130,6 +131,59 @@ class HelperInputInjectorTest {
         s.input.typeText("hi\n")
         s.input.typeKey("c", listOf(Modifier.Cmd, Modifier.Cmd, Modifier.Shift))
         assertEquals(listOf(InputCommand.Text("hi\n"), InputCommand.Key("c", listOf(Modifier.Cmd, Modifier.Shift))), s.backend.sent)
+    }
+
+    @Test
+    fun `refuses everything while switched off, and switching off releases and stops the helper`() = runTest {
+        val s = setup()
+        s.input.click(PointerButton.Left, ClickState.Down)
+        s.input.setEnabled(false)
+        assertEquals(button(PointerButton.Left, false), s.backend.sent.last())
+        assertEquals(1, s.backend.closed)
+        assertEquals(InputOutcome(ok = false, message = REMOTE_INPUT_OFF), s.input.pointer(5.0, 5.0))
+        assertEquals(2, s.backend.sent.size)
+    }
+
+    @Test
+    fun `while off nothing is posted but letting go, and switching on works again`() = runTest {
+        val s = setup()
+        s.input.setEnabled(false)
+        val events = listOf<suspend () -> InputOutcome>(
+            { s.input.scroll(0.0, 3.0) },
+            { s.input.click(PointerButton.Right, ClickState.Click) },
+            { s.input.click(PointerButton.Left, ClickState.Down) },
+            { s.input.typeText("hi") },
+            { s.input.typeKey("a", listOf(Modifier.Cmd)) },
+        )
+        for (event in events) {
+            s.now += HelperInputInjector.FAILURE_REPORT_INTERVAL_MS // every refusal is reported
+            assertEquals(InputOutcome(ok = false, message = REMOTE_INPUT_OFF), event())
+        }
+        assertEquals(emptyList<InputCommand>(), s.backend.sent)
+        // The refused `down` still arms the safety timer (as the reference); letting go is always allowed.
+        advanceTimeBy(HelperInputInjector.STUCK_BUTTON_RELEASE_MS + 1)
+        runCurrent()
+        assertEquals(listOf<InputCommand>(button(PointerButton.Left, false)), s.backend.sent)
+
+        s.input.setEnabled(true)
+        assertEquals(InputOutcome.OK, s.input.pointer(2.0, 0.0))
+        assertEquals(InputCommand.Move(2.0, 0.0), s.backend.sent.last())
+    }
+
+    @Test
+    fun `a starting injector honours the switch it was created with`() = runTest {
+        val backend = RecordingBackend()
+        val input = HelperInputInjector(backend, backgroundScope, { 0L }, enabled = false)
+        assertEquals(InputOutcome(ok = false, message = REMOTE_INPUT_OFF), input.typeText("x"))
+        assertEquals(emptyList<InputCommand>(), backend.sent)
+    }
+
+    @Test
+    fun `a backend that throws answers Remote input failed, throttled`() = runTest {
+        val s = setup()
+        s.backend.failure = IllegalStateException("pipe gone")
+        assertEquals(InputOutcome(ok = false, message = HelperInputInjector.INPUT_FAILED), s.input.typeText("x"))
+        assertEquals(InputOutcome.OK, s.input.typeText("y"), "repeats inside the interval are dropped quietly")
     }
 
     @Test

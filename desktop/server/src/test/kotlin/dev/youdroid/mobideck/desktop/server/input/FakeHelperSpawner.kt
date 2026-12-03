@@ -7,9 +7,9 @@ import java.io.IOException
  * Records every stdin line and answers with `reply(line)` — never runs anything.
  */
 class FakeHelperSpawner(private val reply: (String) -> String? = { "ok" }) : HelperSpawner {
-    val specs = mutableListOf<SpawnSpec>()
-    val lines = mutableListOf<String>()
-    val children = mutableListOf<FakeChild>()
+    val specs: MutableList<SpawnSpec> = java.util.Collections.synchronizedList(mutableListOf())
+    val lines: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val children: MutableList<FakeChild> = java.util.Collections.synchronizedList(mutableListOf())
 
     /** The live child, if any. */
     fun current(): FakeChild? = children.lastOrNull { !it.ended && !it.killed }
