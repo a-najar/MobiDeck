@@ -14,6 +14,7 @@ import dev.youdroid.mobideck.designsystem.icon.DeckIcons
 import dev.youdroid.mobideck.designsystem.icon.deckSymbol
 import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
 import dev.youdroid.mobideck.desktop.app.actions.MultiStepActions
+import dev.youdroid.mobideck.desktop.app.clipboard.ClipboardScreen
 import dev.youdroid.mobideck.desktop.app.decks.DecksActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksSection
 import dev.youdroid.mobideck.desktop.app.editor.FollowActions
@@ -21,6 +22,7 @@ import dev.youdroid.mobideck.desktop.app.editor.FollowPanel
 import dev.youdroid.mobideck.desktop.app.strip.StripActions
 import dev.youdroid.mobideck.desktop.app.strip.StripScreen
 import dev.youdroid.mobideck.desktop.app.phones.PhonesScreen
+import dev.youdroid.mobideck.desktop.app.relay.TransfersScreen
 import dev.youdroid.mobideck.desktop.app.settings.SettingsActions
 import dev.youdroid.mobideck.desktop.app.settings.SettingsScreen
 import dev.youdroid.mobideck.desktop.app.status.StatusActions
@@ -56,6 +58,10 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
                 val state by viewModels.strip.state.collectAsState()
                 StripScreen(state, StripActions.of(viewModels.strip))
             }
+            // -- CLIPBOARD (phase 4) --
+            AppDestination.Clipboard -> ClipboardScreen()
+            // -- RELAY-ENDPOINT (phase 4) --
+            AppDestination.Transfers -> TransfersScreen()
             AppDestination.Settings -> {
                 val state by viewModels.settings.state.collectAsState()
                 val decks by viewModels.decks.state.collectAsState()

@@ -1,0 +1,17 @@
+{
+  "type": "xferOffer",
+  "id": "0f8e4a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b",
+  "to": "b1d0c0de-0000-4000-8000-000000000001",
+  "purpose": "clipboard",
+  "files": [
+    {
+      "path": "clipboard.txt",
+      "size": 11
+    }
+  ],
+  "total": 11,
+  "clip": {
+    "kind": "text"
+  },
+  "requestId": "r-clip-1"
+}

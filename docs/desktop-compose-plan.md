@@ -30,14 +30,15 @@ TypeScript → Kotlin mapping and the risks are in [kmp-architecture.md](kmp-arc
 
 | Module | Kind | Role |
 |---|---|---|
-| `:shared:protocol` | KMP (android, iosArm64, iosSimulatorArm64, jvm `desktop`) | Wire messages **both directions** (`ClientMessage`, `ServerMessage`), `RemoteProtocol` codec (`encode`/`decode` for the phone, `encode`/`decodeClient` for the server), `ErrorCodes`, `CloseCodes`, `ServerMessages` builders, `PairingUri` build + parse. Golden fixtures test. |
-| `:shared:core` | KMP | Phone domain + data. Depends on `:shared:protocol` (`api`). Keeps the phone-side defensive mapping (`RemoteProtocolMapping.kt`, `KeyStateProtocol.kt`, `StripProtocol.kt`) and relay (`RelayWire` moves in phase 5). |
+| `:shared:protocol` | KMP (android, iosArm64, iosSimulatorArm64, jvm `desktop`) | Wire messages **both directions** (`ClientMessage`, `ServerMessage`), `RemoteProtocol` codec (`encode`/`decode` for the phone, `encode`/`decodeClient` for the server), `ErrorCodes`, `CloseCodes`, `ServerMessages` builders, `PairingUri` build + parse; v1.6 relay in `relay/` (phase 4): `RelayWire` (names, limits, reasons, raw helpers the phone forwards with), typed `RelayMessage` + `RelayCodec` (`decode(text, RelayRole.Computer / Phone)`, `encode`; port of wire.ts `parseRelayMessage`), `Mdx1` (MDX1 frames, port of codec.ts). Golden fixtures tests. |
+| `:shared:core` | KMP | Phone domain + data. Depends on `:shared:protocol` (`api`). Keeps the phone-side defensive mapping (`RemoteProtocolMapping.kt`, `KeyStateProtocol.kt`, `StripProtocol.kt`) and the relay router (`RelayRouter`, `RelayHub`; `RelayFrames.kt` adapts its zero-copy frames to `Mdx1`). |
 | `:desktop:server` | Kotlin/JVM + `application` + `java-test-fixtures` | Headless companion: Ktor CIO + WebSockets, sessions, pairing, storage, discovery, actions, input. `./gradlew :desktop:server:run --args="start --port 7711"`. |
 | `:desktopApp` | Compose Desktop (`org.jetbrains.compose` `application {}`) | Tray + windows on `:shared:designsystem`, talks to `:desktop:server` in-process through `CompanionApi`. `./gradlew :desktopApp:run`. |
 
 Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:protocol`
-`GoldenFixturesTest` (embedded at build time, every target) and by
-`desktop-companion/src/protocol-fixtures.test.ts`.
+`GoldenFixturesTest` + `relay/RelayFixturesTest` (embedded at build time, every target) and by
+`desktop-companion/src/protocol-fixtures.test.ts`. Relay: `relay-to-computer/`, `relay-to-phone/`,
+`mdx1/` (phase 4).
 
 ## Ports (`:desktop:server`)
 
@@ -53,6 +54,9 @@ Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:p
 | `InputInjector` (pointer/scroll/click/typeText/typeKey/releaseAll) | `input` | `RecordingInputInjector` |
 | `SessionHandler` (`handle(socket)`) | `session` | — (placeholder `NotReadySessionHandler`) |
 | `CompanionApi` (UI facade: status, pairing code, devices, discovery, start/stop/rotate/revoke) | `api` | `FakeCompanionApi` |
+| Phase 4: `Clipboard` (`poll(since, maxTextChars)`, `readText`, `read`, `write`), `ClipboardHistoryStore` (+ pure `ClipboardHistoryRules`) | `clipboard` | `FakeClipboard`, `InMemoryClipboardHistoryStore` (`ClipboardFakes.kt`) |
+| Phase 4: `FilePicker`, `DownloadsFolder`, `Reveal` | `files` | `ScriptedFilePicker`, `TempDownloadsFolder`, `RecordingReveal` (`RelayFakes.kt`) |
+| Phase 4: `RelaySessions` + `PhoneRelayLink` (session seam), `RelayApi` (window) | `relay` | `RecordingRelaySessions`, `RecordingPhoneRelayLink`, `FakeRelayApi` (`RelayFakes.kt`) |
 
 Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
 against it in parallel); adding a member with a default is fine.
@@ -708,6 +712,138 @@ Branch `feat/mobideck-desktop-p4` off `feat/mobideck-desktop-p3`. Reference:
    screenshots.
 5. Exit: copy on the Mac → paste key on the phone works (dry run logs the paste); a file relays
    phone → computer and computer → computer through a phone (two harness instances on 7712 / 7713).
+
+## Phase 4 — division of work
+
+Branch `feat/mobideck-desktop-p4`. FOUNDATION (done) moved the relay wire format to
+`:shared:protocol` and added the seams below; two agents start from that commit in parallel
+worktrees and merge back with `chore(mobideck): merge <branch>`. Abbreviations as in phase 3:
+`S` = `desktop/server/src/main/kotlin/dev/youdroid/mobideck/desktop/server`, `ST` = the same under
+`src/test`, `SF` = `desktop/server/src/testFixtures/.../server/fakes`, `A` =
+`desktopApp/src/main/kotlin/dev/youdroid/mobideck/desktop/app`, `AT` = the same under `src/test`,
+`TS` = `desktop-companion/src`, `P` = `shared/protocol/src/commonMain/kotlin/dev/youdroid/mobideck/protocol`.
+
+### What FOUNDATION built
+
+| Seam | File | Fake / stand-in |
+|---|---|---|
+| Relay wire format (plan item 1): `RelayWire` (type names, `MESSAGE_TYPES`, `INBOUND_TYPES`, every wire.ts limit, reason codes + `knownReason`, `isTransferId` / `isServerId`, raw `parse` / `isRelayMessage` / `peers` / `clipRequest` / `cancel` / `forwardedOffer`); `RelayMessage` (`Peers`, `ClipRequest`, `XferOfferOut` (`to`) / `XferOfferIn` (`from`), `XferAccept`, `XferProgress`, `XferEnd`, `XferDone.Saved` / `.Failed`, `XferCancel`), `RelayCodec.decode(text \| type+JsonObject, RelayRole) : RelayParse (Ok / Invalid(reason, transferId?))`, `RelayCodec.encode` / `toJson`; `Mdx1.encode(id, index, offset, payload, from, length)`, `Mdx1.decode(frame) / decodeHeader(size, byteAt) : Mdx1Decode (Ok(Mdx1Header) / Invalid(reason, transferId?))`, `isRelayFrame` | `P/relay/*.kt` | fixtures `protocol/fixtures/{relay-to-computer,relay-to-phone,mdx1}` checked by `relay/RelayFixturesTest` (every target) and `TS/protocol-fixtures.test.ts`; wire.test.ts + codec.test.ts ported (`relay/RelayCodecTest`). The phone's router uses it (`RelayFrames.kt`); Android + iOS relay tests green |
+| `Clipboard` (`pollIntervalMs`, `suspend poll(since, maxTextChars): ClipboardSnapshot`, `readText()`, `read(): ClipContent` (Text / Image(png) / Files / Empty / Unsupported), `write(content): ClipboardWrite` (Written / Unsupported / Failed)) — all suspend, implementations on IO | `S/clipboard/Clipboard.kt` | `NoClipboard` (main); `SF/ClipboardFakes.kt` `FakeClipboard` (`copy`, `copyImage`, `copyFiles`, `copyConcealed`, `withChangeCount`, `polls` / `reads` / `writes`, `failure`, `writeAnswer`) |
+| `ClipboardHistoryStore : ClipboardHistoryView` (`state: StateFlow<ClipboardHistoryState(settings, items, problem)>`, `load()`, `saveSettings(ClipboardHistorySettings): SettingsResult`, `record(text)`, `clear()`; `item(i)` / `enabled` from the state), pure `ClipboardHistoryRules` (`MAX_CLIP_TEXT` 2000, `MAX_PREVIEW` 24, `isKeepable`, `add`, `preview`; history.test.ts helper cases ported) | `S/clipboard/ClipboardHistoryStore.kt` | `SF/ClipboardFakes.kt` `InMemoryClipboardHistoryStore` (same rules, `savedSettings`, `saveAnswer`, `current`) |
+| `FilePicker` (`suspend pick(PickRequest): List<Path>?`), `DownloadsFolder` (`folder(RelaySettings)`, `freeBytes(path)`) + `defaultDownloadDir` + `SystemDownloadsFolder`, `Reveal` (`reveal(path): RevealResult`) + `revealCommand` + `SystemReveal` (`open -R` / `explorer.exe /select,` / `xdg-open`) | `S/files/FileEdges.kt` | `SF/RelayFakes.kt` `ScriptedFilePicker`, `TempDownloadsFolder`, `RecordingReveal` |
+| `RelaySessions` (`available`, `attach` / `detach(PhoneRelayLink)`, `onMessage(link, RelayMessage)`, `onFrame(link, ByteArray)`, `suspend runAction(RelayAction, link?): RelayOutcome`, `close`), `PhoneRelayLink` (`deviceId`, `deviceName`, `send(RelayMessage)`, `sendFrame(ByteArray)`: false once closing), `RelayTarget.of(to)` (Other / Computer), `RelayAction.SendClipboard` / `SendFiles`, `RelayOutcome.Ok(message?, transferId?)` / `Failed(message, reason?)` | `S/relay/RelaySessions.kt` | `NoRelaySessions` (main); `SF/RelayFakes.kt` `RecordingRelaySessions` (`events`, `answer`), `RecordingPhoneRelayLink` (`sent`, `frames`, `open`) |
+| `RelayApi` for the window (`peers`, `transfers: StateFlow<List<TransferView>>`, `receiveSettings`, `sendPaths(paths, to)`, `sendClipboard(to)`, `cancel(id)`, `reveal(id)`, `setReceiveSettings`), `PeerView`, `TransferView` (service.ts), `TransferState`, `TransferDirection` | `S/relay/RelayApi.kt` | `NoRelayApi` (main); `SF/RelayFakes.kt` `FakeRelayApi` |
+| `CompanionEdges.clipboard` (default `NoClipboard`), `.filePicker`, `.downloads`, `.reveal` (default null); `AppServices.clipboardHistory` (null), `.relay` (`NoRelayApi`), `.filePicker` (null); rail destinations `Clipboard`, `Transfers` with placeholder screens `A/clipboard/ClipboardScreen.kt`, `A/relay/TransfersScreen.kt`; merge markers `// -- RELAY-ENDPOINT --` / `// -- CLIPBOARD --` in the `DeckSessions` constructor and the `DeckSessions(...)` call, `// region RELAY-ENDPOINT` / `// region CLIPBOARD` in `DesktopCompanion`, `// -- … (phase 4) --` in `A/shell/AppShell.kt` | — | `ST/Phase4SeamsTest.kt` checks the fakes and stand-ins |
+
+Reference facts the agents must keep (TypeScript wins):
+- Clipboard history **items are memory only** (history.ts): never written to disk, logs or the
+  window; only the switch (`clipboardHistory.enabled` / `maxItems`, OFF by default) is in
+  settings.json. The Electron window shows the switch and the snippet library, never items.
+- Concealed / transient pasteboard items (1Password, nspasteboard.org markers) are never kept and
+  their text is never read (os-reader.ts). AWT cannot see those types: history polling on macOS
+  keeps the reference's JXA reader (`MAC_CLIPBOARD_JXA`, change count + concealed list, as a resource
+  or constant, argv only); AWT `Toolkit` serves the relay's read / write (text, PNG, file lists).
+  AWT in a headless JVM (`:desktop:server:run`) throws `HeadlessException`: answer `Unsupported`.
+- Relay: computers never talk to each other; the receiver enforces the limits (2 GiB, 1000 files,
+  paths, free space + 64 MiB, 16 MiB text / 64 MiB PNG clipboard); `.partial/<id>/<index>` then an
+  atomic move, ` (2)` collisions, folders as `<from name> <YYYY-MM-DD HH.MM>/`, 10-minute resume
+  window, 24 h partial cleanup at start — protocol/v1.6-plan.md "Desktop build notes".
+
+### RELAY-ENDPOINT agent (plan item 3, the relay part of 4 and 5)
+
+The v1.6 relay endpoint on the Kotlin server: a `RelaySessions` + `RelayApi` implementation ported
+from `TS/relay/service.ts`, `receiver.ts` (offers, accept / decline `DISABLED`, `TOO_LARGE`,
+`BAD_PATH`, `NO_SPACE`, chunks at offsets, below-held chunks skipped, gaps `ERROR`, resume offsets,
+hashes, `xferDone`, temp files + atomic move into `DownloadsFolder`, name collisions, clipboard
+transfers in memory and written through `Clipboard` after the hash), `sender.ts` (4 MiB window,
+256 KiB chunks via `Mdx1.encode`, progress, pause / resume, `CANCELLED`), `paths.ts`, `collect.ts`
+(folders, symlinks skipped, limits), `deps.ts` (a `RelayFs` port over java.nio, temp dirs in tests),
+notifications as log lines (or a port). Sessions (server.ts): after `welcome` a session with
+`relay` on both sides becomes a `PhoneRelayLink` (`attach`; `detach` on close / revoke / feature
+change), relay text decoded with `RelayCodec.decode(type, data, RelayRole.Computer)` (BAD_MESSAGE
+with its reason, FEATURE_DISABLED without a link, `clipRequest` on the press limiter), binary
+frames: `MDX1` → `onFrame`, `FF D8` → camera (still dropped until phase 5), anything else dropped
+silently; binary outgoing frames (`Outgoing.Binary`), Ktor `maxFrameSize` raised to
+`RelayWire.MAX_RELAY_FRAME_BYTES` while text frames keep 64 KiB; `relay` advertised when an
+endpoint exists; `sendClipboard` / `sendFiles` presses (`ok:true` "Choose what to send…" then the
+picker). Window: the Transfers screen (peers, "Send files…" through `FilePicker`, "Send clipboard",
+drag-and-drop if reasonable, transfers list with progress / cancel / "Show in Finder" through
+`Reveal`, Receive switches + download folder) with view models over `RelayApi` (port
+`app/relay-model.ts` + test), screenshots. `AwtFilePicker` in `A/files/` (FileDialog on the EDT,
+`apple.awt.fileDialogForDirectories` for folders). Port `TS/relay/{collect,paths,receiver,sender,
+service,e2e,settings-actions}.test.ts`, `TS/server-relay.test.ts`, `app/relay-model.test.ts`.
+Exit check: a file relays phone → computer, and computer → computer through a phone (two harness
+instances on 7712 / 7713, temp `MOBIDECK_HOME` and temp download folders).
+
+Owns: `S/relay/**` (keep `RelaySessions.kt` / `RelayApi.kt` signatures; add members with defaults),
+`S/files/**` (keep `FileEdges.kt` signatures), `ST/relay/**`, `ST/files/**`, `SF/RelayFakes.kt`;
+in `S/session/DeckSessions.kt` the relay parts (`onBinary`, the `ParseResult.Relay` branch of
+`onText`, link attach / detach, the relay press route in `handlePress`, `writeLoop` for binary,
+its marker) and `S/session/SessionModels.kt` (`Outgoing.Binary`); `S/session/ClientMessageValidator.kt`
+(relay decoding, append-only); `S/DeckServer.kt` (frame size only); in `S/companion/DesktopCompanion.kt`
+its marker arguments, its region (`relay: RelayApi`), one line each in `start` / `stop`, the `relay`
+line of `featuresFor`; its own lines in `S/companion/SystemEdges.kt` (`downloads`, `reveal`);
+`ST/dev/E2eHarness.kt` (relay switches only); `A/relay/**`, `A/files/**`, `AT/relay/**`, its
+`when` branch in `A/shell/AppShell.kt`, its line in `A/shell/AppViewModels.kt`, the `relay` /
+`filePicker` lines in `A/CompanionFactory.kt`.
+
+### CLIPBOARD agent (plan items 2 and the clipboard / snippets part of 4)
+
+Clipboard: the AWT `Toolkit` adapter implementing `Clipboard` on `Dispatchers.IO` (text, PNG via
+`ImageIO`, `javaFileListFlavor`, `Unsupported` when headless) plus the macOS JXA history poller
+(os-reader.ts: `clipboardCommand`, `parseClipboardOutput`, concealed types, `MAC_POLL_MS`; Windows
+`WINDOWS_CLIPBOARD_SCRIPT` built and tested, run in phase 7). The history: `ClipboardHistoryStore`
+implementation (settings.json `clipboardHistory` through `loadSettings` / `saveSettings` under
+`JsonDocumentStore.exclusively` with the companion's settings store — TS schema, unknown keys kept;
+items in memory) and the polling service of history.ts (polls only while on and a phone is
+connected, change-count / text dedupe, generation guard, `pasteClip` key previews through the
+`KeyStateHub`, cleared when off; `pasteClipKeys`). `pasteClip` and `{clipboard}` through
+`ActionExecution` (pass the store as `ClipboardHistoryView`, `readCurrent` = `Clipboard.readText`):
+closes **D4**. Snippets: `ProfileEdit.SetSnippet(id?, name, text)` / `RemoveSnippet(id)` ported from
+`TS/snippets/edit.ts` (validation from snippets/config.ts, `snippetUsage` refusing to delete a snippet
+keys use, or as the reference does) + tests. Window: the Clipboard screen — the history switch +
+max items (app/clipboard-model.ts) and the snippet library (list / add / edit / delete, placeholder
+help, name ≤ 32, text ≤ 2000, max 100) as in `app/renderer/clipboard.ts`; view models + tests,
+screenshots. Port `TS/clipboard/{history,os-reader}.test.ts`, `TS/snippets/{config,edit}.test.ts`
+(the parts not ported yet), `app/clipboard-model.test.ts`, the pasteClip / `{clipboard}` cases of
+`TS/server-v14.test.ts` / prepare tests. Exit check: copy on the Mac → the phone's paste key shows the
+preview and pressing it logs the dry-run paste (harness on 7712, temp `MOBIDECK_HOME`).
+
+Owns: `S/clipboard/**` (keep `Clipboard.kt` / `ClipboardHistoryStore.kt` signatures; add members with
+defaults) + its resources, `ST/clipboard/**`, `SF/ClipboardFakes.kt`; `S/deck/KeyPresses.kt`
+(`ActionExecution` preparation); `S/editor/ProfileEdit.kt` + `S/editor/ProfileEdits.kt` (append the
+snippet cases only), new `ST/editor/` test files; in `S/companion/DesktopCompanion.kt` its marker
+arguments, its region (`clipboardHistory: ClipboardHistoryStore`), the `execution = ActionExecution(…)`
+line in `start` and the one in `newLiveKeys`, one line each in `start` / `stop`; its own line in
+`S/companion/SystemEdges.kt` (`clipboard`); `A/clipboard/**`, `AT/clipboard/**`, its `when` branch
+in `A/shell/AppShell.kt`, its line in `A/shell/AppViewModels.kt`, the `clipboardHistory` line in
+`A/CompanionFactory.kt`. The relay reads / writes through the same `Clipboard`: keep `read` /
+`write` working for RELAY-ENDPOINT (it tests with `FakeClipboard`).
+
+### Shared files (append-only, coordinate)
+
+- `S/session/DeckSessions.kt`: constructor parameters only under your marker (always with a
+  default); each agent edits only its own handlers. `ClientMessageValidator.kt`: append only.
+- `S/companion/DesktopCompanion.kt`: arguments under your marker, members in your region; don't
+  reshape `start` / `stop` (one added line each). `CompanionEdges` slots are fixed (FOUNDATION).
+  `S/companion/SystemEdges.kt`: your own edge lines only.
+- `A/CompanionFactory.kt`, `A/shell/AppViewModels.kt`, `A/shell/AppShell.kt`: your own line / branch
+  only. `A/shell/AppDestination.kt` and `A/AppServices.kt` are fixed (FOUNDATION).
+  `AT/screens/ScreensRenderTest.kt`: add tests, don't edit others'.
+- `:shared:protocol` `relay/` and `protocol/fixtures/relay-*`, `mdx1/`: changes go through
+  PROTOCOL.md and both fixture suites (FOUNDATION's; ask before changing a signature).
+- `gradle/libs.versions.toml`, `desktop/server/build.gradle.kts`, `desktopApp/build.gradle.kts`:
+  append only.
+- This plan: each agent ticks its own line below.
+
+### Phase 4 checklist
+
+- [x] FOUNDATION: `RelayWire` / `RelayMessage` / `RelayCodec` / `Mdx1` in `:shared:protocol` with
+      golden fixtures (Kotlin + Node), phone router on it; ports `Clipboard`,
+      `ClipboardHistoryStore`, `FilePicker`, `DownloadsFolder`, `Reveal`, `RelaySessions`,
+      `RelayApi` + fakes; edge / app slots, destinations, merge markers
+- [ ] RELAY-ENDPOINT: relay endpoint (receiver, sender, sessions, limits, MDX1), Transfers screen, file picker
+- [ ] CLIPBOARD: AWT clipboard + JXA poller, history store + service, `pasteClip` (D4), snippet edits, Clipboard screen
 
 ## Remaining to retire Electron
 

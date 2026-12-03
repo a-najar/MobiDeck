@@ -36,6 +36,13 @@ class AppServices(
     val accessibilityBlocks: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     /** Phase 3 STRIP-FOLLOW: the Touch strip preview; default none (an empty, disabled strip). */
     val strip: StripApi = NoStripApi,
+    // Phase 4: each agent wires its own slot in CompanionFactory.kt.
+    /** Phase 4 CLIPBOARD: the history switch + items (memory only); null = not available. */
+    val clipboardHistory: dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryStore? = null,
+    /** Phase 4 RELAY-ENDPOINT: peers, transfers, receive settings; default none. */
+    val relay: dev.youdroid.mobideck.desktop.server.relay.RelayApi = dev.youdroid.mobideck.desktop.server.relay.NoRelayApi(),
+    /** Phase 4 RELAY-ENDPOINT: the native file picker ("Send files…"); null = none (tests). */
+    val filePicker: dev.youdroid.mobideck.desktop.server.files.FilePicker? = null,
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

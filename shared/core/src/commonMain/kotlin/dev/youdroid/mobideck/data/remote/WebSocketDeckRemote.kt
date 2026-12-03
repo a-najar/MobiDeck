@@ -28,7 +28,8 @@ import dev.youdroid.mobideck.domain.remote.PressResult
 import dev.youdroid.mobideck.domain.remote.RelayFrame
 import dev.youdroid.mobideck.domain.remote.RelayLink
 import dev.youdroid.mobideck.domain.remote.RelayListener
-import dev.youdroid.mobideck.data.remote.relay.RelayWire
+import dev.youdroid.mobideck.data.remote.relay.isMdx1
+import dev.youdroid.mobideck.protocol.relay.RelayWire
 import dev.youdroid.mobideck.data.remote.relay.SocketRelayFrame
 import dev.youdroid.mobideck.domain.remote.RemoteProfile
 import dev.youdroid.mobideck.domain.remote.TouchStrip
@@ -175,7 +176,7 @@ class WebSocketDeckRemote(
     private fun onBinary(bytes: ByteString) {
         if (!canRelay) return
         val frame = SocketRelayFrame(bytes)
-        if (RelayWire.startsWithMagic(frame)) relayListener?.onRelayFrame(frame)
+        if (frame.isMdx1()) relayListener?.onRelayFrame(frame)
     }
 
     private var session: Job? = null

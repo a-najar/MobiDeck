@@ -11,6 +11,9 @@ enum class AppDestination(val label: String, val icon: String) {
     Phones("Phones", "phone"),
     Deck("Deck", "grid"),
     Strip("Touch strip", "fn"),
+    // Phase 4: CLIPBOARD owns Clipboard, RELAY-ENDPOINT owns Transfers.
+    Clipboard("Clipboard", "clipboard"),
+    Transfers("Transfers", "share"),
     Settings("Settings", "settings"),
 }
 

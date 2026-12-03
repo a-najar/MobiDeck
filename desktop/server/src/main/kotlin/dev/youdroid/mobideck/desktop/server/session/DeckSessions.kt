@@ -107,6 +107,11 @@ class DeckSessions(
 
     // -- SECURITY --
 
+    // Phase 4 (docs/desktop-compose-plan.md "Phase 4 — division of work"): same rule, own marker only.
+    // -- RELAY-ENDPOINT --
+
+    // -- CLIPBOARD --
+
 ) : SessionHandler {
 
     private class Deck(val config: ProfileConfig, val images: ProfileImages, val wire: ProfileDto, val wireJson: String)

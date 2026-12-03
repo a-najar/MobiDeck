@@ -19,6 +19,9 @@ import {
 import type { WireKeyState } from './protocol.ts';
 import { buildPairingUri, parsePairingUri } from './profiles/pairing-uri.ts';
 import type { PairingLink } from './profiles/pairing-uri.ts';
+import { decodeChunk, encodeChunk } from './relay/codec.ts';
+import { RELAY_MESSAGE_TYPES, parseRelayMessage } from './relay/wire.ts';
+import type { RelayMessageType } from './relay/wire.ts';
 
 const FIXTURES = fileURLToPath(new URL('../../protocol/fixtures/', import.meta.url));
 
@@ -34,6 +37,9 @@ function load(dir: string): Map<string, Record<string, unknown>> {
 const client = load('client-to-server');
 const server = load('server-to-client');
 const pairing = load('pairing-link');
+const relayToComputer = load('relay-to-computer');
+const relayToPhone = load('relay-to-phone');
+const mdx1 = load('mdx1');
 
 describe('golden fixtures: client -> server', () => {
   for (const [file, message] of client) {
@@ -122,6 +128,60 @@ describe('golden fixtures: pairing link', () => {
       const uri = fixture['uri'] as string;
       assert.equal(buildPairingUri(link), uri);
       assert.deepEqual(parsePairingUri(uri), link);
+    });
+  }
+});
+
+// v1.6 relay. relay-to-computer: what a phone sends a computer (parsed by the reference exactly as
+// it stands). relay-to-phone: what a computer sends; the phone forwards it unchanged, except that an
+// offer's `to` becomes `from` (the sending computer), giving the relay-to-computer file of that name.
+describe('golden fixtures: relay', () => {
+  for (const [file, message] of relayToComputer) {
+    it(`relay-to-computer/${file} parses to itself`, () => {
+      assert.deepEqual(parseClientMessage(JSON.stringify(message)), { ok: true, message });
+    });
+  }
+
+  for (const [file, message] of relayToPhone) {
+    it(`relay-to-phone/${file} reaches the receiving computer as the reference parses it`, () => {
+      assert.ok(!('from' in message), 'a computer never sends "from"');
+      if (message['type'] === 'xferOffer') {
+        const received = relayToComputer.get(file);
+        assert.ok(received, `relay-to-computer/${file} is the forwarded form of this offer`);
+        const { to, ...rest } = message;
+        assert.equal(typeof to, 'string');
+        const forwarded = { ...rest, from: received['from'] };
+        assert.deepEqual(forwarded, received);
+        assert.deepEqual(parseRelayMessage('xferOffer', forwarded), { ok: true, message: forwarded });
+        return;
+      }
+      assert.deepEqual(parseRelayMessage(message['type'] as RelayMessageType, message), { ok: true, message });
+    });
+  }
+
+  it('covers every relay message type', () => {
+    const types = new Set([...relayToComputer.values()].map((m) => m['type']));
+    assert.deepEqual([...types].sort(), [...RELAY_MESSAGE_TYPES].sort());
+    const outbound = new Set([...relayToPhone.values()].map((m) => m['type']));
+    assert.deepEqual([...outbound].sort(), ['xferAccept', 'xferCancel', 'xferDone', 'xferEnd', 'xferOffer', 'xferProgress']);
+  });
+});
+
+describe('golden fixtures: MDX1 frames', () => {
+  for (const [file, fixture] of mdx1) {
+    it(`${file} encodes and decodes like the reference`, () => {
+      const frame = Buffer.from(fixture['frame'] as string, 'hex');
+      const decoded = decodeChunk(frame);
+      if ('chunk' in fixture) {
+        const chunk = fixture['chunk'] as { id: string; index: number; offset: number; payload: string };
+        const payload = Buffer.from(chunk.payload, 'hex');
+        assert.equal(encodeChunk(chunk.id, chunk.index, chunk.offset, payload).toString('hex'), fixture['frame']);
+        if (!decoded.ok) assert.fail(decoded.reason);
+        assert.deepEqual({ ...decoded.chunk, payload: decoded.chunk.payload.toString('hex') }, chunk);
+      } else {
+        const error = fixture['error'] as { reason: string; id?: string };
+        assert.deepEqual(decoded, { ok: false, ...error });
+      }
     });
   }
 });

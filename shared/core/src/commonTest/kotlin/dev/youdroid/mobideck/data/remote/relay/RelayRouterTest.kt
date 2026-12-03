@@ -5,6 +5,8 @@ import dev.youdroid.mobideck.domain.remote.RelayFrame
 import dev.youdroid.mobideck.domain.remote.RelayReasons
 import dev.youdroid.mobideck.domain.remote.TransferLabel
 import dev.youdroid.mobideck.domain.remote.TransferPhase
+import dev.youdroid.mobideck.protocol.relay.Mdx1Header
+import dev.youdroid.mobideck.protocol.relay.RelayWire
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -149,12 +151,12 @@ class RelayRouterTest {
     @Test
     fun `the binary header gives transfer id and file index and offset`() {
         val frame = chunk(Uuid.parse(id), index = 3, offset = 5_000_000_000L, payload = 10)
-        val header = RelayWire.header(frame)!!
-        assertEquals(ChunkHeader(id, 3, 5_000_000_000L, 10), header)
+        val header = frame.mdx1Header()!!
+        assertEquals(Mdx1Header(id, 3, 5_000_000_000L, 10), header)
 
-        assertNull(RelayWire.header(chunk(Uuid.parse(id), 0, 0, payload = 0))) // no payload
-        assertNull(RelayWire.header(chunk(Uuid.parse(id), 0, 0, payload = RelayWire.MAX_PAYLOAD_BYTES + 1)))
-        assertNull(RelayWire.header(BytesFrame(byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + ByteArray(40)))) // a JPEG
+        assertNull(chunk(Uuid.parse(id), 0, 0, payload = 0).mdx1Header()) // no payload
+        assertNull(chunk(Uuid.parse(id), 0, 0, payload = RelayWire.MAX_PAYLOAD_BYTES + 1).mdx1Header())
+        assertNull(BytesFrame(byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + ByteArray(40)).mdx1Header()) // a JPEG
     }
 
     @Test

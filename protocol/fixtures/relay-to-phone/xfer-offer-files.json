@@ -1,0 +1,17 @@
+{
+  "type": "xferOffer",
+  "id": "0f8e4a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b",
+  "to": "b1d0c0de-0000-4000-8000-000000000001",
+  "purpose": "files",
+  "files": [
+    {
+      "path": "Photos/beach.jpg",
+      "size": 2500000
+    },
+    {
+      "path": "Photos/notes/trip.txt",
+      "size": 0
+    }
+  ],
+  "total": 2500000
+}

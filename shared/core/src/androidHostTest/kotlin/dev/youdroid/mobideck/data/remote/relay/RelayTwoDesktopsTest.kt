@@ -5,6 +5,7 @@ import dev.youdroid.mobideck.domain.remote.ComputerConnections
 import dev.youdroid.mobideck.domain.remote.ConnectionState
 import dev.youdroid.mobideck.domain.remote.DesktopEndpoint
 import dev.youdroid.mobideck.domain.remote.TransferPhase
+import dev.youdroid.mobideck.protocol.relay.RelayWire
 import dev.youdroid.mobideck.data.remote.TestTransport
 import dev.youdroid.mobideck.testing.InMemoryKeyImageCache
 import dev.youdroid.mobideck.testing.InMemoryPairingStore

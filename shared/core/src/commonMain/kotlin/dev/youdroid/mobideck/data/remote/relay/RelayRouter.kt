@@ -8,6 +8,7 @@ import dev.youdroid.mobideck.domain.remote.RelayTransfer
 import dev.youdroid.mobideck.domain.remote.TransferLabel
 import dev.youdroid.mobideck.domain.remote.TransferPhase
 import dev.youdroid.mobideck.domain.remote.TransferPurpose
+import dev.youdroid.mobideck.protocol.relay.RelayWire
 import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -89,7 +90,7 @@ internal class RelayRouter(
     /** A data chunk: forwarded unchanged to the receiver of its transfer, or dropped. */
     fun onFrame(fromServerId: String, frame: RelayFrame) {
         if (fromServerId !in peers) return
-        val header = RelayWire.header(frame) ?: return
+        val header = frame.mdx1Header() ?: return
         val transfer = running[header.transferId] ?: return
         if (transfer.senderId != fromServerId || transfer.phase != TransferPhase.Sending) return
         if (transfer.receiverId !in peers) return

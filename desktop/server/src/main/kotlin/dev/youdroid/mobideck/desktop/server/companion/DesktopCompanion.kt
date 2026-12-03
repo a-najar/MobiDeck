@@ -140,6 +140,15 @@ class CompanionEdges(
     val levelControl: LevelControl = NoLevelControl,
     /** Phase 3 (STRIP-FOLLOW): the frontmost-app watcher; null = unsupported (no app region, no follow). */
     val frontmostApp: FrontmostApp? = null,
+    // Phase 4: each agent wires its own edge in `systemEdges` and the desktop app's factory.
+    /** Phase 4 (CLIPBOARD, used by RELAY-ENDPOINT too): the OS clipboard; default none, so tests never touch the real one. */
+    val clipboard: dev.youdroid.mobideck.desktop.server.clipboard.Clipboard = dev.youdroid.mobideck.desktop.server.clipboard.NoClipboard,
+    /** Phase 4 (RELAY-ENDPOINT): the native file picker for `sendFiles`; null = headless (needs the MobiDeck app). */
+    val filePicker: dev.youdroid.mobideck.desktop.server.files.FilePicker? = null,
+    /** Phase 4 (RELAY-ENDPOINT): where received files land; null = receiving files is unsupported (tests pass `TempDownloadsFolder`). */
+    val downloads: dev.youdroid.mobideck.desktop.server.files.DownloadsFolder? = null,
+    /** Phase 4 (RELAY-ENDPOINT): "Show in Finder / Explorer"; null = not offered. */
+    val reveal: dev.youdroid.mobideck.desktop.server.files.Reveal? = null,
 )
 
 /** The files in the data folder. Defaults: the real files in [ServerConfig.home]. */
@@ -424,6 +433,11 @@ class DesktopCompanion(
             // -- REMOTE-INPUT --
 
             // -- SECURITY --
+
+            // Phase 4: each agent adds its arguments only under its own marker.
+            // -- RELAY-ENDPOINT --
+
+            // -- CLIPBOARD --
 
         )
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
@@ -773,6 +787,16 @@ class DesktopCompanion(
     private val mutablePairingPausedUntil = MutableStateFlow<Long?>(null)
 
     override val pairingPausedUntil: StateFlow<Long?> = mutablePairingPausedUntil.asStateFlow()
+
+    // endregion
+
+    // ---- Phase 4: each agent adds its members only in its own region below. ----
+
+    // region RELAY-ENDPOINT
+
+    // endregion
+
+    // region CLIPBOARD
 
     // endregion
 

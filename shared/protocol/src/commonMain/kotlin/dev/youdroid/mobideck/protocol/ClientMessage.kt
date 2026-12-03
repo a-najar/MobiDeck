@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * Phone → desktop messages (PROTOCOL.md). v1.6 relay messages (`peers`, `clipRequest`, `xfer*`) are
- * not modelled here yet: they travel as raw JSON (see `:shared:core` `RelayWire`).
+ * typed separately in `relay/` (`RelayMessage`, `RelayCodec`, `RelayWire`, `Mdx1`).
  */
 @Serializable
 sealed interface ClientMessage {
