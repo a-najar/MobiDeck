@@ -182,16 +182,19 @@ final class MobiDeckCameraDeviceSource: NSObject, CMIOExtensionDeviceSource {
     func startStreaming() {
         let (demand, startTimer): (DemandMessage, Bool) = lock.locked {
             streamingCounter += 1
-            return (currentDemandLocked(), timer == nil)
+            return (currentDemandLocked(), self.timer == nil)
         }
         server.updateDemand(demand)
         guard startTimer else { return }
 
-        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: timerQueue)
-        timer.schedule(deadline: .now(), repeating: 1.0 / Double(CameraFormat.frameRate), leeway: .milliseconds(1))
-        timer.setEventHandler { [weak self] in self?.tick() }
-        lock.locked { self.timer = timer }
-        timer.resume()
+        // Not named `timer`: a local declared after the closure above that reads the `timer` property is
+        // "captured before it is declared" for Swift 6.2 (Xcode 26), which resolves the name to the local.
+        let frameTimer = DispatchSource.makeTimerSource(flags: .strict, queue: timerQueue)
+        frameTimer.schedule(deadline: .now(), repeating: 1.0 / Double(CameraFormat.frameRate),
+                            leeway: .milliseconds(1))
+        frameTimer.setEventHandler { [weak self] in self?.tick() }
+        lock.locked { self.timer = frameTimer }
+        frameTimer.resume()
     }
 
     func stopStreaming() {

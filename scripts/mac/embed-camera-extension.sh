@@ -42,6 +42,8 @@ log "building $EXT_ID (CODE_SIGNING_ALLOWED=NO)…"
 if ! xcodebuild -project "$ROOT/mac-camera/MobiDeckCamera.xcodeproj" -target MobiDeckCameraExtension \
     -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     SYMROOT="$WORK/sym" OBJROOT="$WORK/obj" build >"$WORK/xcodebuild.log" 2>&1; then
+  # The compiler's diagnostics come long before the tail; print them first so a CI log shows the cause.
+  grep -E '(error|fatal error): ' "$WORK/xcodebuild.log" | sort -u | head -40 >&2 || true
   tail -20 "$WORK/xcodebuild.log" >&2
   log "the Camera Extension did not build (full log: $WORK/xcodebuild.log)." >&2
   exit 3
