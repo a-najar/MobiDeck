@@ -1,0 +1,15 @@
+<!-- PACKAGING (phase 6): raw key / value pairs for the app's Info.plist dict. build.gradle.kts joins
+     packaging/macos/info-plist/*.xml in name order into infoPlist.extraKeysRawXml; each key lives in one
+     file only (AT/packaging/InfoPlistFragmentsTest). Wording as in the Electron companion's package.json. -->
+<key>LSUIElement</key>
+<true/>
+<key>NSAppleEventsUsageDescription</key>
+<string>MobiDeck sends the keystrokes and media commands you assign to your phone's keys to other apps.</string>
+<key>NSLocalNetworkUsageDescription</key>
+<string>MobiDeck announces this computer on your local network so the MobiDeck app on your phone can find it under Nearby computers.</string>
+<key>NSBonjourServices</key>
+<array>
+    <string>_mobideck._tcp</string>
+</array>
+<key>NSCameraUsageDescription</key>
+<string>MobiDeck hosts the MobiDeck Camera extension, which shows your phone's camera as a webcam in other apps.</string>

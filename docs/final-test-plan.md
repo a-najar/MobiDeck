@@ -93,3 +93,37 @@ and window content are headless renders (`desktopApp/build/screens/webcam-*.png`
 Covered without permissions: the MJPEG server's head deadline, pending-connection cap, cross-site
 403 and close racing accepts on ephemeral ports; the window's staleness, clear vs. decode and
 bitmap reuse in unit tests; the e2e re-check on the Android emulator (`build/desktop-p5-final-*`).
+
+### Phase 6 — PACKAGING (DMG, Info.plist, JVM options, AppCDS, notarization)
+
+Build with `scripts/package-mac.sh` (ad-hoc) or
+`CSC_NAME="Developer ID Application: …" scripts/package-mac.sh --notarize` (needs `scripts/mac/sign-app.sh`).
+
+- [ ] **Install from the DMG on a clean user account.** Open
+      `desktopApp/build/packaging/dmg/MobiDeck-Beta-<v>-arm64.dmg`: "MobiDeck Beta" and an Applications
+      link, the MobiDeck icon; drag it over, eject, launch from /Applications. No Dock icon
+      (LSUIElement), the tray icon appears, "Show window" opens the window; the Electron "MobiDeck"
+      keeps running next to it (other bundle ID, 7711 vs 7710).
+- [ ] **First-run prompts carry the usage strings**: Local Network ("…announces this computer on your
+      local network…") when a phone first discovers it; Automation (Apple Events) on the first media /
+      keystroke key; Camera, if macOS asks the extension host.
+- [ ] **Gatekeeper with a Developer ID build**: `--notarize` with `NOTARY_KEYCHAIN_PROFILE` (or
+      `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD`) ends with "notarized and stapled"
+      for the .app and the DMG; `spctl -a -vv -t install <dmg>` and `spctl -a -vv <app>` say
+      "Notarized Developer ID"; the app opens on another Mac without the "unidentified developer"
+      alert, also offline (stapled ticket). Agents never run it (the user's identity).
+- [ ] **AppCDS after a real install**: with a temp `MOBIDECK_HOME`,
+      `JAVA_TOOL_OPTIONS=-Xlog:cds "/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" --headless help`
+      shows no "different version" / "mismatch" warning (checked here from the mounted DMG only, not
+      after a Finder copy).
+- [ ] **The windowed app with the packaged JVM options**: open the window, every section and the
+      webcam window; no "restricted method" warnings for the app in Console (D20).
+- [ ] **`-Xmx768m` against a 64 MiB relay clipboard transfer** (D26): send a 64 MiB clipboard item to
+      the packaged beta while its webcam window shows the phone; no OutOfMemoryError in the log, the
+      memory in Activity Monitor settles afterwards.
+
+Covered without permissions (PACKAGING, 2026-12-03): `scripts/package-mac.sh` ad-hoc end to end (app
+166 MB, DMG 71 MB); `scripts/check-mac-bundle.sh --run` on the built app (Info.plist keys, `.cfg`
+options, runtime modules, `codesign --verify --deep --strict`, the headless start listening on 7712
+in 0.39 s with no osascript child); the DMG mounted `-nobrowse` inside the build folder (signature
+valid, AppCDS mapped from there); never registered with LaunchServices; `notarize-mac.sh --plan` only.
