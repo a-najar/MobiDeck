@@ -23,11 +23,12 @@ import dev.youdroid.mobideck.desktop.server.settings.StoreSettingsApi
 internal data class AppLaunchOptions(val port: Int, val dryRun: Boolean) {
     companion object {
         /**
-         * `MOBIDECK_PORT` (default [ServerConfig.DEV_PORT] while the Electron app owns 7710) and
-         * `MOBIDECK_DRY_RUN=1` (log key actions instead of running them; for development).
+         * `MOBIDECK_PORT` (default [defaultPort]: the release channel's — [ServerConfig.DEV_PORT] for the
+         * beta while the Electron app owns 7710) and `MOBIDECK_DRY_RUN=1` (log key actions instead of
+         * running them; for development).
          */
-        fun from(env: (String) -> String? = System::getenv): AppLaunchOptions = AppLaunchOptions(
-            port = env("MOBIDECK_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1..MAX_PORT } ?: ServerConfig.DEV_PORT,
+        fun from(defaultPort: Int = ServerConfig.DEV_PORT, env: (String) -> String? = System::getenv): AppLaunchOptions = AppLaunchOptions(
+            port = env("MOBIDECK_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1..MAX_PORT } ?: defaultPort,
             dryRun = env("MOBIDECK_DRY_RUN")?.trim() == "1",
         )
 
@@ -41,7 +42,7 @@ internal data class AppLaunchOptions(val port: Int, val dryRun: Boolean) {
  * or walks processes: that happens on the first `start` / `load`, off the UI thread (D6).
 
  */
-internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from()): AppServices {
+internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from(), build: BuildInfo = BuildInfo.DEV): AppServices {
     val config = ServerConfig(port = options.port)
     val picker = dev.youdroid.mobideck.desktop.app.files.AwtFilePicker() // RELAY-ENDPOINT
     val edges = systemEdges(dryRun = options.dryRun, logger = ServerLogger.STDOUT, filePicker = picker)
@@ -71,6 +72,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         filePicker = picker,
         clipboardHistory = companion.clipboardHistory, // CLIPBOARD (phase 4)
         webcam = companion.webcam, // phase 5 (CAMERA-CORE implements it, WEBCAM-UI shows it)
+        build = build, // phase 6 FOUNDATION
         copyText = { text -> edges.clipboard.write(dev.youdroid.mobideck.desktop.server.clipboard.ClipContent.Text(text)) == dev.youdroid.mobideck.desktop.server.clipboard.ClipboardWrite.Written },
     )
 }

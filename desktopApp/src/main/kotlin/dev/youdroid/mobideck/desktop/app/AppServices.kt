@@ -48,6 +48,12 @@ class AppServices(
     val webcam: dev.youdroid.mobideck.desktop.server.camera.WebcamApi = dev.youdroid.mobideck.desktop.server.camera.NoWebcamApi,
     /** Phase 5 (the Webcam card's "Copy URL"): puts text on the OS clipboard, off the UI thread; true when written. Default: nothing copied. */
     val copyText: suspend (String) -> Boolean = { false },
+    // Phase 6: FOUNDATION's slots; each agent wires its own in CompanionFactory.kt and appends new slots below.
+    /** Phase 6: the release channel and version this build was packaged as. */
+    val build: BuildInfo = BuildInfo.DEV,
+    /** Phase 6 SIGNING-EXTENSION: the embedded Camera Extension's activation (the Webcam card); default unsupported. */
+    val systemExtension: dev.youdroid.mobideck.desktop.server.camera.SystemExtensionActivator =
+        dev.youdroid.mobideck.desktop.server.camera.NoSystemExtensionActivator(),
 )
 
 /** No strip service (tests that don't need one): an empty preview, nothing to hold. */

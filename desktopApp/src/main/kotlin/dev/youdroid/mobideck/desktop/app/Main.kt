@@ -13,6 +13,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
+import dev.youdroid.mobideck.desktop.server.CliCommand
+import dev.youdroid.mobideck.desktop.server.printUsage
+import dev.youdroid.mobideck.desktop.server.runHeadless
+import dev.youdroid.mobideck.desktop.server.usage
 import dev.youdroid.mobideck.desktop.app.shell.AppShell
 import dev.youdroid.mobideck.desktop.app.shell.AppViewModels
 import dev.youdroid.mobideck.desktop.app.tray.DeckTray
@@ -27,15 +31,39 @@ import java.awt.Dimension
 /**
  * Tray app: the companion starts with the app; the window has a section rail (Status, Phones, Deck,
  * Settings). Closing the window keeps the companion running in the tray (like the Electron app).
+ * Phase 6: `--headless start [--port N] [--dry-run]` runs only the companion ([AppLaunch]); the
+ * login item's `--at-login` starts in the tray without the window.
  */
-fun main() {
-    val services = createAppServices()
+fun main(args: Array<String>) {
+    val build = BuildInfo.load()
+    when (val launch = AppLaunch.parse(args.toList(), build.channel)) {
+        is AppLaunch.Headless -> runHeadlessApp(launch.command, build)
+        is AppLaunch.Windowed -> runWindowed(launch, build)
+    }
+}
+
+/** No window, tray or AWT: the bundle's companion alone, until SIGTERM / Ctrl-C. */
+private fun runHeadlessApp(command: CliCommand, build: BuildInfo) {
+    System.setProperty("java.awt.headless", "true") // before anything can touch AWT
+    val program = "${build.channel.appName} ${AppLaunch.HEADLESS_FLAG}"
+    when (command) {
+        is CliCommand.Start -> {
+            println("${build.channel.appName} ${build.version} (${build.channel.id}) headless")
+            runHeadless(command, program)
+        }
+        is CliCommand.Usage -> printUsage(command, program, usage(program, build.channel.defaultPort))
+    }
+}
+
+private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
+    val services = createAppServices(launch.options, build)
     val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val viewModels = AppViewModels(services, uiScope)
     viewModels.start()
 
     application {
-        var windowVisible by remember { mutableStateOf(true) }
+        // Launched at login: tray only (the reference's hidden start); "Show window" opens it.
+        var windowVisible by remember { mutableStateOf(!launch.trayOnly) }
         // Hoisted so "Show window" can also un-minimise it and bring it to the front.
         val windowState = rememberWindowState(size = DpSize(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp))
         var showRequests by remember { mutableIntStateOf(0) }

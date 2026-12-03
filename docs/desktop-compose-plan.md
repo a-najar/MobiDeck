@@ -59,6 +59,7 @@ Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:p
 | Phase 4: `FilePicker`, `DownloadsFolder`, `Reveal` | `files` | `ScriptedFilePicker`, `TempDownloadsFolder`, `RecordingReveal` (`RelayFakes.kt`) |
 | Phase 4: `RelaySessions` + `PhoneRelayLink` (session seam), `RelayApi` (window) | `relay` | `RecordingRelaySessions`, `RecordingPhoneRelayLink`, `FakeRelayApi` (`RelayFakes.kt`) |
 | Phase 5: `CameraService` / `CameraFeed`, `CameraExtensionLink`, `MjpegServer` + `MjpegServerStarter`, `CameraEdges`, `WebcamApi` (window) | `camera` | `FakeCameraFeed`, `FakeCameraExtensionLink`, `FakeCameraExtension` (loopback TCP), `FakeWebcamApi` (`CameraFakes.kt`) |
+| Phase 6: `ReleaseChannel` (root), `LoginItem.status()` / `LoginItemStatus` (`settings`), `SystemExtensionActivator` (`camera`) | root, `settings`, `camera` | `FakeLoginItem` (`SettingsFakes.kt`), `NoSystemExtensionActivator` (main), `FakeSystemExtensionActivator` (`PackagingFakes.kt`) |
 
 Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
 against it in parallel); adding a member with a default is fine.
@@ -1138,7 +1139,8 @@ Branch `feat/mobideck-desktop-p6` off `feat/mobideck-desktop-p5`. Reference:
 `desktop-companion/electron-builder*`, `desktop-companion/build/**` (entitlements, the Camera
 Extension embedding and its install flow), `desktop-companion/src/login-item*`.
 
-1. jpackage DMG of `:desktopApp` (bundle id `dev.youdroid.mobideck.beta` first, so it runs next to
+1. jpackage DMG of `:desktopApp` (bundle id `dev.youdroid.mobideck.companion.beta` first — see the
+   FOUNDATION decision below — so it runs next to
    the shipping Electron app on dev ports), JVM args `--enable-native-access=ALL-UNNAMED` (D20) and
    an `-Xmx` sized for a 64 MiB relay transfer (D26) plus the webcam window.
 2. Hardened runtime + entitlements (network client/server, camera usage strings for the extension
@@ -1149,6 +1151,154 @@ Extension embedding and its install flow), `desktop-companion/src/login-item*`.
 4. Start at login from the bundle (LaunchAgent / `SMAppService`), tray-only start.
 5. Beta checks from `final-test-plan.md` on the user's Mac, then the switch: port 7710 and the real
    bundle id, the Electron app retired from the release channel (code stays until phase 7).
+
+## Phase 6 — division of work
+
+Branch `feat/mobideck-desktop-p6`. FOUNDATION (done) added the seams below; three agents start from
+that commit in parallel worktrees and merge back with `chore(mobideck): merge <branch>`.
+Abbreviations as before (`S`, `ST`, `SF` = `desktop/server/src/{main,test,testFixtures}/kotlin/dev/youdroid/mobideck/desktop/server`,
+`A`, `AT` = `desktopApp/src/{main,test}/kotlin/dev/youdroid/mobideck/desktop/app`, `TS` = `desktop-companion/src`,
+`APP` = `desktop-companion/app`, `PK` = `desktopApp/packaging/macos`).
+
+### What FOUNDATION built
+
+| Seam | File | Fake / stand-in |
+|---|---|---|
+| `ReleaseChannel` (`Beta` = "MobiDeck Beta" / `dev.youdroid.mobideck.companion.beta` / 7711, `Stable` = "MobiDeck" / `dev.youdroid.mobideck.companion` / 7710; `id`, `appName`, `bundleId`, `defaultPort`, `loginItemLabel` = `<bundleId>.login`, `fromId`, `DEFAULT` = Beta); `ServerConfig.PROTOCOL_PORT` = 7710 | `S/ReleaseChannel.kt`, `S/ServerConfig.kt` | — |
+| Build-time channel: Gradle `-Pmobideck.channel=beta\|stable` (default beta; anything else fails the build), `-Pmobideck.version` (default 1.0.0) → `packageName`, `bundleID`, `packageVersion` and the generated `build-info.properties` (`generateBuildInfo`, on the main resources) → `BuildInfo(channel, version)` (`load()`, `parse`, `DEV`) | `desktopApp/build.gradle.kts`, `A/BuildInfo.kt` | `BuildInfo.DEV`; `AT/BuildInfoTest` checks the Gradle copy of the channel values against `ReleaseChannel` |
+| Bundle ID decision: the plan said `dev.youdroid.mobideck.beta`; the build file already had `dev.youdroid.mobideck.companion.beta` and the beta LaunchAgent label (`dev.youdroid.mobideck.companion.beta.login`) derives from it, so **`dev.youdroid.mobideck.companion.beta` stays** (= stable ID + `.beta`) | — | — |
+| Launch modes: `AppLaunch.parse(args, channel, env)` → `Windowed(options, trayOnly)` / `Headless(CliCommand)`; `--headless start [--port N] [--dry-run]` runs the companion with no window, tray or AWT (`java.awt.headless` set first); `--at-login` = tray only (`Main.kt` starts with the window hidden); `AppLaunchOptions.from(defaultPort = channel.defaultPort, env)` (`MOBIDECK_PORT` still wins) | `A/AppLaunch.kt`, `A/Main.kt`, `A/CompanionFactory.kt` | `AT/AppLaunchTest` |
+| Server CLI reuse: `runHeadless(command, program)`, `printUsage(command, program, usage)`, `usage(program, defaultPort)`, `parseCli(args, defaultPort = DEV_PORT)` | `S/Main.kt` | `ST/Phase6SeamsTest` |
+| `LoginItem.status(): LoginItemStatus` (default from `isEnabled()`), `LoginItemStatus` (`Enabled`, `Disabled`, `RequiresApproval` = SMAppService `.requiresApproval`, `Unavailable(reason)`); the stand-ins answer `Unavailable` | `S/settings/SettingsApi.kt`, `S/settings/LaunchAgentLoginItem.kt` | `SF/SettingsFakes.kt` `FakeLoginItem(on, approvalNeeded, unavailable, failure)` + `changes` |
+| `SystemExtensionActivator` (`status: StateFlow<SystemExtensionStatus>`, `suspend refresh()`, `suspend activate()`, `suspend openApprovalSettings()`), `SystemExtensionStatus` (`Unsupported(reason)`, `Unknown`, `NotInstalled`, `Activating`, `NeedsApproval`, `Active`, `RestartRequired`, `Failed(message)`) | `S/camera/SystemExtension.kt` | `NoSystemExtensionActivator()` (main: Unsupported); `SF/PackagingFakes.kt` `FakeSystemExtensionActivator(initial, afterActivate)` (`approve()`, `activations`, `refreshes`, `approvalSettingsOpened`) |
+| App slots: `AppServices.build` (wired), `AppServices.systemExtension` (default `NoSystemExtensionActivator()`) | `A/AppServices.kt` | — |
+| Packaging skeleton: `outputBaseDir` = `desktopApp/build/packaging` (app image at `build/packaging/main/app/<Name>.app`); `markBuildNoIndex` writes `.metadata_never_index` into `desktopApp/build/` and `build/packaging/` before every `create*Distributable` / `create*RuntimeImage` / `package*` / `run*Distributable` task; `-Pmobideck.jdk=<JDK home>` picks the JDK jpackage / jlink come from (Android Studio's JBR has no jpackage) | `desktopApp/build.gradle.kts` | — |
+
+Measured on the FOUNDATION skeleton (nothing tuned: full JDK 17 runtime, no jlink module list, no
+CDS): `createDistributable` with `-Pmobideck.jdk=$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.18/Contents/Home`
+→ `MobiDeck Beta.app` **134 MB**; `--headless start --port 7712 --dry-run` prints "listening" **2.1 s**
+after exec; SIGTERM stops it cleanly; `--headless bogus` → usage, exit 2.
+
+Rules for every phase-6 agent (on top of the ground rules):
+- **Never install or register a build.** Nothing into /Applications; never `open` a built `.app`
+  or double-click it (LaunchServices would register a second "MobiDeck Beta" / "MobiDeck"); run the
+  bundle's executable directly and only headless. After any run:
+  `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u <app>`.
+- **The headless check** (the only way an agent runs the bundle):
+  `MOBIDECK_HOME=<temp> MOBIDECK_CAMERA_PORT=7721 MOBIDECK_WEBCAM_HTTP_PORT=7722 "<app>/Contents/MacOS/MobiDeck Beta" --headless start --port 7712 --dry-run`.
+  The camera env keeps it off the real Camera Extension (7719) and the user's OBS stream (7720); it
+  still advertises over mDNS like `mobideck-server` (the name may get a "(2)").
+- **Never** submit an `OSSystemExtensionRequest`, run `systemextensionsctl` with anything but
+  `list`, call `SMAppService.register`/`unregister`, write `~/Library/LaunchAgents`, or open System
+  Settings on this Mac. Real behaviour goes to `docs/final-test-plan.md` for the user.
+- **Stable channel**: `-Pmobideck.channel=stable` may be used for `generateBuildInfo` / unit checks
+  only — never packaged, never run (its bundle ID is the installed Electron app's, its port 7710).
+- Notarization and Developer ID signing are scripts only: never run them (they need the user's
+  identity). Ad-hoc signing (`codesign -s -`) of build outputs is fine.
+- JDK for packaging: Corretto 17 above (the only local JDK with jpackage). Do not install another
+  JDK without the user; `--enable-native-access=ALL-UNNAMED` is accepted by 17, AppCDS on 17 means
+  `-XX:ArchiveClassesAtExit` at build time + `-XX:SharedArchiveFile` at run time.
+
+**The packaging pipeline** (the contract between the three agents; `scripts/package-mac.sh` runs it):
+1. `./gradlew :desktopApp:createDistributable -Pmobideck.channel=beta -Pmobideck.version=$V -Pmobideck.jdk=$MOBIDECK_JDK`
+   → `desktopApp/build/packaging/main/app/MobiDeck Beta.app` (Compose signing off).
+2. `scripts/mac/embed-login-helper.sh "$APP"` (LOGIN-SWITCH) — skipped while missing.
+3. `scripts/mac/embed-camera-extension.sh "$APP"` (SIGNING-EXTENSION) — skipped while missing or
+   when the extension can't be built.
+4. `scripts/mac/sign-app.sh "$APP"` (SIGNING-EXTENSION): inside-out codesign with hardened runtime
+   and `PK/entitlements*.plist`; identity `CSC_NAME`, else ad-hoc `-`. While missing, PACKAGING's
+   script ad-hoc signs with `codesign --force --deep -s -`.
+5. DMG (PACKAGING) into `desktopApp/build/packaging/dmg/` (jpackage `--app-image` or `hdiutil`, signed
+   with the same identity when one is given); `scripts/notarize-mac.sh <dmg>` afterwards (not run).
+Each embed / sign script takes the `.app` path as its only argument, is idempotent, exits non-zero on
+failure and writes nothing outside the `.app` and `desktopApp/build/`.
+
+Info.plist keys come from fragments so no two agents edit one string: PACKAGING sets
+`infoPlist.extraKeysRawXml` to the concatenation of `PK/info-plist/*.xml` (sorted) and owns
+`PK/info-plist/10-packaging.xml` (LSUIElement, NSAppleEventsUsageDescription,
+NSLocalNetworkUsageDescription, NSBonjourServices `_mobideck._tcp`, NSCameraUsageDescription);
+SIGNING-EXTENSION owns `PK/info-plist/20-camera-extension.xml` (e.g. `NSSystemExtensionUsageDescription`),
+LOGIN-SWITCH owns `PK/info-plist/30-login.xml` (if it needs any key).
+
+### PACKAGING agent (plan item 1)
+
+Owns: `scripts/package-mac.sh`, `scripts/notarize-mac.sh`, `PK/info-plist/10-packaging.xml`, the
+`// ---- PACKAGING ----` block appended to `desktopApp/build.gradle.kts` (`jvmArgs`
+`--enable-native-access=ALL-UNNAMED` + an `-Xmx` sized for a 64 MiB relay transfer and the webcam
+window (D20, D26), `modules(...)` from `jdeps` / `suggestRuntimeModules`, `macOS { iconFile, dockName,
+minimumSystemVersion, infoPlist { extraKeysRawXml } }`, AppCDS, the icon from
+`desktop-companion/assets/icon.icns` — referenced, never copied), a bundle check (e.g.
+`scripts/check-mac-bundle.sh`: Info.plist keys, LSUIElement, bundle ID per channel, launcher JVM
+options, no file outside the bundle) and its tests under `AT/packaging/`. Measures and records DMG
+size, app size and cold start of the headless mode (before / after jlink + CDS).
+
+### SIGNING-EXTENSION agent (plan items 2 and 3)
+
+Owns: `PK/entitlements.plist` (+ an ad-hoc variant if needed: network client/server, camera,
+Apple Events, `cs.allow-jit`, `cs.allow-unsigned-executable-memory`, `cs.disable-library-validation`
+only if the JRE needs it), `scripts/mac/sign-app.sh` (codesign of every dylib / jnilib / executable
+inside-out — JRE `lib/**`, native libs extracted from jars if any, helpers, the extension — then the
+app; reference `desktop-companion/build/entitlements*.plist` and `desktop-companion/scripts/dist.ts`),
+`scripts/mac/embed-camera-extension.sh` (builds mac-camera with `xcodebuild … CODE_SIGNING_ALLOWED=NO`
+for structure checks, copies the `.systemextension` into `Contents/Library/SystemExtensions/`),
+`PK/helpers/SystemExtensionHelper/` (tiny Swift CLI bundled in `Contents/MacOS/`, or JNA — your
+choice; port `mac-camera/MobiDeckCamera/ExtensionManager.swift`), `PK/info-plist/20-camera-extension.xml`,
+`S/camera/MacSystemExtensionActivator.kt` (+ pure status parsing) and its tests in `ST/camera/`,
+fakes appended to `SF/PackagingFakes.kt`, the extension row on the Webcam card (`A/webcam/WebcamCard.kt`,
+`WebcamViewModel.kt`, `WebcamModel.kt` and their tests / screenshots: Not installed → "Install",
+Needs approval → "Open System Settings", Active, Failed with the message, Unsupported hidden or
+explained), one line in `A/CompanionFactory.kt` (`systemExtension = …`), the `// ---- SIGNING-EXTENSION ----`
+block in `desktopApp/build.gradle.kts` (only if it needs Gradle). Decide and document: the extension's
+bundle ID (today `dev.youdroid.mobideck.camera.extension` inside the separate `MobiDeckCamera.app`,
+`dev.youdroid.mobideck.camera`) — whether it must move under the companion's ID / team, and what
+happens when both the Electron-era host and MobiDeck Beta carry the same extension (replacement
+delegate). An ad-hoc build cannot activate a system extension: the card says so (Failed /
+Unsupported), never a silent no-op.
+
+### LOGIN-SWITCH agent (plan items 4 and 5 prep)
+
+Owns: `S/settings/LaunchAgentLoginItem.kt` (label from `ReleaseChannel.loginItemLabel`, `open -a <app>
+--args --at-login`), new `S/settings/SmAppServiceLoginItem.kt` + a factory with the LaunchAgent
+fallback, `PK/helpers/LoginItemHelper/` + `scripts/mac/embed-login-helper.sh`,
+`PK/info-plist/30-login.xml`, the Settings row (`A/settings/*`: `RequiresApproval` → "Allow in System
+Settings", `Unavailable` → reason; the stub toggle becomes real), the tray-only start (`A/Main.kt`,
+`A/AppLaunch.kt` — e.g. `SMAppService.agent(plistName:)` with a bundled LaunchAgent plist whose
+arguments carry `--at-login`, since `SMAppService.mainApp` launches without arguments), the first-run
+migration note (new `A/migration/` + `S/migration/`: the Electron app's files in `~/.mobideck` found,
+shown once; any "seen" flag keeps the TS schema / unknown keys or lives in its own file), the
+stable-channel checks (`-Pmobideck.channel=stable` → 7710 + `dev.youdroid.mobideck.companion`, unit
+level only), `docs/switch-over.md` (beta side by side → stable switch → Electron removed from the
+release channel), the `loginItem = …` line in `A/CompanionFactory.kt`, tests with fakes and a temp
+LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.kt`.
+
+### Shared files (append-only, coordinate)
+
+- FOUNDATION's, members with defaults only (a signature change needs the other two agents):
+  `S/ReleaseChannel.kt`, `S/camera/SystemExtension.kt`, `S/settings/SettingsApi.kt`
+  (`LoginItem`, `LoginItemStatus`; `DesktopSettings` may gain a defaulted member), `S/Main.kt`, `A/BuildInfo.kt`.
+- `desktopApp/build.gradle.kts`: FOUNDATION's block is fixed; each agent appends its own
+  `// ---- <AGENT> ----` block at the end (`compose.desktop { application { nativeDistributions { … } } }`
+  can be re-opened). PACKAGING alone sets `jvmArgs`, `modules`, `infoPlist`, icon, `packageVersion`.
+- `A/AppServices.kt`: append slots with defaults. `A/CompanionFactory.kt`: each agent its own line.
+- `SF/PackagingFakes.kt`, `SF/SettingsFakes.kt`: append under `// ---- <AGENT> ----`.
+- `docs/final-test-plan.md`: each agent appends its hand checks (real signing, notarization, the
+  extension approval, login at a real login, the DMG on a clean account) under its own heading.
+- `gradle/libs.versions.toml`: append only. `desktop-companion/`: untouched (`npm test` stays green).
+- This plan: each agent ticks its own line below.
+
+### Phase 6 checklist
+
+- [x] FOUNDATION: `ReleaseChannel` + build-time channel / version (`generateBuildInfo`, `BuildInfo`),
+      packaging skeleton under a never-indexed `build/packaging`, `--headless` / `--at-login` launch
+      modes, `LoginItemStatus`, `SystemExtensionActivator` + fakes, app slots, this division
+- [ ] PACKAGING: DMG, Info.plist, JVM args, jlink, AppCDS, icon, version, package / notarize scripts,
+      size and cold-start numbers
+- [ ] SIGNING-EXTENSION: entitlements, inside-out signing, Camera Extension embedding, activator +
+      Webcam card status
+- [ ] LOGIN-SWITCH: SMAppService / LaunchAgent login item, Settings toggle, tray-only start, migration
+      note, stable-channel switch, `docs/switch-over.md`
+- [ ] INTEGRATION: merge, `scripts/package-mac.sh` ad-hoc end to end, the headless check of the
+      packaged beta, all gates; the user's checks in `docs/final-test-plan.md`
 
 ## Remaining to retire Electron
 

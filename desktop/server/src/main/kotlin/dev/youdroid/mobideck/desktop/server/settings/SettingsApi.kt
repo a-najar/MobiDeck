@@ -76,18 +76,44 @@ interface AccessibilityPermission {
     fun openSettings()
 }
 
-/** OS edge: start at login (macOS login item / Windows `HKCU\…\Run`, phase 6). */
+/**
+ * OS edge: start at login (macOS login item / Windows `HKCU\…\Run`). Phase 6: on macOS the
+ * packaged app registers itself with `SMAppService.mainApp` (macOS 13+, through a small helper in the
+ * bundle) and falls back to a per-user LaunchAgent ([LaunchAgentLoginItem]). Blocking: callers run
+ * it on the IO dispatcher. [setEnabled] throws [UnsupportedOperationException] (user-facing message)
+ * where it cannot work and [java.io.IOException] when the change failed.
+ */
 interface LoginItem {
     fun isEnabled(): Boolean
 
     fun setEnabled(enabled: Boolean)
+
+    /** Phase 6: the finer state for the Settings row (SMAppService can need the user's approval). */
+    fun status(): LoginItemStatus = if (isEnabled()) LoginItemStatus.Enabled else LoginItemStatus.Disabled
+}
+
+/** What the Settings "Start at login" row shows (phase 6). */
+sealed interface LoginItemStatus {
+    data object Enabled : LoginItemStatus
+
+    data object Disabled : LoginItemStatus
+
+    /** Registered, but the user must allow it in System Settings › General › Login Items (SMAppService `.requiresApproval`). */
+    data object RequiresApproval : LoginItemStatus
+
+    /** Cannot be offered here (a development run, not macOS / Windows); [reason] is user-facing. */
+    data class Unavailable(val reason: String) : LoginItemStatus
 }
 
 /** Stand-in until phase 6 packaging: never enabled, refuses to change. */
 object UnsupportedLoginItem : LoginItem {
     override fun isEnabled(): Boolean = false
 
-    override fun setEnabled(enabled: Boolean) = throw UnsupportedOperationException("Start at login comes with the installer.")
+    override fun setEnabled(enabled: Boolean) = throw UnsupportedOperationException(MESSAGE)
+
+    override fun status(): LoginItemStatus = LoginItemStatus.Unavailable(MESSAGE)
+
+    private const val MESSAGE = "Start at login comes with the installer."
 }
 
 /** Stand-in until the native check lands: unknown. */

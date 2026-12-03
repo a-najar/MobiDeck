@@ -74,4 +74,6 @@ class UnavailableLoginItem(private val message: String) : LoginItem {
     override fun isEnabled(): Boolean = false
 
     override fun setEnabled(enabled: Boolean) = throw UnsupportedOperationException(message)
+
+    override fun status(): LoginItemStatus = LoginItemStatus.Unavailable(message)
 }

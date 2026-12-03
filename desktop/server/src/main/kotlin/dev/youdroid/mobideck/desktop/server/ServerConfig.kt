@@ -26,6 +26,9 @@ data class ServerConfig(
          * is still the shipping app. Switches to 7710 at the switch-over (phase 6).
          */
         const val DEV_PORT = 7711
+
+        /** PROTOCOL.md's default port: the Electron app's today, the stable channel's after the switch ([ReleaseChannel.Stable]). */
+        const val PROTOCOL_PORT = 7710
         private const val MAX_PORT = 65535
 
         fun defaultHome(env: (String) -> String? = System::getenv, userHome: String = System.getProperty("user.home")): Path =
