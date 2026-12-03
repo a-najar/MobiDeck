@@ -407,6 +407,16 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
   deck, Settings › Decks UI (`decks/`, file dialogs behind `DeckFiles`). Not ported: Touch-strip
   images (phase 3), the app picker's batch icons (apps/app-icons.ts, ACTIONS). Existing
   `DesktopCompanionTest` cases now read the `profiles` message after `layout`.
+- [x] INTEGRATION: the four branches merged; the deck editor opens the ACTIONS picker / steps editor
+  through `ActionPickerHost` (`shell/KeyActionsPickerHost`), docked beside it in `shell/DeckWorkspace`,
+  with "Steps…" per gesture in the inspector; saves and conflicts from the picker show in the
+  editor's banner. Settings drops its "Deck content" header (Decks draws its own).
+  - Checked end to end (temp `MOBIDECK_HOME`, 7711, dry run, Android emulator paired by deep link):
+    rename, add an app key (its icon served by `getImage`), add a page and switch decks all reached
+    the phone live; pressing the new keys logged `dry run: /usr/bin/open …`; the Kotlin-written
+    profile.json and profiles/<id>.json load in the Electron `loadConfigFile`.
+  - Phone fix found there: `WebSocketDeckRemote.ImageSync` kept the hashes a deck switch dropped in
+    `requested`, so a later deck using the same picture (e.g. an app icon) never showed it.
 
 ## Follow-ups
 

@@ -190,6 +190,28 @@ class CompanionDecksTest {
     }
 
     @Test
+    fun `key images - an app key added to a switched-to deck reaches the phone with its icon`(): Unit = runBlocking {
+        val companion = companion()
+        companion.start()
+        val (client, _, _) = pair(companion)
+        assertIs<ProfileOutcome.Done>(companion.profiles.create("Coding"))
+        assertIs<ProfileOutcome.Done>(companion.profiles.select("coding"))
+        assertEquals("coding", client.nextOfType("layout").profile.str("id"))
+        withTimeout(5_000) { while ((companion.editor.deck.value as? DeckDocument.Ready)?.config?.name != "Coding") delay(10) }
+
+        assertIs<dev.youdroid.mobideck.desktop.server.editor.EditResult.Applied>(
+            companion.editor.apply(
+                dev.youdroid.mobideck.desktop.server.editor.ProfileEdit.AddApp(
+                    "main", dev.youdroid.mobideck.desktop.server.editor.AppChoice("Safari", "/Applications/Safari.app"),
+                ),
+            ),
+        )
+        val layout = client.nextOfType("layout")
+        val key = layout.profile["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray.map { it.jsonObject }.single { it.str("label") == "Safari" }
+        assertEquals(sha256Hex(icon), key.str("image"))
+    }
+
+    @Test
     fun `key images - openApp keys get their app icon, phones fetch it with getImage, failures are left out`(): Unit = runBlocking {
         Files.createDirectories(home)
         Files.writeString(

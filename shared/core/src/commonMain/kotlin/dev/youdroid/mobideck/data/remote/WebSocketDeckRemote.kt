@@ -521,7 +521,7 @@ class WebSocketDeckRemote(
 
     /**
      * Keeps [keyImages] in step with the current profile for one socket: disk cache first,
-     * then `getImage` for anything missing (once per hash per connection). Only pictures whose
+     * then `getImage` for anything missing (once per hash while a layout wants it). Only pictures whose
      * bytes match the hash the layout announced are ever published.
      */
     private inner class ImageSync(private val socket: DeckSocket, private val sessionScope: CoroutineScope) {
@@ -550,6 +550,8 @@ class WebSocketDeckRemote(
         private fun sync() {
             wanted = profileHashes + stripHashes + keyStateHashes
             mutableKeyImages.update { current -> current.filterKeys(wanted::contains) }
+            // A picture dropped here (deck switch, page edit) must be fetched again if a later layout uses it.
+            requested.retainAll(wanted)
             for (hash in wanted - mutableKeyImages.value.keys - requested) {
                 requested += hash
                 sessionScope.launch {

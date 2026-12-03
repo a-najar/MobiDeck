@@ -183,6 +183,20 @@ open class WebSocketDeckRemoteTest {
     }
 
     @Test
+    fun `a picture dropped by a deck switch comes back when a later layout uses it again`() = runBlocking {
+        store.saveToken(desktop, "srv-1", ISSUED_TOKEN)
+        server.enqueue(companion(image = PICTURE, switchDecksOnPress = true))
+        remote.connect(desktop)
+        withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isNotEmpty() } }
+
+        // The companion answers the press with a deck without pictures, then one using the same picture.
+        remote.press("mute")
+        withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isEmpty() } }
+        val images = withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isNotEmpty() } }
+        assertArrayEquals(PICTURE, images.getValue(sha256Hex(PICTURE)))
+    }
+
+    @Test
     fun `an image whose bytes do not match its hash is dropped`() = runBlocking {
         store.saveToken(desktop, "srv-1", ISSUED_TOKEN)
         server.enqueue(companion(image = PICTURE, served = "not the picture".toByteArray()))
@@ -231,6 +245,7 @@ open class WebSocketDeckRemoteTest {
         image: ByteArray? = null,
         served: ByteArray? = image,
         strip: String? = null,
+        switchDecksOnPress: Boolean = false,
     ): MockResponse =
         MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
             // Acknowledge the phone's close as the real companion does, so MockWebServer can shut down.
@@ -255,19 +270,27 @@ open class WebSocketDeckRemoteTest {
                         val data = Base64.getEncoder().encodeToString(served)
                         webSocket.send("""{"type":"image","hash":"${field("hash")}","mime":"image/png","data":"$data"}""")
                     }
-                    "press" -> webSocket.send(
-                        """{"type":"pressResult","requestId":"${field("requestId")}","keyId":"${field("keyId")}","ok":true,"message":"Muted"}""",
-                    )
+                    "press" -> if (switchDecksOnPress) {
+                        webSocket.send(LAYOUT)
+                        webSocket.send(imageLayout())
+                    } else {
+                        webSocket.send(
+                            """{"type":"pressResult","requestId":"${field("requestId")}","keyId":"${field("keyId")}","ok":true,"message":"Muted"}""",
+                        )
+                    }
                 }
             }
 
             private fun welcome(webSocket: WebSocket, token: String?) {
                 val tokenJson = token?.let { ""","token":"$it"""" } ?: ""
                 webSocket.send("""{"type":"welcome","v":1,"serverId":"srv-1","serverName":"Fake Companion"$tokenJson}""")
-                webSocket.send(if (image == null) LAYOUT else LAYOUT.replace("\"label\":\"Mute\"", "\"label\":\"Mute\",\"image\":\"${sha256Hex(image)}\""))
+                webSocket.send(imageLayout())
                 if (strip != null) webSocket.send(strip)
                 if (dropAfterLayout) webSocket.close(1001, "going away")
             }
+
+            private fun imageLayout(): String =
+                if (image == null) LAYOUT else LAYOUT.replace("\"label\":\"Mute\"", "\"label\":\"Mute\",\"image\":\"${sha256Hex(image)}\"")
 
             private fun reject(webSocket: WebSocket, code: String, closeCode: Int) {
                 webSocket.send("""{"type":"error","code":"$code","message":"no"}""")
