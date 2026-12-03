@@ -251,6 +251,28 @@ class DeckSessionsTest {
     }
 
     @Test
+    fun `a second burnt code pauses pairing for every connection - TOO_MANY_ATTEMPTS 4005 even with the right code (D1)`() = runBlocking {
+        start()
+        suspend fun attempt(code: String): Pair<String?, Int?> {
+            val client = connect()
+            client.send(pairJson(code = code))
+            return client.next().code to client.closedCode()
+        }
+        repeat(2) {
+            val wrong = if (pairing.code == "000000") "111111" else "000000"
+            repeat(4) { assertEquals("BAD_CODE" to 4004, attempt(wrong)) }
+            assertEquals("TOO_MANY_ATTEMPTS" to 4005, attempt(wrong))
+        }
+        val code = pairing.code
+        assertEquals("TOO_MANY_ATTEMPTS" to 4005, attempt(code))
+        assertEquals(code, pairing.code, "a refused attempt does not rotate the code")
+        clock.now += pairing.pausedForMillis
+        val client = connect()
+        client.send(pairJson(code = code))
+        assertEquals("welcome", client.next().type)
+    }
+
+    @Test
     fun `answers unknown keys with UNKNOWN_KEY + pressResult ok false and stays open`() = runBlocking {
         start()
         val (client) = pairNewClient()

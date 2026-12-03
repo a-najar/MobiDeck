@@ -1,6 +1,8 @@
 package dev.youdroid.mobideck.desktop.server.editor
 
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
+import dev.youdroid.mobideck.desktop.server.desktop.OpenFileResult
+import java.nio.file.Path
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
 
@@ -25,13 +27,23 @@ interface DeckEditorApi {
      * refused as [EditResult.Conflict] when the active deck or the guarded key action changed since.
      */
     suspend fun apply(edit: ProfileEdit, guard: EditGuard? = null): EditResult
+
+    /** D9: opens the active deck's file (profile.json or profiles/<id>.json) in the user's editor. */
+    suspend fun openDeckFile(): OpenFileResult = OpenFileResult.Failed(OPEN_UNAVAILABLE)
+
+    companion object {
+        const val OPEN_UNAVAILABLE = "Opening the deck file is not available here."
+    }
 }
 
 sealed interface DeckDocument {
     data object Loading : DeckDocument
 
-    /** profile.json is missing or invalid; [message] is user-facing. The editor shows it instead of the grid. */
-    data class Unavailable(val message: String) : DeckDocument
+    /**
+     * profile.json is missing or invalid; [message] is user-facing. The editor shows it instead of the
+     * grid, with [path] (the active deck's file, when it has one) for "Open profile.json".
+     */
+    data class Unavailable(val message: String, val path: Path? = null) : DeckDocument
 
     /**
      * [profile] is the raw file (unknown keys included), [config] the validated view of it, [deckId]

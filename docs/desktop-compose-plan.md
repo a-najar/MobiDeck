@@ -626,7 +626,20 @@ pair only), their tests; `protocol/PROTOCOL.md` (pairing note); `shared/app/**` 
 - [ ] KEYSTATE-LIVE
 - [ ] STRIP-FOLLOW
 - [ ] REMOTE-INPUT
-- [ ] SECURITY
+- [x] SECURITY: D1 global pairing pause (`PairingBackoff` / `pairPauseMs`: first burnt code free,
+      then 30 s doubling to 15 min for every `pair`, cleared by a pairing or an hour without a wrong
+      code; answered `TOO_MANY_ATTEMPTS` + 4005, so phones need no change) and browser `Origin` → 403
+      on the upgrade, in Kotlin and Electron, PROTOCOL.md note; D5 ping 20 s / pong timeout 20 s
+      (`DeckServerGuardsTest`: a raw peer that never pongs is closed, OkHttp and the Ktor client stay);
+      D12 `DeckFileLocks` (one lock per deck file: editor save, `DeckLibrary` rename / delete); D9
+      "Open profile.json" (toolbar + error banner, `DeckEditorApi.openDeckFile`, `FileOpener` port,
+      `SystemFileOpener` = `open` / `explorer.exe` / `xdg-open`, fake `RecordingFileOpener`,
+      `DeckDocument.Unavailable.path`). Android deep link: on Android 17 the local-network explainer
+      replaced the pending "Pair with this computer?" prompt (cold start by `mobideck://pair` before
+      the permission was granted); the prompt now comes first and Pair asks for the permission, then
+      pairs (`PairAfterPermission`). `FileJsonDocumentStore.path` is public now (lock key + open).
+      Not checked on a device: iOS answering server pings (NSURLSessionWebSocketTask does it itself;
+      Ktor Darwin exposes no incoming control frames) — part of D16.
 
 ## Remaining to retire Electron
 
@@ -650,7 +663,7 @@ Total: roughly 3–4 weeks of focused work.
 
 ## Follow-ups
 
-- **D1** Pairing codes can be brute-forced across connections (5 guesses per code, unlimited
+- **D1** (fixed in phase 3 SECURITY) Pairing codes can be brute-forced across connections (5 guesses per code, unlimited
   rotations), and there is no `Origin` check. Same in the Electron companion: fix both together
   (global backoff after rotations, reject browser origins) with a PROTOCOL.md note.
 - **D2** `HttpUrls`: WHATWG IPv4 host parsing (`http://127.1/` → `127.0.0.1`, `1.2.3.256` rejected)
@@ -660,7 +673,7 @@ Total: roughly 3–4 weeks of focused work.
 - **D4** (snippet part fixed in phase 2 ACTIONS) `ActionExecution` prepares `snippet` through
   `ActionPreparer` with the profile's snippets. `pasteClip` still answers "not available" until the
   clipboard history lands (phase 4: pass a `ClipboardHistoryView` to `ActionExecution`).
-- **D5** No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.
+- **D5** (fixed in phase 3 SECURITY) No WebSocket ping/timeout: a half-open TCP connection stays "connected" until the OS notices.
   Add `pingPeriod` / `timeout` after checking the phone clients answer pings (OkHttp, Darwin).
 - **D6** (fixed in phase 2 FOUNDATION) `ServerIdentityStore.load()` runs `scutil` on every start and `systemEdges` walks processes
   (`ResponsibleApp.detect`) before the window opens. Both are off the UI thread now; cache the name
@@ -669,13 +682,13 @@ Total: roughly 3–4 weeks of focused work.
   when the PR is merged.
 - **D8** Not exercised end to end: a desktop-app window screenshot (the terminal lacks Screen
   Recording permission) and the mDNS `Name (2)` rename next to a running Electron companion.
-- **D9** No "Open profile.json" action (renderer.ts `api.openProfile`), also missing on the deck-error
+- **D9** (fixed in phase 3 SECURITY) No "Open profile.json" action (renderer.ts `api.openProfile`), also missing on the deck-error
   banner: when the deck is invalid the editor offers only Reload. Needs the active deck's path on
   `DeckDocument.Unavailable` and a `Desktop.open` port on IO.
 - **D10** The picker's Apps tab shows a generic symbol for every app; the reference shows real icons
   (apps/app-icons.ts `getAppIcons`, batched through the image resolver).
 - **D11** No UI to set a key picture from a file (`ImagesApi.listImageFiles` is implemented, unused).
-- **D12** profile.json has more than one writer in this process (the editor's `Mutex`; `DeckLibrary`
+- **D12** (fixed in phase 3 SECURITY) profile.json has more than one writer in this process (the editor's `Mutex`; `DeckLibrary`
   for rename / duplicate). Temp files are unique now and the editor's conflict check catches a
   rename it did not see, but a rename landing between the editor's read and write is lost. Give each
   deck file one lock shared by both (as `exclusively` does for settings.json).

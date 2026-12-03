@@ -64,7 +64,7 @@ The first client message must be `hello` or `pair`, within **10 s** of connectin
 | `UNSUPPORTED_VERSION` | `v` ≠ 1 | closed (4002) |
 | `PAIRING_REQUIRED` | `hello` with unknown/revoked token | closed (4003) |
 | `BAD_CODE` | `pair` with wrong code | closed (4004) |
-| `TOO_MANY_ATTEMPTS` | 5 failed codes since the code was issued → code rotates | closed (4005) |
+| `TOO_MANY_ATTEMPTS` | 5 failed codes since the code was issued → code rotates; also any `pair` while pairing is paused (below) | closed (4005) |
 | `NOT_AUTHENTICATED` | anything other than hello/pair before auth | closed (4001) |
 | `BAD_MESSAGE` | malformed JSON / missing fields / unknown type | closed if not authenticated |
 | `UNKNOWN_KEY` | `press` for a keyId not in the current profile | stays open (also sent as `pressResult ok:false`) |
@@ -72,6 +72,20 @@ The first client message must be `hello` or `pair`, within **10 s** of connectin
 
 The pairing code is 6 digits, printed by the companion, and rotates after each successful pairing
 and after 5 failures.
+
+**Brute-force guard (both companions).** Rotations forced by wrong
+codes are counted across all connections. The first is free; after each further one the companion
+pauses pairing for every client — any `pair`, even with the right code, gets `TOO_MANY_ATTEMPTS` +
+close 4005 without the code being checked — for 30 s, doubling per rotation up to 15 min. A
+successful pairing, or an hour without a wrong code, clears the count. `hello` with a token is never
+paused. Clients need no change: they already show `TOO_MANY_ATTEMPTS` and let the user retry.
+
+**No browsers.** A WebSocket upgrade that carries an `Origin` header is refused with HTTP 403
+before any message is read: browsers always send one, the phone apps (OkHttp, URLSession) never do.
+Native clients must not set `Origin`.
+
+**Keep-alive.** The Kotlin companion pings every 20 s and closes a connection whose pong is 20 s
+late. Clients must answer pings (OkHttp and `NSURLSessionWebSocketTask` do so automatically).
 
 ## Profile (what the phone renders)
 

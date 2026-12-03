@@ -413,4 +413,17 @@ class ScreensRenderTest {
         }
         assertTrue(file.length() > 0)
     }
+
+    // ---- SECURITY (D9) ----
+
+    @Test
+    fun `deck editor - invalid profile json offers Open profile json`() = runTest {
+        val editor = FakeDeckEditorApi()
+        editor.deck.value = dev.youdroid.mobideck.desktop.server.editor.DeckDocument.Unavailable(
+            "profile.json has errors; fix them first:\n- pages[0].keys[2].slot: must be below 8",
+            java.nio.file.Paths.get("/Users/me/.mobideck/profile.json"),
+        )
+        val vm = DeckEditorViewModel(editor, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, uiScope())
+        assertTrue(renderEditor("deck-editor-error", vm).length() > 0)
+    }
 }

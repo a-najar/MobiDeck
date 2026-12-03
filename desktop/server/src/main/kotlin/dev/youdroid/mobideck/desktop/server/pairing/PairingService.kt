@@ -18,6 +18,31 @@ sealed interface PairOutcome {
     data class BadCode(val attemptsLeft: Int) : PairOutcome
 
     data object TooManyAttempts : PairOutcome
+
+    /** Pairing is paused after repeated wrong codes ([PairingBackoff]); the code was not compared. */
+    data class Paused(val retryAfterMillis: Long) : PairOutcome
+}
+
+/**
+ * Global backoff across connections (follow-up D1). Five guesses per code alone would let anyone on
+ * the network rotate the code forever: 10^6 codes fall in hours. Rotations forced by wrong codes are
+ * counted across every connection. The first is free (a person mistyping); after each later one every
+ * `pair` is refused, right code or not, for a window that doubles from [PAUSE_BASE_MS] up to
+ * [PAUSE_MAX_MS]. A successful pairing clears the count, and so does [STRIKE_MEMORY_MS] without a
+ * wrong code. Same numbers as `pairPauseMs` in desktop-companion/src/pairing.ts.
+ */
+object PairingBackoff {
+    const val FREE_FORCED_ROTATIONS = 1
+    const val PAUSE_BASE_MS = 30_000L
+    const val PAUSE_MAX_MS = 15 * 60_000L
+    const val STRIKE_MEMORY_MS = 60 * 60_000L
+
+    /** How long pairing pauses after [forcedRotations] forced rotations (0 = no pause). */
+    fun pauseMs(forcedRotations: Int): Long {
+        val paid = forcedRotations - FREE_FORCED_ROTATIONS
+        if (paid <= 0) return 0
+        return minOf(PAUSE_BASE_MS shl minOf(paid - 1, 30), PAUSE_MAX_MS)
+    }
 }
 
 /**
@@ -38,12 +63,18 @@ class PairingService(
 ) {
     private val lock = Any()
     private var failures = 0
+    private var forcedRotations = 0
+    private var lastFailureAt = Long.MIN_VALUE / 2
+    private var pausedUntil = Long.MIN_VALUE
     private val mutableCode = MutableStateFlow(generateCode())
 
     /** The current code; every newly issued code (including the first) is emitted. */
     val codes: StateFlow<String> = mutableCode.asStateFlow()
 
     val code: String get() = mutableCode.value
+
+    /** Milliseconds until `pair` is accepted again; 0 when pairing is not paused. */
+    val pausedForMillis: Long get() = synchronized(lock) { (pausedUntil - clock.nowMillis()).coerceAtLeast(0) }
 
     fun rotate() = synchronized(lock) {
         failures = 0
@@ -52,10 +83,16 @@ class PairingService(
 
     /** Checks the code; on success persists the device (replacing any earlier pairing) and rotates. */
     fun pair(deviceId: String, deviceName: String, code: String): PairOutcome = synchronized(lock) {
+        val nowMs = clock.nowMillis()
+        if (nowMs < pausedUntil) return PairOutcome.Paused(pausedUntil - nowMs)
         if (!safeEqual(code, mutableCode.value)) {
+            if (nowMs - lastFailureAt >= PairingBackoff.STRIKE_MEMORY_MS) forcedRotations = 0
+            lastFailureAt = nowMs
             failures += 1
             if (failures >= MAX_FAILED_ATTEMPTS) {
                 rotate()
+                forcedRotations += 1
+                pausedUntil = nowMs + PairingBackoff.pauseMs(forcedRotations)
                 return PairOutcome.TooManyAttempts
             }
             return PairOutcome.BadCode(MAX_FAILED_ATTEMPTS - failures)
@@ -64,6 +101,7 @@ class PairingService(
         val now = isoNow()
         val device = DeviceRecord(deviceId, deviceName, hashToken(token), pairedAt = now, lastSeenAt = now)
         store.upsert(device)
+        forcedRotations = 0
         // Single use: anyone who glimpsed the code can't pair a second device with it.
         rotate()
         PairOutcome.Ok(token, device)

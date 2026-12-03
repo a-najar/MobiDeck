@@ -6,7 +6,9 @@ import dev.youdroid.mobideck.desktop.server.deck.ProfileLimits
 import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.parseConfigText
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
+import dev.youdroid.mobideck.desktop.server.storage.FileJsonDocumentStore
 import dev.youdroid.mobideck.desktop.server.storage.FileProfileStore
+import dev.youdroid.mobideck.desktop.server.storage.JsonDocumentStore
 import dev.youdroid.mobideck.desktop.server.storage.ProfileStore
 import dev.youdroid.mobideck.desktop.server.storage.ValidationError
 import dev.youdroid.mobideck.desktop.server.storage.encodeStorageJson
@@ -20,6 +22,7 @@ import java.nio.file.Path
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlinx.serialization.SerializationException
@@ -76,6 +79,21 @@ sealed interface StoreResult<out T> {
     data class Ok<T>(val value: T) : StoreResult<T>
 
     data class Failed(val message: String) : StoreResult<Nothing>
+}
+
+/**
+ * D12: one lock per deck file, shared by every writer of it in this process (the deck editor's
+ * read-check-write in `ProfileEditorService`, and [DeckLibrary.rename] / [DeckLibrary.remove]). Keyed
+ * by the absolute path, so two store instances of one file share it; a store without a file (tests)
+ * locks on itself. Writers hold it for a whole read-modify-write, so a rename can no longer land
+ * between the editor's read and its write and be lost.
+ */
+object DeckFileLocks {
+    private val locks = ConcurrentHashMap<Path, Any>()
+
+    fun forPath(path: Path): Any = locks.computeIfAbsent(path.toAbsolutePath().normalize()) { Any() }
+
+    fun forStore(store: JsonDocumentStore): Any = (store as? FileJsonDocumentStore)?.path?.let(::forPath) ?: store
 }
 
 /** One deck file. [name] is the `name` inside it, or the id when the file can't be read. */
@@ -163,17 +181,18 @@ class DeckLibrary(val home: Path, private val validator: ActionValidator = Struc
     fun rename(id: String, name: String): StoreResult<Unit> {
         val checked = checkProfileName(name)
         if (checked !is StoreResult.Ok) return checked as StoreResult.Failed
-        val path = pathFor(id)
-        val json = readJson(id)
-        if (path == null || json == null) return StoreResult.Failed("That deck no longer exists or is not valid JSON.")
-        return writeValidated(path, JsonObject(json + ("name" to JsonPrimitive(checked.value))))
+        val path = pathFor(id) ?: return StoreResult.Failed(RENAME_FAILED)
+        return synchronized(DeckFileLocks.forPath(path)) {
+            val json = readJson(id) ?: return StoreResult.Failed(RENAME_FAILED)
+            writeValidated(path, JsonObject(json + ("name" to JsonPrimitive(checked.value))))
+        }
     }
 
     /** Deletes a deck file. The default deck can't be deleted. */
     fun remove(id: String): StoreResult<Unit> {
         if (id == DEFAULT_PROFILE_ID) return StoreResult.Failed(DEFAULT_UNDELETABLE)
         val path = pathFor(id) ?: return StoreResult.Failed(NO_SUCH_DECK)
-        Files.deleteIfExists(path)
+        synchronized(DeckFileLocks.forPath(path)) { Files.deleteIfExists(path) }
         return StoreResult.Ok(Unit)
     }
 
@@ -224,6 +243,7 @@ class DeckLibrary(val home: Path, private val validator: ActionValidator = Struc
         const val DEFAULT_COLUMNS = 5
         const val DEFAULT_ROWS = 3
         const val NO_SUCH_DECK = "That deck no longer exists."
+        const val RENAME_FAILED = "That deck no longer exists or is not valid JSON."
         const val DEFAULT_UNDELETABLE = "The default deck (profile.json) can’t be deleted."
     }
 }

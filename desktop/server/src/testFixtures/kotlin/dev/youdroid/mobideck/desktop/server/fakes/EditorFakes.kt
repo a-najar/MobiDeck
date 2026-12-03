@@ -5,6 +5,8 @@ import dev.youdroid.mobideck.desktop.server.deck.ActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.ConfigResult
 import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
+import dev.youdroid.mobideck.desktop.server.desktop.FileOpener
+import dev.youdroid.mobideck.desktop.server.desktop.OpenFileResult
 import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
 import dev.youdroid.mobideck.desktop.server.editor.EditGuard
@@ -13,6 +15,7 @@ import dev.youdroid.mobideck.desktop.server.editor.EditResult
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdits
 import dev.youdroid.mobideck.desktop.server.editor.guardConflict
+import java.nio.file.Path
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -36,8 +39,18 @@ class FakeDeckEditorApi(
         private set
     var conflictNext = false
 
+    /** How often "Open profile.json" was asked for, and what it answers. */
+    var opens = 0
+        private set
+    var openAnswer: OpenFileResult = OpenFileResult.Opened
+
     override suspend fun reload() {
         reloads++
+    }
+
+    override suspend fun openDeckFile(): OpenFileResult {
+        opens++
+        return openAnswer
     }
 
     /** A deck switch (or an outside edit when [deckId] stays): [deck] now shows [json] as deck [deckId]. */
@@ -97,5 +110,15 @@ class FakeDeckEditorApi(
           ]
         }
         """
+    }
+}
+
+/** Dry-run [FileOpener]: records the paths it was asked to open and answers [answer]; launches nothing. */
+class RecordingFileOpener(var answer: OpenFileResult = OpenFileResult.Opened) : FileOpener {
+    val opened = mutableListOf<Path>()
+
+    override fun open(path: Path): OpenFileResult {
+        opened.add(path)
+        return answer
     }
 }

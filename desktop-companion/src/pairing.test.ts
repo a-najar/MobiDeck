@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFileDeviceStore } from './device-store.ts';
-import { MAX_FAILED_ATTEMPTS, PairingService, generatePairingCode, generateToken, hashToken, safeEqual, verifyToken } from './pairing.ts';
+import { MAX_FAILED_ATTEMPTS, PAIR_PAUSE_BASE_MS, PAIR_PAUSE_MAX_MS, STRIKE_MEMORY_MS, PairingService, generatePairingCode, pairPauseMs, generateToken, hashToken, safeEqual, verifyToken } from './pairing.ts';
 
 const DEVICE = '3f1c2a9e-8b7d-4c6e-9f00-1a2b3c4d5e6f';
 
@@ -105,5 +105,90 @@ describe('PairingService', () => {
     assert.equal(service.authenticate(DEVICE, 'Pixel 9', first.token), undefined);
     assert.ok(service.authenticate(DEVICE, 'Pixel 9', second.token));
     assert.equal(createFileDeviceStore(dir).list().length, 1);
+  });
+});
+
+describe('PairingService backoff across connections (D1)', () => {
+  let dir: string;
+  let nowMs: number;
+  let service: PairingService;
+  let n: number;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'mobideck-pairing-'));
+    nowMs = Date.parse('2026-01-02T03:04:05.006Z');
+    n = 100000;
+    service = new PairingService({ store: createFileDeviceStore(dir), now: () => new Date(nowMs), generateCode: () => String(n++) });
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const burnCode = (): string => {
+    let last = '';
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) last = service.pair(DEVICE, 'P', '999999').result;
+    return last;
+  };
+
+  it('doubles the pause after every forced rotation but the first, up to the cap', () => {
+    assert.equal(pairPauseMs(0), 0);
+    assert.equal(pairPauseMs(1), 0);
+    assert.equal(pairPauseMs(2), PAIR_PAUSE_BASE_MS);
+    assert.equal(pairPauseMs(3), PAIR_PAUSE_BASE_MS * 2);
+    assert.equal(pairPauseMs(4), PAIR_PAUSE_BASE_MS * 4);
+    assert.equal(pairPauseMs(50), PAIR_PAUSE_MAX_MS);
+    assert.equal(pairPauseMs(5000), PAIR_PAUSE_MAX_MS);
+  });
+
+  it('one burnt code is free: a person who mistyped five times can pair at once', () => {
+    assert.equal(burnCode(), 'tooManyAttempts');
+    assert.equal(service.pausedForMs, 0);
+    assert.equal(service.pair(DEVICE, 'P', service.code).result, 'ok');
+  });
+
+  it('after the second burnt code every pair is refused, even with the right code, until the pause ends', () => {
+    burnCode();
+    assert.equal(burnCode(), 'tooManyAttempts');
+    const code = service.code;
+    assert.deepEqual(service.pair(DEVICE, 'P', code), { result: 'paused', retryAfterMs: PAIR_PAUSE_BASE_MS });
+    assert.equal(service.code, code, 'a refused attempt neither counts nor rotates');
+    nowMs += PAIR_PAUSE_BASE_MS - 1;
+    assert.deepEqual(service.pair(DEVICE, 'P', '999999'), { result: 'paused', retryAfterMs: 1 });
+    nowMs += 1;
+    assert.equal(service.pausedForMs, 0);
+    assert.equal(service.pair(DEVICE, 'P', code).result, 'ok');
+  });
+
+  it('the pause grows with every further burnt code, across connections', () => {
+    burnCode();
+    burnCode();
+    nowMs += PAIR_PAUSE_BASE_MS;
+    burnCode();
+    assert.equal(service.pausedForMs, PAIR_PAUSE_BASE_MS * 2);
+    nowMs += PAIR_PAUSE_BASE_MS * 2;
+    burnCode();
+    assert.equal(service.pausedForMs, PAIR_PAUSE_BASE_MS * 4);
+  });
+
+  it('a successful pairing clears the count', () => {
+    burnCode();
+    burnCode();
+    nowMs += PAIR_PAUSE_BASE_MS;
+    assert.equal(service.pair(DEVICE, 'P', service.code).result, 'ok');
+    burnCode();
+    assert.equal(service.pausedForMs, 0);
+  });
+
+  it('an hour without a wrong code clears the count', () => {
+    burnCode();
+    nowMs += STRIKE_MEMORY_MS;
+    burnCode();
+    assert.equal(service.pausedForMs, 0);
+  });
+
+  it('rotating the code by hand does not lift the pause', () => {
+    burnCode();
+    burnCode();
+    service.rotate();
+    assert.equal(service.pair(DEVICE, 'P', service.code).result, 'paused');
   });
 });

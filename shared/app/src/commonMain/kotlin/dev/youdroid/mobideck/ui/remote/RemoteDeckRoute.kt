@@ -40,9 +40,11 @@ private fun RemoteDeckContent(viewModel: RemoteDeckViewModel, relayViewModel: Re
     val permissions = platform.permissions
     var granted by remember(permissions) { mutableStateOf(permissions.isGranted(PlatformPermission.LocalNetwork)) }
     var denied by rememberSaveable { mutableStateOf(false) }
+    val pairAfterPermission = remember { PairAfterPermission() }
     val requestLocalNetwork = permissions.rememberRequest(PlatformPermission.LocalNetwork) { ok ->
         granted = ok
         denied = !ok
+        pairAfterPermission.onPermissionResult(ok, ready = viewModel::onLocalNetworkReady, confirm = viewModel::onConfirmPairingLink)
     }
     // The user may grant it in Settings and come back.
     LifecycleResumeEffect(permissions) {
@@ -52,7 +54,7 @@ private fun RemoteDeckContent(viewModel: RemoteDeckViewModel, relayViewModel: Re
     }
     LaunchedEffect(granted) { if (granted) viewModel.onLocalNetworkReady() }
 
-    val problem = localNetworkProblem(granted, denied, blockedBySystem = state.explainsLocalNetworkBlock)
+    val problem = localNetworkProblem(granted, denied, blockedBySystem = state.explainsLocalNetworkBlock, pairingLinkPending = state.pairingLink != null)
     if (problem != null) {
         LocalNetworkPermissionScreen(
             problem = problem,
@@ -97,7 +99,7 @@ private fun RemoteDeckContent(viewModel: RemoteDeckViewModel, relayViewModel: Re
                 onTypeKey = viewModel::onTypeKey,
             ),
             onSelectProfile = viewModel::onSelectProfile,
-            onConfirmPairingLink = viewModel::onConfirmPairingLink,
+            onConfirmPairingLink = { pairAfterPermission.onConfirm(granted, requestLocalNetwork, viewModel::onConfirmPairingLink) },
             onDismissPairingLink = viewModel::onDismissPairingLink,
             onPairingLink = viewModel::onPairingLink,
             computers = ComputerActions(
