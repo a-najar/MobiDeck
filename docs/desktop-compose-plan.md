@@ -1081,10 +1081,19 @@ Desktop-only design-system additions stay additive (phone visuals unchanged).
       newest-frame-only), `WebcamCard` via a `webcam` slot on `StatusScreen`, `WebcamWindow` hosted in
       `Main.kt`; additive `DeckColors.video` (true black). Deliberate difference: "Open webcam window" is
       enabled without the MJPEG stream, because the Compose window draws the frames itself)
-- [ ] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports
+- [x] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports
       (`--fake-extension --camera-port 7721 --webcam-port 7722`): `curl` of `/webcam.mjpg` gets
       JPEG parts, the fake extension receives frames, its demand reaches the phone; the real Camera
-      Extension and OBS go to `docs/final-test-plan.md`
+      Extension and OBS go to `docs/final-test-plan.md`. Done 2026-12-03 with the harness on
+      7743 / 7741 / 7742: Android emulator paired by the `mobideck://pair` link, streamed ~28 fps,
+      141 JPEG parts in 5 s of `/webcam.mjpg`, 1261 frames at the fake extension, an `extdemand`
+      of 640×360@15 re-configured the phone's camera (frames ~202×359, 14 fps); after Stop the stream
+      sends the bundled placeholder byte for byte; `Host: evil.example` → 403, a 5th viewer → 503.
+      iOS simulator paired and opened Webcam mode (no camera) without a crash. Integration fixes:
+      `LoopbackMjpegServer.close` iterated a copy-on-write set through `toList()` (throws when a
+      viewer leaves mid-copy), `FakeCameraExtension` copied its synchronized socket set without its lock.
+      Follow-up D28: a phone opening a `mobideck://pair` link whose code was already used (the code
+      rotates after each pairing) says "Couldn't reach …" instead of "wrong / expired code".
 
 ## Remaining to retire Electron
 
@@ -1095,8 +1104,9 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
 - [x] **Phase 4** clipboard history + snippets UI, v1.6 relay (`RelayWire` → `:shared:protocol`,
       MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) (done 2026-12-03; the checks
       that need macOS permissions are in `docs/final-test-plan.md`).
-- [ ] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
-      Webcam" window — 2–3 days.
+- [x] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
+      Webcam" window (done 2026-12-03; the real Camera Extension and OBS checks are in
+      `docs/final-test-plan.md`).
 - [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
       embedding, LaunchAgent from the bundle, beta side by side, then the switch to 7710 and the
       real bundle id — 3–5 days
@@ -1175,3 +1185,10 @@ Total: roughly 2–3 weeks of focused work left (phases 5–7).
 - **D27** Phase-4 checks that need the user's Mac permissions (real JXA history and concealed items,
   a real pasteClip / `{clipboard}`, the AWT clipboard for relay text and pictures, `FileDialog`
   pickers, `~/Downloads/MobiDeck`, Show in Finder): `docs/final-test-plan.md`.
+- **D28** A phone that opens a `mobideck://pair` link with an already-used code (the code rotates
+  after every pairing) shows "Couldn't reach <name>. Check that the companion is running…" instead
+  of a wrong / expired code message (seen on the iOS simulator in the phase-5 exit check; the server
+  answered as designed). Check the Electron companion's close reason and the phone's mapping.
+- **D29** Phase-5 checks that need the user's Mac (the real Camera Extension on 7719 after the
+  system-extension approval, OBS on 7720, the "MobiDeck Webcam" window on screen):
+  `docs/final-test-plan.md`.

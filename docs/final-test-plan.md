@@ -60,3 +60,19 @@ on ephemeral ports (hello + source, demand, frames byte for byte, drop past 2 Mi
 1 s → 10 s on a manual clock, oversized / unknown / malformed frames) and the MJPEG server on
 ephemeral ports (multipart parts, placeholder timing, 4 viewers + 503, 403 for foreign Hosts,
 page + CSP, 404 / 405 / HEAD, drop-not-queue for a stalled viewer, taken port).
+
+### Phase 5 — WEBCAM-UI and the exit check
+
+- [ ] **The "MobiDeck Webcam" window on screen** (launches the desktop window, so it was never opened
+      here). Status → Webcam card → "Open webcam window": a 1280×720 window titled "MobiDeck Webcam"
+      shows the phone's video letterboxed on black; closing it drops the window's demand (the phone
+      stops when nothing else wants video); "Open" again brings the open window forward.
+- [ ] **"Copy" on the Webcam card** puts the stream page URL on the real clipboard.
+- [ ] **A real phone camera** (Android device and iPhone) streaming through the beta app to the
+      real Camera Extension (see CAMERA-IO above).
+
+Covered without permissions (exit check, 2026-12-03): the harness with the fake extension on 7741
+and the MJPEG server on 7742; the Android emulator's virtual camera streamed to it (frames in the
+fake extension and in `/webcam.mjpg`, an extension demand of 640×360@15 reached the phone, the
+placeholder after Stop, 403 / 503); the iOS simulator paired and opened Webcam mode. The Webcam card
+and window content are headless renders (`desktopApp/build/screens/webcam-*.png`).

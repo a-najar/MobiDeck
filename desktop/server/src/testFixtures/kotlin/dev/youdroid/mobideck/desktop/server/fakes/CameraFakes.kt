@@ -75,7 +75,7 @@ class FakeCameraExtension : AutoCloseable {
     fun sendDemand(json: String) = sendRaw(CameraRelayFraming.encode(CameraRelayFrameType.DEMAND, json.encodeToByteArray()))
 
     fun sendRaw(bytes: ByteArray) {
-        for (socket in sockets.toList()) {
+        for (socket in openSockets()) {
             try {
                 socket.getOutputStream().apply { write(bytes); flush() }
             } catch (_: IOException) {
@@ -84,8 +84,11 @@ class FakeCameraExtension : AutoCloseable {
         }
     }
 
+    // A synchronized set must be copied under its own lock: the read threads remove sockets concurrently.
+    private fun openSockets(): List<Socket> = synchronized(sockets) { sockets.toList() }
+
     fun dropConnections() {
-        for (socket in sockets.toList()) runCatching { socket.close() }
+        for (socket in openSockets()) runCatching { socket.close() }
         sockets.clear()
     }
 

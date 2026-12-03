@@ -126,8 +126,10 @@ class LoopbackMjpegServer(
         stopTicker.release()
         unsubscribeFrames.release()
         runCatching { listener.close() }
-        viewers.toList().forEach { it.release() }
-        sockets.toList().forEach { runCatching { it.close() } }
+        // Iterate the copy-on-write sets directly: their iterators are snapshots. `toList()` reads the
+        // size first and then iterates, which throws when a viewer leaves in between.
+        for (viewer in viewers) viewer.release()
+        for (socket in sockets) runCatching { socket.close() }
         acceptJob.cancelAndJoin()
         scope.cancel()
     }
