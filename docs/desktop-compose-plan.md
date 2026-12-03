@@ -381,7 +381,15 @@ matching tests; `companion/DesktopCompanion.kt` only the active-store / image pl
 - [ ] EDITOR-UI
 - [ ] ACTIONS
 - [ ] SETTINGS (also closes D3)
-- [ ] PROFILES-IMAGES
+- [x] PROFILES-IMAGES: key images (`images/`: png.ts, platform-commands.ts, resolver.ts, publisher.ts
+  ported; `ProcessImageLoader` = osascript + sips; `DiskImagesApi`; layout waits ≤ 3 s for images,
+  `getImage` serves them), decks (`profiles/`: `DeckLibrary` = store.ts, `DeckSwitcher` = switcher.ts,
+  `DeckManager` = manager.ts, `DeckBundle` / `DeckTransfer` = bundle.ts, export.ts, import.ts;
+  `activeProfile` written by changing only that key of settings.json), `profiles` advertised +
+  `selectProfile` in `DeckSessions` (`SessionProfiles`), the watcher and the editor follow the active
+  deck, Settings › Decks UI (`decks/`, file dialogs behind `DeckFiles`). Not ported: Touch-strip
+  images (phase 3), the app picker's batch icons (apps/app-icons.ts, ACTIONS). Existing
+  `DesktopCompanionTest` cases now read the `profiles` message after `layout`.
 
 ## Follow-ups
 

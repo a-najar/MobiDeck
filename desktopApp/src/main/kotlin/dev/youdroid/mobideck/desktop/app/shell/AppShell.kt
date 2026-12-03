@@ -11,6 +11,7 @@ import dev.youdroid.mobideck.designsystem.component.DeckNavItem
 import dev.youdroid.mobideck.designsystem.component.DeckNavRail
 import dev.youdroid.mobideck.designsystem.icon.DeckIcons
 import dev.youdroid.mobideck.designsystem.icon.deckSymbol
+import dev.youdroid.mobideck.desktop.app.decks.DecksActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksSection
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorActions
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorScreen
@@ -41,7 +42,7 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
             AppDestination.Settings -> {
                 val state by viewModels.settings.state.collectAsState()
                 val decks by viewModels.decks.state.collectAsState()
-                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, viewModels.decks::select) })
+                SettingsScreen(state, SettingsActions.of(viewModels.settings), decks = { DecksSection(decks, DecksActions.of(viewModels.decks)) })
             }
         }
     }

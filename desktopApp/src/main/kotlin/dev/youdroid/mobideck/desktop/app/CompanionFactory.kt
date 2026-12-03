@@ -5,14 +5,10 @@ import dev.youdroid.mobideck.desktop.server.apps.NoInstalledApps
 import dev.youdroid.mobideck.desktop.server.catalog.StarterActionCatalog
 import dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion
 import dev.youdroid.mobideck.desktop.server.companion.systemEdges
-import dev.youdroid.mobideck.desktop.server.images.NoImages
-import dev.youdroid.mobideck.desktop.server.images.SourceContext
 import dev.youdroid.mobideck.desktop.server.pairing.NoQrEncoder
-import dev.youdroid.mobideck.desktop.server.profiles.SingleDeckProfiles
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import dev.youdroid.mobideck.desktop.server.settings.StoreSettingsApi
 import dev.youdroid.mobideck.desktop.server.storage.FileSettingsStore
-import java.nio.file.Paths
 
 /** How the app's in-process companion runs, read from the environment (pure, tested). */
 internal data class AppLaunchOptions(val port: Int, val dryRun: Boolean) {
@@ -48,9 +44,9 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         editor = companion.editor,
         catalog = StarterActionCatalog(),
         apps = NoInstalledApps,
-        images = NoImages(SourceContext(edges.platform, config.home, Paths.get(System.getProperty("user.home")))),
+        images = companion.images,
         settings = StoreSettingsApi(FileSettingsStore(config.home), edges.platform, responsibleApp = edges.responsibleApp),
-        profiles = SingleDeckProfiles(),
+        profiles = companion.profiles,
         qr = NoQrEncoder,
         platform = edges.platform,
     )

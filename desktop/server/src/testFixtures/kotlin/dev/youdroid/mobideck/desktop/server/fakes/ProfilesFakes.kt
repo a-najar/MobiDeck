@@ -12,8 +12,8 @@ import dev.youdroid.mobideck.desktop.server.profiles.ProfilesState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** In-memory [ProfilesApi]: a list of decks with the basic rules (default can't be removed, select switches). */
-class FakeProfilesApi(
+/** In-memory [ProfilesApi]: a list of decks with the basic rules (default can't be removed, select switches). Open, so a test can override one command. */
+open class FakeProfilesApi(
     decks: List<ProfileSummary> = listOf(ProfileSummary(DEFAULT_PROFILE_ID, "Default", active = true, isDefault = true, valid = true)),
 ) : ProfilesApi {
     override val profiles = MutableStateFlow(ProfilesState(active = decks.firstOrNull { it.active }?.id ?: DEFAULT_PROFILE_ID, profiles = decks))
