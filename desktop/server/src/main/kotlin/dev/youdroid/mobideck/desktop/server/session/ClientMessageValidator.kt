@@ -236,3 +236,9 @@ private fun JsonElement?.number(): Double? {
 
 /** `String(v)` for a JS number: `2` not `2.0`. */
 private fun formatNumber(v: Double): String = if (v % 1.0 == 0.0 && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+
+// ---- v1.6 relay (RELAY-ENDPOINT) ----
+
+/** A relay message's content, checked as wire.ts `parseRelayMessage` (the computer's side). */
+fun decodeRelayMessage(parsed: ParseResult.Relay): dev.youdroid.mobideck.protocol.relay.RelayParse =
+    dev.youdroid.mobideck.protocol.relay.RelayCodec.decode(parsed.type, parsed.json, dev.youdroid.mobideck.protocol.relay.RelayRole.Computer)

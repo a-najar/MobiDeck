@@ -842,7 +842,7 @@ in `A/shell/AppShell.kt`, its line in `A/shell/AppViewModels.kt`, the `clipboard
       golden fixtures (Kotlin + Node), phone router on it; ports `Clipboard`,
       `ClipboardHistoryStore`, `FilePicker`, `DownloadsFolder`, `Reveal`, `RelaySessions`,
       `RelayApi` + fakes; edge / app slots, destinations, merge markers
-- [ ] RELAY-ENDPOINT: relay endpoint (receiver, sender, sessions, limits, MDX1), Transfers screen, file picker
+- [x] RELAY-ENDPOINT: relay endpoint (receiver, sender, sessions, limits, MDX1), Transfers screen, file picker. Notes: one long-lived `RelayEndpoint` per companion (open at start, close at stop; state on one serial dispatcher); `relay` always advertised (as server.ts); headless/dry-run files land in `<data folder>/downloads`; malformed relay messages are BAD_MESSAGE before the feature check (as protocol.ts); window sends via "Send files… / Send folder…" (no drag-and-drop yet); exit check covered by `RelayEndToEndTest` (two companions + FakeRouter over real sockets) rather than two live harness instances.
 - [ ] CLIPBOARD: AWT clipboard + JXA poller, history store + service, `pasteClip` (D4), snippet edits, Clipboard screen
 
 ## Remaining to retire Electron

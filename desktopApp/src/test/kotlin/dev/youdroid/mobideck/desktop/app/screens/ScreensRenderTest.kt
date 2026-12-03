@@ -66,6 +66,17 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.map
+import dev.youdroid.mobideck.desktop.app.relay.TransfersActions
+import dev.youdroid.mobideck.desktop.app.relay.TransfersScreen
+import dev.youdroid.mobideck.desktop.app.relay.TransfersViewModel
+import dev.youdroid.mobideck.desktop.server.fakes.FakeRelayApi
+import dev.youdroid.mobideck.desktop.server.fakes.ScriptedFilePicker
+import dev.youdroid.mobideck.desktop.server.relay.PeerView
+import dev.youdroid.mobideck.desktop.server.relay.TransferDirection
+import dev.youdroid.mobideck.desktop.server.relay.TransferState
+import dev.youdroid.mobideck.desktop.server.relay.TransferView
+import dev.youdroid.mobideck.desktop.server.storage.RelaySettings
+import dev.youdroid.mobideck.protocol.relay.XferPurpose
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -571,6 +582,68 @@ class ScreensRenderTest {
             follow.setDefaultPage("main")
             follow.toggleExpanded()
             follow.setDraft("s")
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    // ---- RELAY-ENDPOINT: clipboard and files between computers ----
+
+    private fun relayTransfer(
+        id: String,
+        direction: TransferDirection,
+        purpose: XferPurpose,
+        name: String,
+        files: Int,
+        total: Long,
+        done: Long,
+        state: TransferState,
+        status: String,
+        peer: String = "Gaming PC",
+    ) = TransferView(
+        id, direction, purpose, PeerView("b0000000-0000-4000-8000-00000000000b", peer),
+        name, files, total, done, state, status, canReveal = state == TransferState.Done, startedAtMillis = now,
+    )
+
+    @Test
+    fun `transfers - sending and receiving`() = runTest {
+        val send = TransferDirection.Send
+        val receive = TransferDirection.Receive
+        val files = XferPurpose.Files
+        val clip = XferPurpose.Clipboard
+        val api = FakeRelayApi(
+            peers = listOf(
+                PeerView("b0000000-0000-4000-8000-00000000000b", "Gaming PC"),
+                PeerView("c0000000-0000-4000-8000-00000000000c", "Studio Laptop"),
+            ),
+            transfers = listOf(
+                relayTransfer("t1", send, files, "Holiday (3 files)", 3, 4_400_000, 1_650_000, TransferState.Active, "Sending"),
+                relayTransfer("t2", receive, files, "report.pdf", 1, 820_000, 820_000, TransferState.Done, "Saved to Downloads/MobiDeck", peer = "MacBook Pro"),
+                relayTransfer("t3", receive, clip, "Clipboard (text)", 1, 120, 120, TransferState.Done, "Copied: paste with ⌘V", peer = "MacBook Pro"),
+                relayTransfer("t4", send, files, "video.mov", 1, 52_000_000, 9_000_000, TransferState.Paused, "Paused: waiting for the phone"),
+                relayTransfer("t5", send, files, "notes.txt", 1, 2_000, 0, TransferState.Failed, "Receiving is turned off on the other computer"),
+            ),
+        )
+        val vm = TransfersViewModel(
+            api, ScriptedFilePicker(), Platform.Mac, uiScope(),
+        )
+        val file = Screenshots.render("transfers", heightDp = 1180) {
+            AppFrame(AppDestination.Transfers, {}) {
+                TransfersScreen(vm.state.value, TransfersActions())
+            }
+        }
+        assertTrue(file.length() > 0)
+    }
+
+    @Test
+    fun `transfers - no other computer yet`() = runTest {
+        val api = FakeRelayApi(
+            receive = RelaySettings(receiveFiles = true, receiveClipboard = false),
+        )
+        val vm = TransfersViewModel(api, ScriptedFilePicker(), Platform.Mac, uiScope())
+        val file = Screenshots.render("transfers-empty") {
+            AppFrame(AppDestination.Transfers, {}) {
+                TransfersScreen(vm.state.value, TransfersActions())
+            }
         }
         assertTrue(file.length() > 0)
     }

@@ -196,7 +196,7 @@ class DeckSessionsTest {
     @Test
     fun `closes 4001 on press, getImage or a binary frame before authentication`() = runBlocking {
         start()
-        for (message in listOf("""{"type":"press","keyId":"say-hi","requestId":"r-1"}""", """{"type":"getImage","hash":"${"a".repeat(64)}"}""", """{"type":"peers"}""")) {
+        for (message in listOf("""{"type":"press","keyId":"say-hi","requestId":"r-1"}""", """{"type":"getImage","hash":"${"a".repeat(64)}"}""", """{"type":"peers","peers":[]}""")) {
             val client = connect()
             client.send(message)
             assertEquals("NOT_AUTHENTICATED", client.next().code, message)
@@ -462,7 +462,7 @@ class DeckSessionsTest {
     fun `messages whose feature is not advertised are FEATURE_DISABLED, slides UNKNOWN_KEY`() = runBlocking {
         start()
         val (client) = pairNewClient()
-        for (message in listOf("""{"type":"pointer","dx":1,"dy":2}""", """{"type":"selectProfile","id":"x"}""", """{"type":"cameraStatus","streaming":true,"facing":"back"}""", """{"type":"peers"}""")) {
+        for (message in listOf("""{"type":"pointer","dx":1,"dy":2}""", """{"type":"selectProfile","id":"x"}""", """{"type":"cameraStatus","streaming":true,"facing":"back"}""", """{"type":"peers","peers":[]}""")) {
             client.send(message)
             assertEquals("FEATURE_DISABLED", client.next().code, message)
         }

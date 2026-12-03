@@ -302,7 +302,7 @@ class DesktopCompanionTest {
         val client = TestWsClient.connect(port)
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
         val welcome = client.next()
-        assertEquals(JsonArray(listOf("gestures", "profiles", "pointer", "keyboard").map(::JsonPrimitive)), welcome["features"])
+        assertEquals(JsonArray(listOf("gestures", "profiles", "relay", "pointer", "keyboard").map(::JsonPrimitive)), welcome["features"])
         assertEquals("""{"remoteInput":{"enabled":true,"pointerSpeed":2},"futureKey":1}""", Files.readString(home.resolve("settings.json")))
         companion.stop()
 
@@ -310,7 +310,7 @@ class DesktopCompanionTest {
         noInjector.start()
         val client2 = TestWsClient.connect(assertIs<ServerStatus.Running>(noInjector.status.value).port)
         client2.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${noInjector.pairingCode.value}"}""")
-        assertEquals(JsonArray(listOf("gestures", "profiles").map(::JsonPrimitive)), client2.next()["features"])
+        assertEquals(JsonArray(listOf("gestures", "profiles", "relay").map(::JsonPrimitive)), client2.next()["features"])
     }
 
     @Test

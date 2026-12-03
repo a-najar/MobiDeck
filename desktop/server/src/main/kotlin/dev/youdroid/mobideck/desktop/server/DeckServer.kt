@@ -16,8 +16,8 @@ import io.ktor.server.websocket.webSocket
 
 /**
  * The WebSocket listener (PROTOCOL.md: path `/`, text frames ≤ 64 KiB). Owns only the Ktor engine;
- * every connection goes to [sessions]. Binary limits for camera/relay (phase 5) raise
- * [maxFrameBytes] when those features are advertised.
+ * every connection goes to [sessions]. Binary limits for the relay (phase 4) and the camera (phase 5)
+ * come from [SessionHandler.maxFrameBytes].
  *
  * Two guards sit in front of every session:
  * - **No browsers (D1):** an upgrade carrying an `Origin` header is refused with 403 before it
@@ -31,7 +31,8 @@ import io.ktor.server.websocket.webSocket
 class DeckServer(
     private val config: ServerConfig,
     private val sessions: SessionHandler,
-    private val maxFrameBytes: Long = MAX_TEXT_FRAME_BYTES,
+    /** The handler's limit: 64 KiB, or a full MDX1 relay chunk when the relay is on (text frames stay at 64 KiB there). */
+    private val maxFrameBytes: Long = sessions.maxFrameBytes,
     private val pingPeriodMs: Long = PING_PERIOD_MS,
     private val pingTimeoutMs: Long = PING_TIMEOUT_MS,
 ) {
