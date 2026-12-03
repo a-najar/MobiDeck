@@ -1583,6 +1583,35 @@ Owns:
   clipboard history with a password manager, foreground app follow, volume / brightness sliders, app
   list and icons, Outlook unread).
 
+#### WIN-EDGES: done (branch `desktop-p7/win-edges`)
+
+- **Scripts**: 10 new resources `RES/windows-{sendkeys,start-app,levels,set-volume,set-brightness,frontmost,clipboard,app-icon,image-file,outlook-unread}.ps1`,
+  generated from the TS constants (`export` added to `WINDOWS_SENDKEYS_SCRIPT`, `WINDOWS_START_APP_SCRIPT`,
+  `WINDOWS_SET_VOLUME`, `WINDOWS_SET_BRIGHTNESS`, `WINDOWS_OUTLOOK_UNREAD`) and checked by
+  `helper-scripts-sync.test.ts` (18 entries). `S/windows/WindowsScripts.kt` holds every Windows script as a
+  `PowerShellScript` (+ the six media-key constants, `mediaKey(vk)` refuses anything else, and
+  `shellAction(command)` for the user's own `shell` keys). The Kotlin copies that used to be inline
+  (levels, frontmost, clipboard, icons, Outlook) now read the resources; their old `val`s stay as getters.
+- **No `-Command` left in `S/`** (`WindowsScriptsTest` scans the sources): `WindowsCommands` moved to
+  `S/windows/WindowsKeys.kt`; meeting, levels (`WindowsLevels`), frontmost (`WindowsFrontmost`), clipboard
+  (`WindowsClipboardReader`, `-STA`), images (`WindowsIcons`), the input helper (`WindowsInput.spawnSpec`)
+  and the Outlook reader build `PowerShell.command(...)`. macOS branches unchanged.
+- **One process edge**: `S/windows/WindowsRunners.kt` adapts the existing seams to `WindowsProcess`:
+  `WindowsProcessLauncher` (`ProcessLauncher`: action runner, setters, image loader), `WindowsOutputRunner`
+  (live readers) and `WindowsCaptureRunner` (clipboard history; 5 s / 64 KiB / throws, as
+  `ProcessCaptureRunner`). The long-running helpers keep their restart-with-backoff seams
+  (`HelperSpawner` for SendInput, `LineSpawner` for the level monitor and the foreground watcher), now
+  with `-EncodedCommand` argv. `windowsEdges` gained `helpers`, `lines`, `restartTimer`,
+  `transferClipboard` (defaults = the real ones), so it is tested end to end with fakes.
+- Installed apps: unchanged logic (the reference reads Start menu `.lnk`s, no registry);
+  `windowsInstalledApps(env, fs)` now in `S/windows/WindowsApps.kt`. Battery stays on OSHI (as on macOS
+  since phase 3), so the TS `WINDOWS_BATTERY_SCRIPT` is not shipped; the relay's CLI clipboard
+  (`relay/os-clipboard.ts`) has no Kotlin counterpart (the relay uses AWT), so neither is
+  `WINDOWS_PASTE` / `WINDOWS_COPY`.
+- Tests: `ST/windows/WindowsEdgesTest` (13), `WindowsRunnersTest` (4, one guarded to run only on the
+  Windows CI job: a real `powershell.exe` round-trip), `WindowsScriptsTest` (4); existing Windows cases
+  now compare the decoded script. Hand checks: `final-test-plan.md` "Phase 7 — WIN-EDGES".
+
 ### WIN-PACKAGING agent (plan items 1, 3 and 4)
 
 Owns:
@@ -1678,7 +1707,7 @@ Owns `GH/mobideck-desktop.yml` (new; at the **repo root** `.github/workflows/`, 
 - [x] FOUNDATION: `PowerShell` (`-EncodedCommand`) + `WindowsProcess` / `PowerShellRunner`, `Firewall`
       port, `FileInstanceLock.forPlatform`, `windowsEdges` / `windowsDiscovery` slots behind
       `systemEdges`, app slots, MSI skeleton (per-channel upgrade codes, per-user), fakes, this division
-- [ ] WIN-EDGES: every Windows edge on `WindowsProcess`, scripts as resources (sync test extended),
+- [x] WIN-EDGES: every Windows edge on `WindowsProcess`, scripts as resources (sync test extended),
       ported TS Windows cases, hand checks
 - [ ] WIN-PACKAGING: MSI config, `package-windows.ps1` / `sign-windows.ps1`, firewall, mDNS, start at
       login, one copy on Windows, hand checks

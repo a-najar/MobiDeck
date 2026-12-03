@@ -1,0 +1,1 @@
+Start-Process -FilePath $env:MD_APP

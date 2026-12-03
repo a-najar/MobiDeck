@@ -1,0 +1,1 @@
+try { $o = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { exit 0 }; $o.Session.GetDefaultFolder(6).UnReadItemCount

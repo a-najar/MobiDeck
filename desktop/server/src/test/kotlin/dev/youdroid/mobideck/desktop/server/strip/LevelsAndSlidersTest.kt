@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.strip
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.ExecutionResult
@@ -39,7 +40,7 @@ class LevelsAndSlidersTest {
         assertTrue("getVolumeSettings" in LevelScripts.MAC_LEVELS_JXA)
         assertTrue("DisplayServicesGetBrightness" in LevelScripts.MAC_LEVELS_JXA)
         assertFalse("SetBrightness" in LevelScripts.MAC_LEVELS_JXA)
-        assertTrue("WmiMonitorBrightness" in LevelScripts.levelsCommand(Platform.Windows)!!.args.last())
+        assertTrue("WmiMonitorBrightness" in PowerShell.scriptOf(LevelScripts.levelsCommand(Platform.Windows)!!)!!)
         assertEquals("42", LevelScripts.levelsCommand(Platform.Windows, HelperScripts.parentEnv(42))!!.env["MD_PARENT_PID"])
         assertNull(LevelScripts.levelsCommand(Platform.Unsupported))
     }

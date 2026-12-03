@@ -5,10 +5,11 @@ import dev.youdroid.mobideck.desktop.server.actions.MacCommands
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.jxa
 import dev.youdroid.mobideck.desktop.server.actions.osascript
-import dev.youdroid.mobideck.desktop.server.actions.powershell
 import dev.youdroid.mobideck.desktop.server.images.ImageLoader
 import dev.youdroid.mobideck.desktop.server.images.ImageSource
 import dev.youdroid.mobideck.desktop.server.images.checkKeyImage
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
+import dev.youdroid.mobideck.desktop.server.windows.WindowsScripts
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
@@ -97,9 +98,8 @@ object LiveScripts {
         "end if",
     )
 
-    /** Classic Outlook's inbox unread count through its running COM object (unread-mail.ts; untested on a real PC). */
-    const val WINDOWS_OUTLOOK_UNREAD = "try { \$o = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { exit 0 }; " +
-        "\$o.Session.GetDefaultFolder(6).UnReadItemCount"
+    /** Classic Outlook's inbox unread count through its running COM object (unread-mail.ts; windows-outlook-unread.ps1). */
+    val WINDOWS_OUTLOOK_UNREAD: String get() = WindowsScripts.OUTLOOK_UNREAD.source
 
     private fun load(name: String): String {
         val stream = requireNotNull(LiveScripts::class.java.getResourceAsStream("/mobideck/scripts/$name")) { "missing live script resource $name" }
@@ -206,7 +206,7 @@ fun systemUnreadMail(platform: Platform, run: OutputRunner): UnreadMailReader? =
     }
     Platform.Windows -> UnreadMailReader { app ->
         if (!isWindowsOutlook(app)) return@UnreadMailReader null
-        val out = run.run(powershell(LiveScripts.WINDOWS_OUTLOOK_UNREAD))
+        val out = run.run(PowerShell.command(WindowsScripts.OUTLOOK_UNREAD))
         if (out.code == 0) parseCount(out.stdout) else null
     }
     Platform.Unsupported -> null

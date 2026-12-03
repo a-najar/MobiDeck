@@ -1,5 +1,8 @@
 package dev.youdroid.mobideck.desktop.server.actions
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
+import dev.youdroid.mobideck.desktop.server.windows.WindowsCommands
+import dev.youdroid.mobideck.desktop.server.windows.WindowsScripts
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -98,7 +101,7 @@ object MeetingCommands {
             }
         }
         if (targets.isEmpty()) return BuildResult.Unavailable(ReferenceCommandBuilder.NOT_AVAILABLE)
-        return BuildResult.Ok(listOf(powershell(HelperScripts.WINDOWS_MEETING_PS, mapOf("MD_TARGETS" to targets.toString()))))
+        return BuildResult.Ok(listOf(PowerShell.command(WindowsScripts.MEETING, mapOf("MD_TARGETS" to targets.toString()))))
     }
 
     private fun shortcuts(mute: List<String>, video: List<String>, hand: List<String>, leave: List<String>?) = buildMap {

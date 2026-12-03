@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.clipboard
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.clipboard.OsClipboardScripts.MAC_CLIPBOARD_JXA
@@ -50,8 +51,9 @@ class OsClipboardReaderTest {
     fun `Windows - a constant PowerShell script that skips excluded-from-history formats`() {
         val command = assertNotNull(clipboardCommand(Platform.Windows, 5))
         assertEquals("powershell.exe", command.file)
-        assertEquals(listOf("-NoProfile", "-NonInteractive", "-STA", "-Command"), command.args.take(4))
-        assertEquals(WINDOWS_CLIPBOARD_SCRIPT, command.args[4])
+        // Phase 7: `-STA` as in the reference; the script as -EncodedCommand instead of -Command.
+        assertEquals(PowerShell.FLAGS + listOf("-STA", "-EncodedCommand"), command.args.dropLast(1))
+        assertEquals(WINDOWS_CLIPBOARD_SCRIPT, PowerShell.scriptOf(command))
         assertEquals(mapOf("MD_MAX" to "2000"), command.env)
         for (format in WINDOWS_CONCEALED_FORMATS) assertTrue(WINDOWS_CLIPBOARD_SCRIPT.contains("'$format'"), format)
         assertFalse(Regex("SetText|SetDataObject|Clear\\(\\)|SendKeys").containsMatchIn(WINDOWS_CLIPBOARD_SCRIPT))

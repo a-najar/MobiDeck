@@ -4,8 +4,7 @@ import dev.youdroid.mobideck.desktop.server.actions.ActionRunner
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.strip.HelperScripts.OSASCRIPT
-import dev.youdroid.mobideck.desktop.server.strip.HelperScripts.POWERSHELL
-import dev.youdroid.mobideck.desktop.server.strip.HelperScripts.POWERSHELL_FLAGS
+import dev.youdroid.mobideck.desktop.server.windows.WindowsLevels
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -22,7 +21,8 @@ import kotlinx.serialization.json.JsonPrimitive
 // macOS volume: absolute (AppleScript `volume settings`). macOS brightness: absolute through the
 // private DisplayServices framework (read and set; no Accessibility needed), falling back to
 // RELATIVE key codes 144/145 via System Events (16 steps) where that framework is unavailable.
-// Windows volume (Core Audio) and brightness (WMI, laptops only) are UNTESTED, as in the reference.
+// Windows volume (Core Audio) and brightness (WMI, laptops only): the reference's scripts in
+// windows/WindowsLevels.kt (-EncodedCommand); checked by hand on a PC (docs/final-test-plan.md).
 
 object LevelScripts {
     const val MAC_BRIGHTNESS_STEPS = 16
@@ -97,54 +97,6 @@ function run() {
   return 'ok';
 }"""
 
-    private val WINDOWS_AUDIO_TYPE = """Add-Type @'
-using System; using System.Runtime.InteropServices;
-[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMdAudioEndpointVolume {
-  int RegisterControlChangeNotify(IntPtr p); int UnregisterControlChangeNotify(IntPtr p); int GetChannelCount(out uint c);
-  int SetMasterVolumeLevel(float level, Guid ctx); int SetMasterVolumeLevelScalar(float level, Guid ctx);
-  int GetMasterVolumeLevel(out float level); int GetMasterVolumeLevelScalar(out float level);
-}
-[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMdMMDevice { int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
-[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMdMMDeviceEnumerator { int EnumAudioEndpoints(int f, int s, out IntPtr d); int GetDefaultAudioEndpoint(int flow, int role, out IMdMMDevice d); }
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MdMMDeviceEnumerator {}
-public static class MdAudio {
-  static IMdAudioEndpointVolume Endpoint() {
-    var e = (IMdMMDeviceEnumerator)(new MdMMDeviceEnumerator());
-    IMdMMDevice d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out d));
-    var iid = typeof(IMdAudioEndpointVolume).GUID; object o;
-    Marshal.ThrowExceptionForHR(d.Activate(ref iid, 23, IntPtr.Zero, out o));
-    return (IMdAudioEndpointVolume)o;
-  }
-  public static float Get() { float v; Marshal.ThrowExceptionForHR(Endpoint().GetMasterVolumeLevelScalar(out v)); return v; }
-  public static void Set(float v) { Marshal.ThrowExceptionForHR(Endpoint().SetMasterVolumeLevelScalar(v, Guid.Empty)); }
-}
-'@;"""
-
-    private val WINDOWS_READ_BRIGHTNESS =
-        "\$b = \$null; try { \$b = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop | Select-Object -First 1).CurrentBrightness / 100.0 } catch {}"
-
-    val WINDOWS_LEVELS_SCRIPT = """${'$'}ErrorActionPreference = 'Stop';
-$WINDOWS_AUDIO_TYPE
-${'$'}last = '';
-while (-not ${HelperScripts.POWERSHELL_PARENT_GONE}) {
-  ${'$'}v = ${'$'}null; try { ${'$'}v = [MdAudio]::Get() } catch {}
-  $WINDOWS_READ_BRIGHTNESS
-  ${'$'}line = (@{ volume = ${'$'}v; brightness = ${'$'}b } | ConvertTo-Json -Compress);
-  if (${'$'}line -ne ${'$'}last) { ${'$'}last = ${'$'}line; [Console]::Out.WriteLine(${'$'}line); [Console]::Out.Flush() }
-  Start-Sleep -Milliseconds ${LEVELS_POLL_S * 1000};
-}"""
-
-    private val WINDOWS_SET_VOLUME = """${'$'}ErrorActionPreference = 'Stop';
-$WINDOWS_AUDIO_TYPE
-[MdAudio]::Set([float]::Parse(${'$'}env:MD_VALUE, [Globalization.CultureInfo]::InvariantCulture))"""
-
-    private val WINDOWS_SET_BRIGHTNESS = """${'$'}ErrorActionPreference = 'Stop';
-${'$'}m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Select-Object -First 1;
-Invoke-CimMethod -InputObject ${'$'}m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte][int]${'$'}env:MD_VALUE } | Out-Null"""
-
     private fun osascript(lines: List<String>, env: Map<String, String>) = Command(OSASCRIPT, lines.flatMap { listOf("-e", it) }, env)
 
     private fun fixed4(value: Double) = String.format(Locale.ROOT, "%.4f", clamp01(value))
@@ -162,14 +114,14 @@ Invoke-CimMethod -InputObject ${'$'}m -MethodName WmiSetBrightness -Arguments @{
         return osascript(macBrightnessSteps(keyCode), mapOf("MD_STEPS" to minOf(MAC_BRIGHTNESS_STEPS, abs(steps)).toString()))
     }
 
-    fun windowsSetVolumeCommand(value: Double): Command = Command(POWERSHELL, POWERSHELL_FLAGS + WINDOWS_SET_VOLUME, mapOf("MD_VALUE" to fixed4(value)))
+    fun windowsSetVolumeCommand(value: Double): Command = WindowsLevels.setVolumeCommand(fixed4(value))
 
-    fun windowsSetBrightnessCommand(value: Double): Command = Command(POWERSHELL, POWERSHELL_FLAGS + WINDOWS_SET_BRIGHTNESS, mapOf("MD_VALUE" to percent(value)))
+    fun windowsSetBrightnessCommand(value: Double): Command = WindowsLevels.setBrightnessCommand(percent(value))
 
     /** The monitor for [platform], or null where there is none. */
     fun levelsCommand(platform: Platform, parentEnv: Map<String, String> = HelperScripts.parentEnv()): Command? = when (platform) {
         Platform.Mac -> Command(OSASCRIPT, listOf("-l", "JavaScript", "-e", MAC_LEVELS_JXA))
-        Platform.Windows -> Command(POWERSHELL, POWERSHELL_FLAGS + WINDOWS_LEVELS_SCRIPT, parentEnv)
+        Platform.Windows -> WindowsLevels.monitorCommand(parentEnv)
         Platform.Unsupported -> null
     }
 

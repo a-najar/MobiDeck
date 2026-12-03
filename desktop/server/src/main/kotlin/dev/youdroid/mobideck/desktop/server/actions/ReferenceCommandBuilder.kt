@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.actions
 
+import dev.youdroid.mobideck.desktop.server.windows.WindowsCommands
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -97,17 +98,12 @@ internal sealed interface Leaf {
 }
 
 internal const val OSASCRIPT = "/usr/bin/osascript"
-internal const val POWERSHELL = "powershell.exe"
-internal val POWERSHELL_FLAGS = listOf("-NoProfile", "-NonInteractive", "-Command")
 
 internal fun osascript(lines: List<String>, env: Map<String, String> = emptyMap()): Command =
     Command(OSASCRIPT, lines.flatMap { listOf("-e", it) }, env)
 
 internal fun jxa(script: String, env: Map<String, String> = emptyMap()): Command =
     Command(OSASCRIPT, listOf("-l", "JavaScript", "-e", script), env)
-
-internal fun powershell(script: String, env: Map<String, String> = emptyMap()): Command =
-    Command(POWERSHELL, POWERSHELL_FLAGS + script, env)
 
 internal object MacCommands {
     private const val OPEN = "/usr/bin/open"
@@ -183,51 +179,5 @@ internal object MacCommands {
             ),
             mapOf("MD_APP" to app),
         )
-    }
-}
-
-internal object WindowsCommands {
-    private const val RUNDLL32 = "rundll32.exe"
-    private const val SENDKEYS_SCRIPT = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait(\$env:MD_KEYS)"
-    private const val START_APP_SCRIPT = "Start-Process -FilePath \$env:MD_APP"
-
-    // Virtual-key codes for media keys, sent through WScript.Shell.
-    private val MEDIA_CHARS = mapOf(
-        MediaCommand.PlayPause to 179,
-        MediaCommand.Next to 176,
-        MediaCommand.Previous to 177,
-        MediaCommand.VolumeUp to 175,
-        MediaCommand.VolumeDown to 174,
-        MediaCommand.Mute to 173,
-    )
-
-    fun build(action: Action): Leaf = when (action) {
-        is Action.Hotkey -> sendKeys(action.keys)?.let { Leaf.Built(powershell(SENDKEYS_SCRIPT, mapOf("MD_KEYS" to it))) }
-            ?: hotkeyRefusal(action.keys)
-        is Action.Text -> Leaf.Built(powershell(SENDKEYS_SCRIPT, mapOf("MD_KEYS" to ReferenceCommandBuilder.escapeSendKeysText(action.text))))
-        is Action.OpenUrl -> Leaf.Built(Command(RUNDLL32, listOf("url.dll,FileProtocolHandler", action.url)))
-        is Action.OpenApp -> Leaf.Built(powershell(START_APP_SCRIPT, mapOf("MD_APP" to action.app)))
-        // The `app` field is ignored on Windows: media keys go to whichever player has the session.
-        is Action.Media -> Leaf.Built(powershell("(New-Object -ComObject WScript.Shell).SendKeys([char]${MEDIA_CHARS.getValue(action.command)})"))
-        is Action.Shell -> Leaf.Built(powershell(action.command))
-        else -> Leaf.Refused(ReferenceCommandBuilder.NOT_AVAILABLE)
-    }
-
-    /** The SendKeys string for [keys] (whitelisted tokens only), or null when it can't be sent. */
-    fun sendKeys(keys: List<String>): String? {
-        val split = (HotkeyKeys.split(keys) as? HotkeySplit.Ok)?.hotkey ?: return null
-        if (HotkeyKeys.unavailableReason(split, Platform.Windows) != null) return null
-        val key = HotkeyKeys.windowsKey(split.key) ?: return null
-        val prefix = split.modifiers.map { HotkeyKeys.WINDOWS_MODIFIERS[it] ?: "" }.distinct().joinToString("")
-        return prefix + key
-    }
-
-    private fun hotkeyRefusal(keys: List<String>): Leaf.Refused {
-        val split = when (val result = HotkeyKeys.split(keys)) {
-            is HotkeySplit.Invalid -> return Leaf.Refused("Invalid hotkey: ${result.reason}")
-            is HotkeySplit.Ok -> result.hotkey
-        }
-        val reason = HotkeyKeys.unavailableReason(split, Platform.Windows) ?: split.key
-        return Leaf.Refused("${ReferenceCommandBuilder.NOT_AVAILABLE}: $reason")
     }
 }

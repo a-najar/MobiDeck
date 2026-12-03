@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.follow
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.fakes.FakeLineSpawner
@@ -23,7 +24,7 @@ class FrontmostAppTest {
             Command("/usr/bin/osascript", listOf("-l", "JavaScript", "-e", FrontmostScripts.MAC_FRONTMOST_JXA)),
             FrontmostScripts.frontmostCommand(Platform.Mac),
         )
-        assertEquals(FrontmostScripts.WINDOWS_FRONTMOST_SCRIPT, FrontmostScripts.frontmostCommand(Platform.Windows)!!.args.last())
+        assertEquals(FrontmostScripts.WINDOWS_FRONTMOST_SCRIPT, PowerShell.scriptOf(FrontmostScripts.frontmostCommand(Platform.Windows)!!))
         assertNull(FrontmostScripts.frontmostCommand(Platform.Unsupported))
         assertTrue("frontmostApplication" in FrontmostScripts.MAC_FRONTMOST_JXA)
         assertTrue("runUntilDate" in FrontmostScripts.MAC_FRONTMOST_JXA) // spins the run loop so app switches are seen

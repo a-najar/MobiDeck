@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.actions
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -67,7 +68,7 @@ class MeetingCommandsTest {
         )
         assertEquals("""[{"p":["Zoom"],"k":"%q"},{"p":["ms-teams","Teams"],"k":"^+h"}]""", command.env["MD_TARGETS"], "JSON.stringify form")
         assertFalse(Regex("ms-teams|%q|\\^\\+h").containsMatchIn(command.args.joinToString(" ")), "values are not in the script")
-        assertEquals(HelperScripts.WINDOWS_MEETING_PS, command.args.last())
+        assertEquals(HelperScripts.WINDOWS_MEETING_PS, PowerShell.scriptOf(command), "the reference script, as -EncodedCommand")
         val teams = single(MeetingCommands.build(Action.Meeting(MeetingCommand.RaiseHand, MeetingApp.Teams), Platform.Windows))
         assertTrue("\"k\":\"^+k\"" in teams.env.getValue("MD_TARGETS"))
     }

@@ -30,7 +30,7 @@ export const MAC_UNREAD_JXA = `function run() {
   return String(app.inbox.unreadCount());
 }`;
 
-const WINDOWS_OUTLOOK_UNREAD =
+export const WINDOWS_OUTLOOK_UNREAD =
   "try { $o = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { exit 0 }; " +
   '$o.Session.GetDefaultFolder(6).UnReadItemCount';
 
