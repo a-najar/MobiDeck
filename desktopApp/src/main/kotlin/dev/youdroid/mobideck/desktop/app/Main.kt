@@ -16,6 +16,8 @@ import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.desktop.app.shell.AppShell
 import dev.youdroid.mobideck.desktop.app.shell.AppViewModels
 import dev.youdroid.mobideck.desktop.app.tray.DeckTray
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamIntent
+import dev.youdroid.mobideck.desktop.app.webcam.WebcamWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +72,13 @@ fun main() {
                 }
                 DeckTheme { AppShell(viewModels) }
             }
+        }
+
+        // -- WEBCAM-UI (phase 5): "MobiDeck Webcam" for OBS Window Capture; open = camera demand.
+        val webcam by viewModels.webcam.state.collectAsState()
+        if (webcam.windowShown) {
+            val frame by viewModels.webcam.window.collectAsState()
+            WebcamWindow(frame, webcam.windowFocusRequests, onClose = { viewModels.webcam.onIntent(WebcamIntent.WindowClosed) })
         }
     }
 }

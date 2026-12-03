@@ -48,6 +48,8 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
     val transfers = dev.youdroid.mobideck.desktop.app.relay.TransfersViewModel(services.relay, services.filePicker, services.platform, scope)
     // CLIPBOARD (phase 4): the history switch and the snippet library.
     val clipboard = dev.youdroid.mobideck.desktop.app.clipboard.ClipboardViewModel(services.clipboardHistory, services.editor, scope)
+    // WEBCAM-UI (phase 5): the Status screen's Webcam card and the "MobiDeck Webcam" window.
+    val webcam = dev.youdroid.mobideck.desktop.app.webcam.WebcamViewModel(services.webcam, services.copyText, scope)
 
     /** First loads, off the UI thread inside each port. */
     fun start() {

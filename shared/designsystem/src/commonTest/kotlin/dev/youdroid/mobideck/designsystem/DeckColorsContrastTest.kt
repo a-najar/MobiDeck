@@ -21,6 +21,7 @@ class DeckColorsContrastTest {
         "surfaceHigh" to colors.surfaceHigh,
         "strip" to colors.strip,
         "stripButton" to colors.stripButton,
+        "video" to colors.video,
     )
 
     @Test

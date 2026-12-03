@@ -37,7 +37,7 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
         when (destination) {
             AppDestination.Status -> {
                 val state by viewModels.status.state.collectAsState()
-                StatusScreen(state, StatusActions.of(viewModels.status))
+                StatusScreen(state, StatusActions.of(viewModels.status), webcam = { dev.youdroid.mobideck.desktop.app.webcam.WebcamCardHost(viewModels.webcam) })
             }
             AppDestination.Phones -> {
                 val state by viewModels.phones.state.collectAsState()
