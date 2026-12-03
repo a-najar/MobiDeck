@@ -156,4 +156,19 @@ class SettingsViewModelTest {
         }
         assertEquals(1f / 15, POINTER_SPEED_SLIDER_STEP)
     }
+
+    @Test
+    fun `every Accessibility block reported by the companion re-checks the grant`() = runTest {
+        val api = FakeSettingsApi(accessibility = AccessibilityState(AccessibilityGrant.Granted, "Terminal"))
+            .apply { grantOnRefresh = AccessibilityGrant.NotGranted }
+        val blocks = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val vm = SettingsViewModel(api, CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)), accessibilityBlocks = blocks)
+        assertNull(vm.state.value.accessibilityHelp)
+        blocks.emit(Unit)
+        assertEquals(1, api.accessibilityRefreshes)
+        assertEquals(AccessibilityGrant.NotGranted, vm.state.value.accessibility.grant)
+        assertTrue(vm.state.value.accessibilityHelp!!.contains("Terminal"))
+        blocks.emit(Unit)
+        assertEquals(2, api.accessibilityRefreshes, "each block, not only the first")
+    }
 }

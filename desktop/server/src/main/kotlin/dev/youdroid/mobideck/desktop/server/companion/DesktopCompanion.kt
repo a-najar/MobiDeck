@@ -373,7 +373,7 @@ class DesktopCompanion(
                     mutableKeyFailures.tryEmit(failure)
                     val notice = KeyFailureNotice(failure.keyId, failure.message, edges.clock.nowMillis(), failure.accessibilityBlocked)
                     mutableRecentFailures.update { (listOf(notice) + it).take(CompanionApi.MAX_RECENT_FAILURES) }
-                    if (failure.accessibilityBlocked) mutableAccessibilityBlocked.value = true
+                    if (failure.accessibilityBlocked) accessibilityBlockedNow()
                 }
             },
             remoteInput = edges.inputInjector,
@@ -393,7 +393,7 @@ class DesktopCompanion(
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
         val publisher = LayoutPublisher(imageResolver::resolve, sessions::updateDeck, scope, logger)
         publisher.publish(profile)
-        edges.inputInjector?.setPointerSpeed(settings.remoteInput.pointerSpeed)
+        applyRemoteInput(settings.remoteInput)
         val server = DeckServer(config, sessions)
         try {
             server.start()
@@ -405,7 +405,8 @@ class DesktopCompanion(
             scope.launch { pairing.codes.collect { mutablePairingCode.value = it } },
             scope.launch { sessions.connectedDevices.collect { refreshDevices(it) } },
             scope.launch { watchFiles(sessions, publisher, profileDocument, profile) },
-            scope.launch { edges.accessibilityBlocked.collect { mutableAccessibilityBlocked.value = true } },
+            // Subscribed before start returns, so a block reported right away is not lost.
+            scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { edges.accessibilityBlocked.collect { accessibilityBlockedNow() } },
         )
         running = Running(server, sessions, pairing, jobs, publisher)
         refreshDevices()
@@ -458,13 +459,8 @@ class DesktopCompanion(
                 reportConfigProblem("settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}")
             }
             val remoteInput = loaded.settings.remoteInput
-            edges.inputInjector?.let { input ->
-                input.setPointerSpeed(remoteInput.pointerSpeed)
-                if (!remoteInput.enabled) {
-                    input.releaseAll()
-                    input.close()
-                }
-            }
+            // The injector first: input still queued for a phone is refused from here on.
+            applyRemoteInput(remoteInput)
             current.sessions.setFeatures(featuresFor(loaded.settings))
             logger.info("Remote input ${if (remoteInput.enabled) "enabled" else "disabled"} (pointer speed ${remoteInput.pointerSpeed})")
         }
@@ -614,6 +610,28 @@ class DesktopCompanion(
     // endregion
 
     // region REMOTE-INPUT
+
+    private val mutableAccessibilityBlocks = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+
+    /**
+     * Every time macOS refused our input or keystrokes (the helper throttles it to one per
+     * `FAILURE_REPORT_INTERVAL_MS`). The window re-checks the Accessibility grant on each, as the
+     * reference's `accessibilityBlocked: () => publish()` does (main.ts), so its banners follow a
+     * grant that was switched off again.
+     */
+    val accessibilityBlocks: SharedFlow<Unit> = mutableAccessibilityBlocks.asSharedFlow()
+
+    private fun accessibilityBlockedNow() {
+        mutableAccessibilityBlocked.value = true
+        mutableAccessibilityBlocks.tryEmit(Unit)
+    }
+
+    /** settings.json `remoteInput` → the injector (service.ts `setSettings`): speed, then the on/off switch. */
+    private fun applyRemoteInput(settings: dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings) {
+        val input = edges.inputInjector ?: return
+        input.setPointerSpeed(settings.pointerSpeed)
+        input.setEnabled(settings.enabled)
+    }
 
     // endregion
 

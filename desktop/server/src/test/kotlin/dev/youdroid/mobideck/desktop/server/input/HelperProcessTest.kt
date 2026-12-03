@@ -82,6 +82,18 @@ class HelperProcessTest {
     }
 
     @Test
+    fun `a deliberate close resets the restart budget, so switching on again starts a fresh helper`() = runTest {
+        val fake = FakeHelperSpawner { "ok" }
+        val helper = HelperProcess(spec, fake, maxRestarts = 2, restartWindowMs = 30_000, clock = { 0L })
+        repeat(4) {
+            assertIs<HelperReply.Ok>(helper.send("p"), "start ${it + 1}")
+            helper.close()
+        }
+        assertEquals(4, fake.children.size)
+        assertTrue(fake.children.all { it.ended }, "each close ends the helper's stdin")
+    }
+
+    @Test
     fun `times out a silent helper, kills it, and starts fresh`() = runTest {
         val fake = FakeHelperSpawner { null }
         val helper = HelperProcess(spec, fake, replyTimeoutMs = 10)

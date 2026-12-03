@@ -8,10 +8,12 @@ import dev.youdroid.mobideck.desktop.server.settings.SettingsResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,12 +44,17 @@ data class SettingsUiState(
  * The Settings screen's state holder over [SettingsApi]: remote input and its pointer speed,
  * Accessibility (with a re-check loop after "Grant access…", as the reference re-checks on window
  * focus) and start at login. State is one [StateFlow]; intents are plain functions.
+ *
+ * [accessibilityBlocks] emits each time macOS refused our input or keystrokes (the companion's
+ * `accessibilityBlocks`); the grant is re-checked then, as the reference's window does on
+ * `accessibilityBlocked`, so the Settings card and the Status banner follow a revoked grant.
  */
 class SettingsViewModel(
     private val settings: SettingsApi,
     private val scope: CoroutineScope,
     private val grantPollMs: Long = GRANT_POLL_MS,
     private val grantPolls: Int = GRANT_POLLS,
+    accessibilityBlocks: Flow<Unit> = emptyFlow(),
 ) {
     private val error = MutableStateFlow<String?>(null)
     private val pendingSpeed = MutableStateFlow<Double?>(null)
@@ -57,6 +64,10 @@ class SettingsViewModel(
     val state: StateFlow<SettingsUiState> =
         combine(settings.settings, settings.accessibility, error, pendingSpeed, waitingForGrant, ::SettingsUiState)
             .stateIn(scope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value, settings.accessibility.value))
+
+    init {
+        scope.launch { accessibilityBlocks.collect { settings.refreshAccessibility() } }
+    }
 
     fun load() = run { settings.load() }
 

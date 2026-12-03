@@ -5,8 +5,10 @@ package dev.youdroid.mobideck.desktop.server.input
  * (service.ts `RemoteInput`, commands.ts, mac-helper.ts JXA, windows-helper.ts PowerShell).
  *
  * Contract (as in the reference):
- * - The server has already checked that remote input is on (`settings.json`), validated and clamped
- *   every value (deltas ±1000) and applied the rate limits.
+ * - The server has already checked that `pointer` / `keyboard` are advertised, validated and clamped
+ *   every value (deltas ±1000) and applied the rate limits. The injector keeps its own on/off switch
+ *   too ([setEnabled], from settings.json `remoteInput.enabled`): input already queued when the user
+ *   switches remote input off is refused, never posted.
  * - Implementations scale pointer/scroll by [setPointerSpeed], post events in call order, and
  *   release a button left down for 10 s without its up, and everything on [releaseAll].
  * - The real implementation drives the reference's long-lived helper process (the JXA / PowerShell
@@ -15,6 +17,13 @@ package dev.youdroid.mobideck.desktop.server.input
  */
 interface InputInjector {
     fun setPointerSpeed(multiplier: Double)
+
+    /**
+     * settings.json `remoteInput.enabled` (service.ts `setSettings`). While off every event is
+     * refused with [REMOTE_INPUT_OFF], except letting go of a held button. Switching off releases
+     * held buttons and stops the helper; a fresh one starts on the first event after switching on.
+     */
+    fun setEnabled(enabled: Boolean)
 
     suspend fun pointer(dx: Double, dy: Double): InputOutcome
 
@@ -33,6 +42,9 @@ interface InputInjector {
 
     fun close()
 }
+
+/** service.ts `REMOTE_INPUT_OFF`. */
+const val REMOTE_INPUT_OFF = "Remote input is turned off on the computer"
 
 data class InputOutcome(val ok: Boolean, val message: String? = null) {
     companion object {

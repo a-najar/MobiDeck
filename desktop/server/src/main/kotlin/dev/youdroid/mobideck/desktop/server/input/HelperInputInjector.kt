@@ -6,6 +6,7 @@ import dev.youdroid.mobideck.desktop.server.actions.ActionFailures
 import dev.youdroid.mobideck.desktop.server.actions.HelperScripts
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -51,9 +52,11 @@ fun helperSpawnSpec(platform: Platform, dryRun: Boolean): SpawnSpec {
 
 /**
  * v1.4 remote input over the helper process. Reference: `createRemoteInput` in
- * desktop-companion/src/remote-input/service.ts. Whether remote input is on is the server's check
- * (see [InputInjector]); this class scales, orders and posts.
+ * desktop-companion/src/remote-input/service.ts. The server gates on the advertised features; this
+ * class keeps the settings switch as well ([setEnabled]), scales, orders and posts.
  *
+ * - While switched off every event answers [REMOTE_INPUT_OFF]; letting go of a held button is
+ *   always allowed. Switching off releases everything and closes the helper.
  * - Pointer and scroll deltas are scaled by the pointer speed; fractions carry to the next call.
  * - A button left down for [STUCK_BUTTON_RELEASE_MS] without its up is released, and
  *   [releaseAll] lets go of everything.
@@ -68,11 +71,14 @@ class HelperInputInjector(
     private val scope: CoroutineScope,
     private val clock: Clock = SystemClock,
     responsibleApp: () -> String? = { null },
+    /** settings.json `remoteInput.enabled`; the companion sets it at start and on every change. */
+    enabled: Boolean = true,
     private val onAccessibilityBlocked: () -> Unit = {},
 ) : InputInjector {
     private val lock = Any()
     private val hint by lazy { ActionFailures.accessibilityHint(responsibleApp()) }
-    private var pointerSpeed = 1.0
+    @Volatile private var pointerSpeed = 1.0
+    @Volatile private var enabled = enabled
     private val pointerRemainder = SubpixelAccumulator()
     private val scrollRemainder = SubpixelAccumulator()
 
@@ -83,6 +89,14 @@ class HelperInputInjector(
 
     override fun setPointerSpeed(multiplier: Double) {
         pointerSpeed = multiplier
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
+        if (enabled) return
+        releaseAll()
+        // A fresh helper (and restart budget) starts on the first event after switching on again.
+        backend?.close()
     }
 
     override suspend fun pointer(dx: Double, dy: Double): InputOutcome {
@@ -145,12 +159,22 @@ class HelperInputInjector(
         val timer = synchronized(lock) { held.remove(button) } ?: return InputOutcome.OK
         // The stuck-button timer releases through here too; it must not cancel itself mid-send.
         if (timer != currentCoroutineContext()[Job]) timer.cancel()
-        return run(InputCommand.Button(button, down = false))
+        // Letting go is always allowed, also right after remote input was switched off.
+        return run(InputCommand.Button(button, down = false), evenWhenOff = true)
     }
 
-    private suspend fun run(command: InputCommand): InputOutcome {
+    /** Sends (the line is written before the first suspension, so call order = event order) and maps the reply. */
+    private suspend fun run(command: InputCommand, evenWhenOff: Boolean = false): InputOutcome {
+        if (!enabled && !evenWhenOff) return report(REMOTE_INPUT_OFF)
         val target = backend ?: return report(ReferenceCommandBuilder.UNSUPPORTED_PLATFORM)
-        return when (val reply = target.send(command)) {
+        val reply = try {
+            target.send(command)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return report(INPUT_FAILED)
+        }
+        return when (reply) {
             is HelperReply.Ok -> InputOutcome.OK
             HelperReply.AccessibilityBlocked -> accessibilityBlocked()
             is HelperReply.Error -> report(reply.message)
@@ -181,6 +205,9 @@ class HelperInputInjector(
         /** At most one failure per this interval goes back to the phone. */
         const val FAILURE_REPORT_INTERVAL_MS = 2_000L
 
+        /** A backend that threw (service.ts `.then(toOutcome, () => report('Remote input failed'))`). */
+        const val INPUT_FAILED = "Remote input failed"
+
         /** The injector for [platform]: the real helper (or its dry run), none on unsupported platforms. */
         fun create(
             platform: Platform,
@@ -188,9 +215,10 @@ class HelperInputInjector(
             dryRun: Boolean = false,
             responsibleApp: () -> String? = { null },
             onAccessibilityBlocked: () -> Unit = {},
+            enabled: Boolean = true,
         ): HelperInputInjector {
             val backend = if (platform == Platform.Unsupported) null else HelperInputBackend(platform, dryRun = dryRun)
-            return HelperInputInjector(backend, scope, SystemClock, responsibleApp, onAccessibilityBlocked)
+            return HelperInputInjector(backend, scope, SystemClock, responsibleApp, enabled, onAccessibilityBlocked)
         }
     }
 }

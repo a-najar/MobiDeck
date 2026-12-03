@@ -26,4 +26,6 @@ class AppServices(
     val platform: Platform,
     /** This computer's LAN IPv4 addresses (the pairing QR while mDNS does not advertise); suspends off the UI thread. */
     val lanAddresses: suspend () -> List<String> = { emptyList() },
+    /** Each time macOS refused our input or keystrokes (Accessibility); the window re-checks the grant. */
+    val accessibilityBlocks: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
 )
