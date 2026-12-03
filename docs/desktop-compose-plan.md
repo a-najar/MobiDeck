@@ -1064,7 +1064,10 @@ Desktop-only design-system additions stay additive (phone visuals unchanged).
       `FakeCameraFeed` / `FakeWebcamApi`, harness camera flags, edge / app slots, merge markers
 - [ ] CAMERA-CORE: camera service, `WebcamApi`, sessions (`camera` feature, `cameraStatus`,
       `cameraDemand`, JPEG frames, limiters, binary dispatch next to MDX1)
-- [ ] CAMERA-IO: extension link (back-off, framing, drop when backed up), MJPEG server, system edges
+- [x] CAMERA-IO: extension link (back-off, framing, drop when backed up), MJPEG server, system edges
+      (`SocketCameraExtensionLink` + `ReconnectTimer`, `LoopbackMjpegServer` / `LoopbackMjpegServerStarter`
+      + `MjpegTicker`, `MjpegServerHttp.kt`, `systemCameraEdges`, placeholder via `processResources`;
+      `CameraExtensionLinkTest` 11, `MjpegServerTest` 16, `SystemCameraTest` 4; harness gets the real edges)
 - [ ] WEBCAM-UI: Webcam card + view model, "MobiDeck Webcam" window content, screenshots
 - [ ] INTEGRATION: merge, then the exit check (item 6) with the harness on dev ports
       (`--fake-extension --camera-port 7721 --webcam-port 7722`): `curl` of `/webcam.mjpg` gets

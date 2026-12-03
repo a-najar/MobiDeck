@@ -87,8 +87,8 @@ fun main(args: Array<String>): Unit = runBlocking {
             frontmostApp = frontmost,
             // RELAY-ENDPOINT / CLIPBOARD: a fake clipboard (never the real one); downloads default to the data folder.
             clipboard = relayClipboard,
-            // Phase 5: dev ports only. CAMERA-IO swaps in the real link / MJPEG starter (keep the ports from the flags).
-            camera = dev.youdroid.mobideck.desktop.server.camera.CameraEdges(ports = cameraFlags.ports),
+            // Phase 5: the real loopback link + MJPEG server (no camera, no prompt), on the flags' dev ports (never 7719 / 7720).
+            camera = dev.youdroid.mobideck.desktop.server.camera.systemCameraEdges(dev.youdroid.mobideck.desktop.server.actions.Platform.Mac, logger, cameraFlags.ports),
         )
     }
     val companion = DesktopCompanion(ServerConfig(port = port, home = Paths.get(home)), edges)

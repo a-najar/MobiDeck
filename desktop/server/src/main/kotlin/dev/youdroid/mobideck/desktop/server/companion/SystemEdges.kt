@@ -83,5 +83,7 @@ fun systemEdges(
         reveal = dev.youdroid.mobideck.desktop.server.files.SystemReveal(platform),
         // CLIPBOARD: read only while history is on and a phone is connected, or for `{clipboard}` / the relay (also in a dry run).
         clipboard = dev.youdroid.mobideck.desktop.server.clipboard.SystemClipboard.forPlatform(platform),
+        // CAMERA-IO: macOS only (also in a dry run); extension link (7719) + MJPEG for OBS (7720), started by the companion.
+        camera = dev.youdroid.mobideck.desktop.server.camera.systemCameraEdges(platform, logger),
     )
 }
