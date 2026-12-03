@@ -90,3 +90,11 @@ tasks.register<JavaExec>("e2eHarness") {
     standardInput = System.`in`
     systemProperty("java.awt.headless", "true")
 }
+
+// CAMERA-IO: the MJPEG stream's "no video" placeholder is the Electron companion's asset, bundled at
+// build time (never hand-copied).
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("desktop-companion/assets/webcam-placeholder.jpg")) {
+        into("dev/youdroid/mobideck/desktop/server/camera")
+    }
+}

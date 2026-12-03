@@ -42,3 +42,21 @@ A → B (sha256 equal) sent twice (the second saved as `final-2mb (2).bin`), can
 transfer (Cancelled on both sides, `.partial` empty), clipboard B → A from the phone's panel,
 history previews on the Clipboard page and a dry-run pasteClip. Screenshots
 `build/desktop-p4-final-*.png`.
+
+### Phase 5 — CAMERA-IO (extension link, MJPEG stream for OBS)
+
+- [ ] **The real Camera Extension on 127.0.0.1:7719** (needs the system-extension approval). With the
+      MobiDeck Camera Extension installed and enabled, start the beta app: the log says "connected to
+      the MobiDeck camera extension (127.0.0.1:7719)". Select "MobiDeck Camera" in FaceTime / Zoom:
+      the extension's demand reaches the phone, the phone's video shows in the call. Disable and
+      re-enable the extension: the app reconnects within 10 s without a restart.
+- [ ] **OBS with the real stream on 127.0.0.1:7720.** Add a Browser Source `http://127.0.0.1:7720/webcam`
+      (1280×720): the phone's video letterboxed on black, the placeholder about once a second while
+      the phone is off. With the Electron app still running on 7720 the beta app only warns that the
+      port is in use (the OBS route is off), nothing else breaks.
+
+Covered without permissions (CAMERA-IO unit runs): the link against an in-process fake extension
+on ephemeral ports (hello + source, demand, frames byte for byte, drop past 2 MiB, back-off
+1 s → 10 s on a manual clock, oversized / unknown / malformed frames) and the MJPEG server on
+ephemeral ports (multipart parts, placeholder timing, 4 viewers + 503, 403 for foreign Hosts,
+page + CSP, 404 / 405 / HEAD, drop-not-queue for a stalled viewer, taken port).
