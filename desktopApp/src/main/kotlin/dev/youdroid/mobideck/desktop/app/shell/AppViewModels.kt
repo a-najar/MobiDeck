@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.shell
 
 import dev.youdroid.mobideck.desktop.app.AppServices
+import dev.youdroid.mobideck.desktop.app.actions.KeyActions
 import dev.youdroid.mobideck.desktop.app.decks.DecksViewModel
 import dev.youdroid.mobideck.desktop.app.editor.DeckEditorViewModel
 import dev.youdroid.mobideck.desktop.app.phones.PhonesViewModel
@@ -27,4 +28,7 @@ class AppViewModels(services: AppServices, scope: CoroutineScope) {
         settings.load()
         decks.load()
     }
+
+    /** ACTIONS: the action picker and multi-step editor the deck editor opens (`keyActions.onPickAction(…)`). */
+    val keyActions = KeyActions(services.editor, services.catalog, services.apps, services.platform, scope)
 }
