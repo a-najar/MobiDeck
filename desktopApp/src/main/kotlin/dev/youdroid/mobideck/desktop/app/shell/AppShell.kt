@@ -61,7 +61,11 @@ fun AppShell(viewModels: AppViewModels, modifier: Modifier = Modifier) {
             // -- CLIPBOARD (phase 4) --
             AppDestination.Clipboard -> ClipboardScreen()
             // -- RELAY-ENDPOINT (phase 4) --
-            AppDestination.Transfers -> TransfersScreen()
+            AppDestination.Transfers -> {
+                val state by viewModels.transfers.state.collectAsState()
+                LaunchedEffect(Unit) { viewModels.transfers.load() }
+                TransfersScreen(state, dev.youdroid.mobideck.desktop.app.relay.TransfersActions.of(viewModels.transfers))
+            }
             AppDestination.Settings -> {
                 val state by viewModels.settings.state.collectAsState()
                 val decks by viewModels.decks.state.collectAsState()

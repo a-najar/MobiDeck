@@ -132,6 +132,16 @@ class FakeRelayApi(
         if (answer == SettingsResult.Saved) receiveSettings.value = settings
         return answer
     }
+    /** Where files go without `relay.downloadDir`. */
+    @Volatile var defaultFolder: String = "/Users/me/Downloads/MobiDeck"
+
+    @Volatile var refreshes: Int = 0
+
+    override fun downloadFolder(settings: RelaySettings): String = settings.downloadDir ?: defaultFolder
+
+    override suspend fun refresh() {
+        refreshes++
+    }
 }
 
 /** A picker that answers from a script (null = the user cancelled) and records the requests. */

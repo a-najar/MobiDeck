@@ -38,6 +38,10 @@ import kotlinx.coroutines.withContext
  * - `code`                         prints the current pairing code
  * - `paused`                       seconds left of a pairing pause (0 = not paused)
  * - `newcode`                      "New code" as the window's button (lifts a pairing pause)
+ * - relay (v1.6; a fake clipboard, received files in `$MOBIDECK_HOME/downloads`):
+ *   `copy <text>` puts text on the fake clipboard, `pasted` prints what other computers wrote to it,
+ *   `peers`, `sendclip [serverId]`, `send <path> [path…]` (to the only other computer),
+ *   `transfers`, `cancel <id>`
  * - `quit`
  */
 fun main(args: Array<String>): Unit = runBlocking {
@@ -48,6 +52,7 @@ fun main(args: Array<String>): Unit = runBlocking {
 
     val logger = ServerLogger.STDOUT
     val frontmost = FakeFrontmostApp()
+    val relayClipboard = dev.youdroid.mobideck.desktop.server.fakes.FakeClipboard()
     val edges = systemEdges(dryRun = true, logger = logger).let { real ->
         CompanionEdges(
             commandBuilder = real.commandBuilder,
@@ -64,6 +69,8 @@ fun main(args: Array<String>): Unit = runBlocking {
             liveSources = real.liveSources,
             levelControl = real.levelControl,
             frontmostApp = frontmost,
+            // RELAY-ENDPOINT: a fake clipboard (never the real one); downloads default to the data folder.
+            clipboard = relayClipboard,
         )
     }
     val companion = DesktopCompanion(ServerConfig(port = port, home = Paths.get(home)), edges)
@@ -107,6 +114,14 @@ fun main(args: Array<String>): Unit = runBlocking {
             "code" -> companion.pairingCode.value
             "paused" -> ((companion.pairingPausedUntil.value ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0).let { "${(it + 999) / 1000} s" }
             "newcode" -> companion.rotatePairingCode().let { "issued (read it with code)" }
+            // RELAY-ENDPOINT
+            "copy" -> relayClipboard.copy(line.substringAfter(' ', "")).let { "copied" }
+            "pasted" -> relayClipboard.writes.toList().joinToString(" | ") { it.toString().take(120) }.ifEmpty { "nothing" }
+            "peers" -> companion.relay.peers.value.joinToString { "${it.name} (${it.id})" }.ifEmpty { "none" }
+            "sendclip" -> companion.relay.sendClipboard(dev.youdroid.mobideck.desktop.server.relay.RelayTarget.of(parts.getOrNull(1) ?: "other")).toString()
+            "send" -> companion.relay.sendPaths(parts.drop(1).map { Paths.get(it) }, dev.youdroid.mobideck.desktop.server.relay.RelayTarget.Other).toString()
+            "transfers" -> companion.relay.transfers.value.joinToString("\n") { "${it.id} ${it.direction} ${it.name} ${it.done}/${it.total} ${it.state} ${it.status}" }.ifEmpty { "none" }
+            "cancel" -> companion.relay.cancel(parts[1]).toString()
             "quit" -> break
             else -> "unknown command"
         }

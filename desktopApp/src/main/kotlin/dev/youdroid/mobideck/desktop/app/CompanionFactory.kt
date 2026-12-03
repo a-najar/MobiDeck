@@ -43,7 +43,8 @@ internal data class AppLaunchOptions(val port: Int, val dryRun: Boolean) {
  */
 internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from()): AppServices {
     val config = ServerConfig(port = options.port)
-    val edges = systemEdges(dryRun = options.dryRun, logger = ServerLogger.STDOUT)
+    val picker = dev.youdroid.mobideck.desktop.app.files.AwtFilePicker() // RELAY-ENDPOINT
+    val edges = systemEdges(dryRun = options.dryRun, logger = ServerLogger.STDOUT, filePicker = picker)
     val companion = DesktopCompanion(config = config, edges = edges)
     return AppServices(
         companion = companion,
@@ -65,6 +66,9 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         lanAddresses = ::lanIPv4Addresses,
         accessibilityBlocks = companion.accessibilityBlocks,
         strip = companion.strip,
+        // RELAY-ENDPOINT
+        relay = companion.relay,
+        filePicker = picker,
     )
 }
 

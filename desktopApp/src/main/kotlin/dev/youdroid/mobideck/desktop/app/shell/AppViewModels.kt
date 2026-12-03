@@ -44,6 +44,9 @@ class AppViewModels(services: AppServices, private val scope: CoroutineScope) {
 
     val decks = DecksViewModel(services.profiles, scope)
 
+    // RELAY-ENDPOINT: clipboard and files between computers.
+    val transfers = dev.youdroid.mobideck.desktop.app.relay.TransfersViewModel(services.relay, services.filePicker, services.platform, scope)
+
     /** First loads, off the UI thread inside each port. */
     fun start() {
         status.start()

@@ -11,6 +11,17 @@ import io.ktor.websocket.close
  */
 fun interface SessionHandler {
     suspend fun handle(socket: DefaultWebSocketServerSession)
+
+    /**
+     * The largest WebSocket frame this handler accepts (DeckServer's Ktor `maxFrameSize`). Text frames
+     * stay at 64 KiB in any case; v1.6 relay chunks raise it for binary frames (RELAY-ENDPOINT).
+     */
+    val maxFrameBytes: Long get() = TEXT_FRAME_BYTES
+
+    companion object {
+        /** PROTOCOL.md: a text frame is at most 64 KiB. */
+        const val TEXT_FRAME_BYTES = 64L * 1024
+    }
 }
 
 /** Phase-1 placeholder until the session layer lands: refuses politely (1013 Try Again Later). */

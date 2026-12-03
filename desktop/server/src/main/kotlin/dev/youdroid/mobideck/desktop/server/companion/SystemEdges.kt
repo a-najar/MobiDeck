@@ -45,6 +45,8 @@ fun systemEdges(
     logger: ServerLogger,
     platform: Platform = Platform.current(),
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** RELAY-ENDPOINT: the desktop app's native picker for `sendFiles` keys; none headless ("needs the MobiDeck app"). */
+    filePicker: dev.youdroid.mobideck.desktop.server.files.FilePicker? = null,
 ): CompanionEdges {
     // D6: detected once, on first use (DesktopCompanion.start asks first, on the IO dispatcher).
     val detected = lazy { if (dryRun) null else ResponsibleApp.detect(platform) }
@@ -75,5 +77,9 @@ fun systemEdges(
         // STRIP-FOLLOW: the monitors are read-only (also in a dry run); the setters go through `runner` (logged in a dry run).
         levelControl = dev.youdroid.mobideck.desktop.server.strip.SystemLevelControl(platform, runner, logger::warn),
         frontmostApp = dev.youdroid.mobideck.desktop.server.follow.ProcessFrontmostApp(platform, logger::warn).takeIf { it.supported },
+        // RELAY-ENDPOINT: received files go to ~/Downloads/MobiDeck (settings may move it); a dry run keeps them in the data folder.
+        filePicker = filePicker,
+        downloads = if (dryRun) null else dev.youdroid.mobideck.desktop.server.files.SystemDownloadsFolder(),
+        reveal = dev.youdroid.mobideck.desktop.server.files.SystemReveal(platform),
     )
 }

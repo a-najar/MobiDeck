@@ -23,6 +23,16 @@ import dev.youdroid.mobideck.desktop.server.input.Modifier
 import dev.youdroid.mobideck.desktop.server.input.PointerButton
 import dev.youdroid.mobideck.desktop.server.pairing.PairOutcome
 import dev.youdroid.mobideck.desktop.server.pairing.PairingService
+import dev.youdroid.mobideck.desktop.server.relay.NoRelaySessions
+import dev.youdroid.mobideck.desktop.server.relay.PhoneRelayLink
+import dev.youdroid.mobideck.desktop.server.relay.RelayOutcome
+import dev.youdroid.mobideck.desktop.server.relay.RelaySessions
+import dev.youdroid.mobideck.desktop.server.relay.relayActionFor
+import dev.youdroid.mobideck.protocol.relay.Mdx1
+import dev.youdroid.mobideck.protocol.relay.RelayCodec
+import dev.youdroid.mobideck.protocol.relay.RelayMessage
+import dev.youdroid.mobideck.protocol.relay.RelayParse
+import dev.youdroid.mobideck.protocol.relay.RelayWire
 import dev.youdroid.mobideck.desktop.server.storage.ServerIdentity
 import dev.youdroid.mobideck.desktop.server.strip.StripService
 import dev.youdroid.mobideck.desktop.server.strip.StripTarget
@@ -109,6 +119,8 @@ class DeckSessions(
 
     // Phase 4 (docs/desktop-compose-plan.md "Phase 4 — division of work"): same rule, own marker only.
     // -- RELAY-ENDPOINT --
+    /** v1.6 relay endpoint: sessions with `relay` on both sides become its links; `sendClipboard` / `sendFiles` presses. */
+    private val relay: RelaySessions = NoRelaySessions,
 
     // -- CLIPBOARD --
 
@@ -127,6 +139,10 @@ class DeckSessions(
     }
 
     private val sessions = CopyOnWriteArraySet<Session>()
+
+    /** RELAY-ENDPOINT: binary frames up to a full MDX1 chunk when the relay is on; text frames stay at 64 KiB (checked on arrival). */
+    override val maxFrameBytes: Long =
+        if (relay.available) maxOf(SessionHandler.TEXT_FRAME_BYTES, RelayWire.MAX_RELAY_FRAME_BYTES.toLong()) else SessionHandler.TEXT_FRAME_BYTES
 
     // KEYSTATE-LIVE: live broadcasts reach only phones that render keyState, filtered to the layout's keys.
     private val keyStateSubscription: AutoCloseable? = keyStates?.subscribe(::broadcastKeyState)
@@ -176,6 +192,8 @@ class DeckSessions(
         if (unique.toSet() == advertised.toSet() && unique.size == advertised.size) return
         advertised = unique
         broadcast { send(it, ServerMessages.features(unique)) }
+        // RELAY-ENDPOINT: relay routes follow the feature (server.ts setFeatures).
+        authenticatedSessions().forEach { if (relayEnabled()) attachRelay(it) else detachRelay(it) }
     }
 
     /** v1.4: the deck list or the active deck changed; every phone gets a fresh `profiles` message. */
@@ -218,6 +236,9 @@ class DeckSessions(
         class Text(val text: String) : Outgoing
 
         class Close(val code: Short, val reason: String) : Outgoing
+
+        /** RELAY-ENDPOINT: one MDX1 chunk. */
+        class Binary(val bytes: ByteArray) : Outgoing
     }
 
     private inner class Session(val socket: DefaultWebSocketServerSession) {
@@ -235,6 +256,8 @@ class DeckSessions(
         /** KEYSTATE-LIVE: set with the first keyState snapshot; live broadcasts only after it (never before welcome). */
         @Volatile var keyStateReady = false
         @Volatile var lastRateLimitedErrorAt = Long.MIN_VALUE
+        /** RELAY-ENDPOINT: set while both sides have `relay` (this session is a route to other computers). */
+        @Volatile var relayLink: PhoneRelayLink? = null
         val pressLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_PRESSES_PER_SECOND, clock)
         val imageLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND, clock)
         val slideLimiter = SlidingWindowLimiter(ProtocolLimits.MAX_SLIDES_PER_SECOND, clock)
@@ -267,8 +290,8 @@ class DeckSessions(
             for (frame in socket.incoming) {
                 if (session.closing) continue
                 when (frame) {
-                    is Frame.Text -> onText(session, frame.readText(), this)
-                    is Frame.Binary -> onBinary(session)
+                    is Frame.Text -> if (frame.data.size > SessionHandler.TEXT_FRAME_BYTES) closeTooLarge(session) else onText(session, frame.readText(), this)
+                    is Frame.Binary -> onBinary(session, frame.data)
                     else -> Unit
                 }
             }
@@ -279,6 +302,7 @@ class DeckSessions(
                 handshakeTimer.cancel()
                 val wasCounted = synchronized(session) { session.device != null && !session.closing }
                 sessions -= session
+                detachRelay(session) // RELAY-ENDPOINT: its transfers pause and wait for a resume
                 // Input still queued for a phone that went away is dropped, not injected.
                 session.input.close()
                 injector.cancelAndJoin()
@@ -296,6 +320,7 @@ class DeckSessions(
             for (message in session.outgoing) {
                 when (message) {
                     is Outgoing.Text -> session.socket.send(Frame.Text(message.text))
+                    is Outgoing.Binary -> session.socket.send(Frame.Binary(true, message.bytes))
                     is Outgoing.Close -> {
                         session.socket.close(CloseReason(message.code, message.reason))
                         return
@@ -309,9 +334,58 @@ class DeckSessions(
         }
     }
 
-    private fun onBinary(session: Session) {
-        // Camera (v1.5) and relay (v1.6) frames come with their phases; until then they are dropped.
-        if (session.device == null) fail(session, ErrorCodes.BAD_MESSAGE, "Binary frames are not supported", CloseCodes.NOT_AUTHENTICATED)
+    /** v1.6 dispatch (server.ts onMessage): "MDX1" → transfers, FF D8 → camera (phase 5: dropped), anything else dropped. */
+    private fun onBinary(session: Session, frame: ByteArray) {
+        if (session.device == null) return fail(session, ErrorCodes.BAD_MESSAGE, "Binary frames are not supported", CloseCodes.NOT_AUTHENTICATED)
+        if (!Mdx1.isRelayFrame(frame)) return
+        val link = session.relayLink ?: return
+        if (relayEnabled()) relay.onFrame(link, frame)
+    }
+
+    /** RELAY-ENDPOINT: a text frame over 64 KiB while binary frames may be larger: close 1009, as the reference does. */
+    private fun closeTooLarge(session: Session) {
+        val wasAuthenticated = synchronized(session) {
+            if (session.closing) return
+            val counted = session.device != null
+            session.closing = true
+            session.enqueueClose(CloseCodes.FRAME_TOO_LARGE.toShort(), "Frame too large")
+            counted
+        }
+        if (wasAuthenticated) notifyConnections()
+    }
+
+    // ---- v1.6 relay (RELAY-ENDPOINT) ----
+
+    private fun relayEnabled(): Boolean = relay.available && ServerFeatureNames.RELAY in advertised
+
+    /** Makes the session a relay route when both sides have `relay` (after welcome). */
+    private fun attachRelay(session: Session) {
+        val link = synchronized(session) {
+            val device = session.device
+            if (session.relayLink != null || !relayEnabled() || device == null || session.closing || RelayWire.FEATURE !in session.clientFeatures) return
+            SessionRelayLink(session, device.deviceId, device.deviceName).also { session.relayLink = it }
+        }
+        relay.attach(link)
+    }
+
+    private fun detachRelay(session: Session) {
+        val link = synchronized(session) { session.relayLink.also { session.relayLink = null } } ?: return
+        relay.detach(link)
+    }
+
+    private inner class SessionRelayLink(private val session: Session, override val deviceId: String, override val deviceName: String) : PhoneRelayLink {
+        override fun send(message: RelayMessage): Boolean =
+            !session.closing && session.outgoing.trySend(Outgoing.Text(RelayCodec.encode(message))).isSuccess
+
+        override fun sendFrame(frame: ByteArray): Boolean = !session.closing && session.outgoing.trySend(Outgoing.Binary(frame)).isSuccess
+    }
+
+    private fun handleRelayMessage(session: Session, type: String, message: RelayMessage) {
+        if (!stillPaired(session)) return
+        val link = session.relayLink ?: return sendError(session, ErrorCodes.FEATURE_DISABLED, "\"$type\" needs \"relay\" in the phone's hello features")
+        // Each clipRequest reads the clipboard: rate-limited like presses.
+        if (message is RelayMessage.ClipRequest && !session.pressLimiter.tryAcquire()) return rateLimitedQuietly(session, "clipRequest")
+        relay.onMessage(link, message)
     }
 
     private fun onText(session: Session, text: String, scope: CoroutineScope) {
@@ -342,8 +416,12 @@ class DeckSessions(
 
         val message = when (parsed) {
             is ParseResult.Bad -> return sendError(session, parsed.code, parsed.reason)
-            // v1.6 relay is not advertised until phase 4: its messages need a feature we don't have.
-            is ParseResult.Relay -> return featureDisabled(session, parsed.type, "relay")
+            // v1.6 relay (RELAY-ENDPOINT): content checked as wire.ts parseRelayMessage, then the feature, then the link.
+            is ParseResult.Relay -> return when (val relayed = decodeRelayMessage(parsed)) {
+                is RelayParse.Invalid -> sendError(session, ErrorCodes.BAD_MESSAGE, relayed.reason)
+                is RelayParse.Ok ->
+                    if (!relayEnabled()) featureDisabled(session, parsed.type, ServerFeatureNames.RELAY) else handleRelayMessage(session, parsed.type, relayed.message)
+            }
             is ParseResult.Ok -> parsed.message
         }
         if (message is ClientMessage.Hello || message is ClientMessage.Pair) return sendError(session, ErrorCodes.BAD_MESSAGE, "Already authenticated")
@@ -379,6 +457,7 @@ class DeckSessions(
         send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = null, features = advertised))
         sendInitialState(session)
         markReady(session)
+        attachRelay(session) // RELAY-ENDPOINT
         logger.info("\"${device.deviceName}\" connected")
     }
 
@@ -403,6 +482,7 @@ class DeckSessions(
                 send(session, ServerMessages.welcome(identity.serverId, identity.serverName, token = outcome.token, features = advertised))
                 sendInitialState(session)
                 markReady(session)
+                attachRelay(session) // RELAY-ENDPOINT
                 logger.info("Paired \"${device.deviceName}\" (${device.deviceId})")
                 events.devicePaired(ConnectedDevice(device.deviceId, device.deviceName))
             }
@@ -553,6 +633,20 @@ class DeckSessions(
                 sendError(session, ErrorCodes.UNKNOWN_KEY, "No key \"${keyId.take(64)}\" in the current ${if (isStripId) "strip" else "profile"}")
                 return reply(false, "This key no longer exists")
             }
+        }
+        // v1.6 (RELAY-ENDPOINT): "send clipboard / files to another computer" runs in the relay endpoint, not as a process.
+        relayActionFor(action, platform)?.let { relayAction ->
+            if (!relayEnabled()) return reply(false, RelaySessions.NOT_AVAILABLE)
+            scope.launch(actionDispatcher) {
+                when (val outcome = relay.runAction(relayAction, session.relayLink)) {
+                    is RelayOutcome.Ok -> reply(true, outcome.message)
+                    is RelayOutcome.Failed -> {
+                        events.keyFailed(KeyFailure(keyId, outcome.message, accessibilityBlocked = false))
+                        reply(false, outcome.message)
+                    }
+                }
+            }
+            return
         }
         val snippets = snippetTemplates(deck.config.snippets) // D4: this profile's snippets, as of the press
         scope.launch(actionDispatcher) {

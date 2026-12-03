@@ -76,6 +76,12 @@ interface RelayApi {
 
     /** Writes settings.json `relay` (unknown keys kept). */
     suspend fun setReceiveSettings(settings: RelaySettings): SettingsResult
+
+    /** RELAY-ENDPOINT: the folder received files land in for [settings] (the default one resolved), for the window. */
+    fun downloadFolder(settings: RelaySettings): String? = settings.downloadDir
+
+    /** RELAY-ENDPOINT: re-reads settings.json `relay` into [receiveSettings] (the window's first load, on IO). */
+    suspend fun refresh() = Unit
 }
 
 /** Stand-in until the endpoint lands: no peers, nothing to send. */

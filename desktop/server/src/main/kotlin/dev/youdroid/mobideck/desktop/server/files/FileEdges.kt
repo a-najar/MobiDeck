@@ -20,6 +20,8 @@ data class PickRequest(
     /** Folders may be chosen too (sent with their relative paths). */
     val directories: Boolean = true,
     val multiple: Boolean = true,
+    /** RELAY-ENDPOINT: a folder only (the window's "Send folder…" and "Save files to… Change…"). */
+    val foldersOnly: Boolean = false,
 )
 
 /**

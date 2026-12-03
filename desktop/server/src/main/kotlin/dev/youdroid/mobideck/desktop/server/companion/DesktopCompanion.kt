@@ -436,6 +436,7 @@ class DesktopCompanion(
 
             // Phase 4: each agent adds its arguments only under its own marker.
             // -- RELAY-ENDPOINT --
+            relay = relayFor(identity),
 
             // -- CLIPBOARD --
 
@@ -482,6 +483,7 @@ class DesktopCompanion(
         current.jobs.forEach { it.cancel() }
         stopStripFollow()
         current.sessions.closeAll()
+        relayEndpoint.close() // RELAY-ENDPOINT: running transfers end with the server, as the reference's do
         stopLiveKeys() // KEYSTATE-LIVE: readers stop, overrides are dropped with the hub
         try {
             edges.discovery.stop()
@@ -540,6 +542,7 @@ class DesktopCompanion(
 
     private fun featuresFor(settings: MachineSettings): List<String> = buildList {
         addAll(DeckSessions.DEFAULT_FEATURES)
+        add(ServerFeatureNames.RELAY) // RELAY-ENDPOINT: always on (server.ts defaultFeatures), before pointer / keyboard
         if (settings.remoteInput.enabled && edges.inputInjector != null) {
             add(ServerFeatureNames.POINTER)
             add(ServerFeatureNames.KEYBOARD)
@@ -793,6 +796,33 @@ class DesktopCompanion(
     // ---- Phase 4: each agent adds its members only in its own region below. ----
 
     // region RELAY-ENDPOINT
+
+    /**
+     * v1.6 clipboard and files between computers, through the phone (relay/RelayEndpoint.kt). One for
+     * the companion's lifetime, so the window keeps it across restarts; received files land in
+     * [CompanionEdges.downloads], else `<data folder>/downloads` (as the reference CLI does).
+     */
+    private val relayEndpoint: dev.youdroid.mobideck.desktop.server.relay.RelayEndpoint by lazy {
+        dev.youdroid.mobideck.desktop.server.relay.RelayEndpoint(
+            platform = edges.platform,
+            settingsStore = stores.settings,
+            downloads = edges.downloads ?: dev.youdroid.mobideck.desktop.server.files.DataFolderDownloads(config.home),
+            clipboard = edges.clipboard,
+            filePicker = edges.filePicker,
+            revealer = edges.reveal,
+            logger = logger,
+            clock = edges.clock,
+            scope = scope,
+            io = io,
+        )
+    }
+
+    /** Peers, transfers and the receive switches for the window (Transfers screen). */
+    val relay: dev.youdroid.mobideck.desktop.server.relay.RelayApi get() = relayEndpoint
+
+    /** The endpoint for a server being started: this computer's id, then the 24 h cleanup of partial data. */
+    private fun relayFor(identity: dev.youdroid.mobideck.desktop.server.storage.ServerIdentity): dev.youdroid.mobideck.desktop.server.relay.RelaySessions =
+        relayEndpoint.also { it.open(identity.serverId) }
 
     // endregion
 
