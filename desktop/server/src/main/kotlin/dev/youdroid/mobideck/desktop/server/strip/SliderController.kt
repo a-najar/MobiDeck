@@ -51,9 +51,14 @@ class SliderController(
 
     fun slide(target: Double) {
         val job = synchronized(lock) {
-            pending = clamp01(target)
-            if (running != null) return
-            scope.launch(start = CoroutineStart.LAZY) { pump() }.also { running = it }
+            if (running != null) {
+                pending = clamp01(target)
+                return
+            }
+            // The first slide is taken now, as the reference applies it synchronously: a burst
+            // arriving before the coroutine runs must not replace it (only later ones coalesce).
+            val first = clamp01(target) to current
+            scope.launch(start = CoroutineStart.LAZY) { pump(first) }.also { running = it }
         }
         job.start()
     }
@@ -82,14 +87,10 @@ class SliderController(
         }
     }
 
-    private suspend fun pump() {
+    private suspend fun pump(first: Pair<Double, Double>) {
+        var next: Pair<Double, Double>? = first
         while (true) {
-            val (target, from) = synchronized(lock) {
-                val next = pending
-                pending = null
-                if (next == null) running = null
-                next?.let { it to current }
-            } ?: break
+            val (target, from) = next ?: break
             val applied = try {
                 clamp01(apply(target, from))
             } catch (e: CancellationException) {
@@ -99,9 +100,13 @@ class SliderController(
                 onError("${spec.id.wire}: ${e.message ?: "failed"}")
                 null
             }
-            synchronized(lock) {
+            next = synchronized(lock) {
                 applied?.let { current = it }
                 lastApplyAt = clock.nowMillis()
+                val queued = pending
+                pending = null
+                if (queued == null) running = null
+                queued?.let { it to current }
             }
         }
         onValue(value())

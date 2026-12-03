@@ -83,7 +83,7 @@ class RemoteInputCompanionTest {
         companion.start()
         val client = TestWsClient.connect(assertIs<ServerStatus.Running>(companion.status.value).port)
         client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}"}""")
-        repeat(3) { client.next() } // welcome, layout, profiles
+        repeat(4) { client.next() } // welcome, layout, strip (v1.2), profiles
         repeat(2) { i ->
             client.send("""{"type":"press","keyId":"k","requestId":"r-$i"}""")
             assertEquals("pressResult", client.next().type)

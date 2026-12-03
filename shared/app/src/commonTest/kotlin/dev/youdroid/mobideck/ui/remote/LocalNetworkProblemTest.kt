@@ -48,7 +48,7 @@ class LocalNetworkProblemTest {
     }
 
     @Test
-    fun `pair without the permission asks first and pairs once granted, after networking starts`() {
+    fun `pair without the permission asks first and pairs once granted after networking starts`() {
         val calls = mutableListOf<String>()
         val gate = PairAfterPermission()
         gate.onConfirm(granted = false, request = { calls += "request" }, confirm = { calls += "confirm" })
@@ -60,7 +60,7 @@ class LocalNetworkProblemTest {
     }
 
     @Test
-    fun `a refused permission does not pair, and an unrelated grant never pairs`() {
+    fun `a refused permission does not pair and an unrelated grant never pairs`() {
         val calls = mutableListOf<String>()
         val gate = PairAfterPermission()
         gate.onPermissionResult(granted = true, ready = { calls += "ready" }, confirm = { calls += "confirm" })
