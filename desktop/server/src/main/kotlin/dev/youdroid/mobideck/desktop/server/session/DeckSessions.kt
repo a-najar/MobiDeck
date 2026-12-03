@@ -335,6 +335,11 @@ class DeckSessions(
                 logger.warn("Wrong pairing code from \"${message.deviceName}\" (${outcome.attemptsLeft} attempts left before the code rotates)")
                 fail(session, ErrorCodes.BAD_CODE, "Wrong pairing code", CloseCodes.BAD_CODE)
             }
+            is PairOutcome.Paused -> {
+                val seconds = (outcome.retryAfterMillis + 999) / 1000
+                logger.warn("Pairing attempt from \"${message.deviceName}\" refused: pairing is paused for $seconds s after repeated wrong codes")
+                fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, "Too many wrong codes. Try again in $seconds seconds.", CloseCodes.TOO_MANY_ATTEMPTS)
+            }
             PairOutcome.TooManyAttempts -> {
                 logger.warn("Too many wrong pairing codes; issued a new code")
                 fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, "Too many wrong codes. A new code is shown on the computer.", CloseCodes.TOO_MANY_ATTEMPTS)

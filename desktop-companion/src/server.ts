@@ -112,6 +112,15 @@ export interface ServerOptions {
 }
 
 /** Features a server with these services advertises by default (remote input needs the user's opt-in). */
+/**
+ * D1: browsers always send `Origin` on a WebSocket upgrade and native clients (the phone apps:
+ * OkHttp, URLSession) never do, so any Origin means a web page is trying to reach the companion
+ * (e.g. guessing pairing codes from a tab the user opened). Refused with 403 before the upgrade.
+ */
+export function isAllowedUpgradeOrigin(origin: string | undefined): boolean {
+  return origin === undefined || origin === '';
+}
+
 export function defaultFeatures(options: Pick<ServerOptions, 'profiles' | 'camera' | 'relay'>): ServerFeature[] {
   return [
     'gestures',
@@ -214,6 +223,11 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     // v1.5 camera on, binary JPEG frames may be bigger; text frames are still held to 64 KiB below.
     // v1.6: relay chunks need 256 KiB + header; text frames are still held to 64 KiB below.
     maxPayload: maxPayloadFor({ camera: camera !== undefined, relay: relay !== undefined }),
+    verifyClient: ({ req }, done) => {
+      if (isAllowedUpgradeOrigin(req.headers.origin)) return done(true);
+      logger.warn(`Refused a WebSocket upgrade from a browser page (Origin ${JSON.stringify(req.headers.origin)})`);
+      done(false, 403, 'Forbidden');
+    },
   });
 
   const send = (session: Session, message: ServerMessage): void => {
@@ -402,6 +416,11 @@ export function startServer(options: ServerOptions): Promise<CompanionServer> {
     if (outcome.result === 'badCode') {
       logger.warn(`Wrong pairing code from "${msg.deviceName}" (${outcome.attemptsLeft} attempts left before the code rotates)`);
       return fail(session, ErrorCodes.BAD_CODE, 'Wrong pairing code', CloseCodes.BAD_CODE);
+    }
+    if (outcome.result === 'paused') {
+      const seconds = Math.ceil(outcome.retryAfterMs / 1000);
+      logger.warn(`Pairing attempt from "${msg.deviceName}" refused: pairing is paused for ${seconds} s after repeated wrong codes`);
+      return fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, `Too many wrong codes. Try again in ${seconds} seconds.`, CloseCodes.TOO_MANY_ATTEMPTS);
     }
     if (outcome.result === 'tooManyAttempts') {
       logger.warn('Too many wrong pairing codes; issued a new code');

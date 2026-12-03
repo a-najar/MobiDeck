@@ -80,6 +80,7 @@ fun DeckEditorScreen(
             subtitle = state.deckName.ifEmpty { null },
             scrollable = false,
             actions = {
+                if (!state.loading && state.unavailable == null) DeckButton(OPEN_FILE_LABEL, onClick = actions::openDeckFile, variant = DeckButtonVariant.Ghost)
                 if (state.toolbar != null) {
                     DeckButton("New page", onClick = actions::askNewPage, variant = DeckButtonVariant.Secondary, enabled = state.toolbar.canAddPage)
                 }
@@ -88,17 +89,31 @@ fun DeckEditorScreen(
             state.notice?.let { NoticeBanner(it, actions::dismissNotice) }
             when {
                 state.loading -> DeckSpinner(contentDescription = "Loading the deck")
-                state.unavailable != null -> DeckBanner(
-                    state.unavailable,
-                    tone = DeckBannerTone.Error,
-                    action = { DeckButton("Reload", onClick = actions::reload, variant = DeckButtonVariant.Secondary) },
-                )
+                state.unavailable != null -> UnavailableBanner(state.unavailable, state.unavailablePath, actions)
                 else -> EditorBody(state, actions, showInspector)
             }
         }
         EditorDialogs(state, actions, actionPicker)
     }
 }
+
+/** The deck can't be edited: why, then "Open profile.json" (when there is a file) and Reload, like the reference's #deck-error. */
+@Composable
+private fun UnavailableBanner(message: String, path: String?, actions: DeckEditorActions) {
+    DeckBanner(
+        if (path == null) message else "$message\n$path",
+        tone = DeckBannerTone.Error,
+        action = {
+            Row(horizontalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
+                if (path != null) DeckButton(OPEN_FILE_LABEL, onClick = actions::openDeckFile, variant = DeckButtonVariant.Secondary)
+                DeckButton("Reload", onClick = actions::reload, variant = DeckButtonVariant.Secondary)
+            }
+        },
+    )
+}
+
+/** renderer.ts' label for the active deck's file, whichever deck it is. */
+private const val OPEN_FILE_LABEL = "Open profile.json"
 
 @Composable
 private fun NoticeBanner(notice: EditorNotice, onDismiss: () -> Unit) {

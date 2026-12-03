@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from './server.ts';
+import { WebSocket } from 'ws';
+import { isAllowedUpgradeOrigin, startServer } from './server.ts';
 import type { CompanionServer, Logger } from './server.ts';
 import { PairingService } from './pairing.ts';
 import { createFileDeviceStore } from './device-store.ts';
@@ -187,6 +188,64 @@ describe('companion server', () => {
     assert.equal((await client.next())['code'], 'TOO_MANY_ATTEMPTS');
     assert.equal((await client.closed).code, 4005);
     assert.notEqual(pairing.code, code);
+  });
+
+  it('refuses a WebSocket upgrade that carries a browser Origin (403), accepts one without (D1)', async () => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${server.port}/`, { origin: 'http://evil.example' });
+      ws.on('error', () => {});
+      ws.once('unexpected-response', (req, res) => {
+        resolve(res.statusCode ?? 0);
+        req.destroy();
+      });
+      ws.once('open', () => reject(new Error('a browser origin was let in')));
+    });
+    assert.equal(status, 403);
+    const client = await connect();
+    client.send({ type: 'hello', v: 1, deviceId: DEVICE, deviceName: 'x', token: 'AAAA' });
+    assert.equal((await client.next())['code'], 'PAIRING_REQUIRED');
+  });
+
+  it('isAllowedUpgradeOrigin lets in only clients without an Origin', () => {
+    assert.ok(isAllowedUpgradeOrigin(undefined));
+    assert.ok(isAllowedUpgradeOrigin(''));
+    for (const origin of ['http://localhost:3000', 'https://example.com', 'null', 'file://', 'chrome-extension://abc']) {
+      assert.ok(!isAllowedUpgradeOrigin(origin), origin);
+    }
+  });
+
+  it('a second burnt code pauses pairing for every connection: TOO_MANY_ATTEMPTS (4005) even with the right code (D1)', async () => {
+    const own = mkdtempSync(join(tmpdir(), 'mobideck-server-pause-'));
+    const service = new PairingService({ store: createFileDeviceStore(own) });
+    const paused = await startServer({
+      port: 0,
+      host: '127.0.0.1',
+      identity: { serverId: 'b1d0c0de-0000-4000-8000-000000000002', serverName: 'Test Mac' },
+      pairing: service,
+      config: profile(),
+      platform: 'mac',
+      executor: { run: async () => ({ ok: true }) },
+      logger: silent,
+    });
+    const attempt = async (code: string): Promise<{ code: string; close: number }> => {
+      const c = new Client(paused.port);
+      await c.opened;
+      c.send({ type: 'pair', v: 1, deviceId: DEVICE, deviceName: 'x', code });
+      const error = await c.next();
+      return { code: error['code'], close: (await c.closed).code };
+    };
+    try {
+      for (let burnt = 0; burnt < 2; burnt++) {
+        const wrong = service.code === '000000' ? '111111' : '000000';
+        for (let i = 0; i < 4; i++) assert.equal((await attempt(wrong)).code, 'BAD_CODE');
+        assert.deepEqual(await attempt(wrong), { code: 'TOO_MANY_ATTEMPTS', close: 4005 });
+      }
+      assert.deepEqual(await attempt(service.code), { code: 'TOO_MANY_ATTEMPTS', close: 4005 });
+      assert.ok(service.pausedForMs > 0);
+    } finally {
+      await paused.close();
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 
   it('answers unknown keys with UNKNOWN_KEY + pressResult ok:false and stays open', async () => {

@@ -8,7 +8,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
 /** A whole JSON object file in the data folder, read as is (unknown keys included). */
-open class FileJsonDocumentStore(protected val path: Path) : JsonDocumentStore {
+open class FileJsonDocumentStore(
+    /** The file; public so writers of the same file can share its lock (`DeckFileLocks`) and the editor can open it. */
+    val path: Path,
+) : JsonDocumentStore {
     override fun read(): JsonDocument {
         if (!Files.exists(path)) return JsonDocument.Missing
         return try {

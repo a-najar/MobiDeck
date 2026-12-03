@@ -13,6 +13,7 @@ import dev.youdroid.mobideck.desktop.server.deck.ConfigKey
 import dev.youdroid.mobideck.desktop.server.deck.ProfileConfig
 import dev.youdroid.mobideck.desktop.server.deck.ProfileLimits
 import dev.youdroid.mobideck.desktop.server.deck.keyIcon
+import dev.youdroid.mobideck.desktop.server.desktop.OpenFileResult
 import dev.youdroid.mobideck.desktop.server.editor.AppChoice
 import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
@@ -121,6 +122,8 @@ data class DeckEditorUiState(
     val loading: Boolean = true,
     /** Why the deck can't be edited (missing / invalid profile.json); the grid is hidden meanwhile. */
     val unavailable: String? = null,
+    /** The file behind [unavailable], when there is one: the banner offers "Open profile.json". */
+    val unavailablePath: String? = null,
     val deckName: String = "",
     val columns: Int = 0,
     val rows: Int = 0,
@@ -156,6 +159,8 @@ data class DeckEditorUiState(
 /** Intents of [DeckEditorScreen]. Implemented by [DeckEditorViewModel]; screenshots pass [None]. */
 interface DeckEditorActions {
     fun reload() {}
+    /** "Open profile.json": the active deck's file in the user's editor (D9). */
+    fun openDeckFile() {}
     fun selectPage(pageId: String) {}
     fun leaveFolder() {}
     fun selectKey(keyId: String?) {}
@@ -264,6 +269,14 @@ class DeckEditorViewModel(
     }
 
     override fun reload() = load()
+
+    /** Opens the active deck's file (off the UI thread, in the service); a failure shows in the banner. */
+    override fun openDeckFile() {
+        scope.launch {
+            val result = editor.openDeckFile()
+            if (result is OpenFileResult.Failed) showNotice(result.message, NoticeTone.Error)
+        }
+    }
 
     // ---- selection ------------------------------------------------------------------------
 
@@ -611,7 +624,8 @@ class DeckEditorViewModel(
 
     private fun uiState(document: DeckDocument, selected: Ui, loaded: Map<String, KeyImage?>): DeckEditorUiState = when (document) {
         DeckDocument.Loading -> DeckEditorUiState(loading = true)
-        is DeckDocument.Unavailable -> DeckEditorUiState(loading = false, unavailable = document.message, notice = selected.notice)
+        is DeckDocument.Unavailable ->
+            DeckEditorUiState(loading = false, unavailable = document.message, unavailablePath = document.path?.toString(), notice = selected.notice)
         is DeckDocument.Ready -> readyState(document.config, selected, loaded)
     }
 
