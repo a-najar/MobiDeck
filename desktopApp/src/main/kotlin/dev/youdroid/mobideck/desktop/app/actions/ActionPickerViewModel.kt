@@ -12,7 +12,9 @@ import dev.youdroid.mobideck.desktop.server.catalog.ShortcutText
 import dev.youdroid.mobideck.desktop.server.catalog.StepRequest
 import dev.youdroid.mobideck.desktop.server.catalog.StepsBuild
 import dev.youdroid.mobideck.desktop.server.editor.AppChoice
+import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
+import dev.youdroid.mobideck.desktop.server.editor.EditGuard
 import dev.youdroid.mobideck.desktop.server.editor.EditResult
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 import kotlinx.coroutines.CancellationException
@@ -20,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -71,7 +75,16 @@ class ActionPickerViewModel(
     private val mutableState = MutableStateFlow(ActionPickerUiState(platform = platform, labelLimit = view.limits.label))
     val state: StateFlow<ActionPickerUiState> = mutableState.asStateFlow()
 
+    /** The deck the picker was opened on: a save after a deck switch is refused, never written into the other deck. */
+    private var guard: EditGuard? = null
+
+    init {
+        // The picker is docked, not modal: a deck switch (from a phone, Settings › Decks) closes it.
+        editor.deck.onEach(::closeIfDeckSwitched).launchIn(scope)
+    }
+
     fun open(target: PickTarget, tab: PickerTab = mutableState.value.tab) {
+        guard = EditGuard.of(editor.deck.value)
         mutableState.update {
             it.copy(
                 target = target,
@@ -106,6 +119,7 @@ class ActionPickerViewModel(
     // ---- apps ----
 
     fun chooseApp(app: InstalledApp) {
+        if (mutableState.value.busy) return
         val target = mutableState.value.target ?: return
         launchBusy {
             when (target) {
@@ -124,6 +138,7 @@ class ActionPickerViewModel(
     // ---- actions ----
 
     fun chooseEntry(entryId: String) {
+        if (mutableState.value.busy) return
         val target = mutableState.value.target ?: return
         if (entryId == ActionPickerPresenter.SEQUENCE_ENTRY_ID && target is PickTarget.AddKey) {
             close()
@@ -218,7 +233,7 @@ class ActionPickerViewModel(
     }
 
     private suspend fun save(edit: ProfileEdit, fullPageNote: String?, pageId: String? = null) {
-        val result = editor.apply(edit)
+        val result = editor.apply(edit, guard)
         if (result is EditResult.Rejected) return fail(result.message)
         close()
         val note = fullPageNote?.takeIf { result is EditResult.Applied && result.pageId != null && result.pageId != pageId }
@@ -234,6 +249,15 @@ class ActionPickerViewModel(
                 mutableState.update { it.copy(busy = false) }
             }
         }
+    }
+
+    private fun closeIfDeckSwitched(document: DeckDocument) {
+        val opened = guard ?: return
+        val current = document as? DeckDocument.Ready ?: return
+        val now = mutableState.value
+        if (now.target == null || now.busy || current.deckId == opened.deckId) return
+        close()
+        onEvent(KeyActionsEvent.Conflict(PANEL_CLOSED_ON_SWITCH))
     }
 
     private fun loadApps(refresh: Boolean) {

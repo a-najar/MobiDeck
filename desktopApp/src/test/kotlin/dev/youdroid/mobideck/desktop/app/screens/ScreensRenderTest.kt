@@ -379,7 +379,7 @@ class ScreensRenderTest {
         )
         vm.selectKey("play")
         vm.onPickAction("play", KeyGesture.Hold)
-        val file = Screenshots.render("deck-workspace-picker", widthDp = 1280, heightDp = 760) {
+        val file = Screenshots.render("deck-workspace-picker") {
             AppFrame(AppDestination.Deck, {}) {
                 dev.youdroid.mobideck.desktop.app.shell.DeckWorkspace(
                     vm.state.value, DeckEditorActions.None,
@@ -402,7 +402,7 @@ class ScreensRenderTest {
         vm.selectKey("mute")
         vm.editSteps("mute", KeyGesture.Tap)
         actions.steps.addPause()
-        val file = Screenshots.render("deck-workspace-steps", widthDp = 1280, heightDp = 760) {
+        val file = Screenshots.render("deck-workspace-steps") {
             AppFrame(AppDestination.Deck, {}) {
                 dev.youdroid.mobideck.desktop.app.shell.DeckWorkspace(
                     vm.state.value, DeckEditorActions.None,

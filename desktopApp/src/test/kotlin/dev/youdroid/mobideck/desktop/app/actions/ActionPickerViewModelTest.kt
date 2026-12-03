@@ -283,4 +283,72 @@ class ActionPickerViewModelTest {
         h.vm.chooseEntry(unavailable.id)
         assertNull(h.vm.state.value.form)
     }
+
+    // ---- review fixes: stale panels, double submits ----
+
+    private val sampleJson get() = Json.parseToJsonElement(FakeDeckEditorApi.SAMPLE_PROFILE) as JsonObject
+
+    @Test
+    fun `review - saves carry the deck the picker was opened on`() = runTest {
+        val h = harness()
+        h.vm.open(PickTarget.AddKey("main"), PickerTab.Apps)
+        h.vm.chooseApp(h.vm.state.value.shownApps.first())
+        assertEquals("default", assertNotNull(h.editor.guards.single()).deckId)
+    }
+
+    @Test
+    fun `review - a deck switch closes the open picker and says nothing was saved`() = runTest {
+        val h = harness()
+        h.vm.open(PickTarget.Change("play", "Play"), PickerTab.Actions)
+        h.editor.replace(sampleJson, deckId = "copy") // duplicated deck: same key ids
+
+        assertFalse(h.vm.state.value.open)
+        assertEquals(KeyActionsEvent.Conflict(PANEL_CLOSED_ON_SWITCH), h.events.single())
+        assertTrue(h.editor.edits.isEmpty())
+    }
+
+    @Test
+    fun `review - an outside edit of the same deck keeps the picker open`() = runTest {
+        val h = harness()
+        h.vm.open(PickTarget.AddKey("main"), PickerTab.Apps)
+        h.editor.replace(JsonObject(sampleJson + ("name" to kotlinx.serialization.json.JsonPrimitive("Renamed"))))
+        assertTrue(h.vm.state.value.open)
+        assertTrue(h.events.isEmpty())
+    }
+
+    @Test
+    fun `review - a double click on an app while saving adds it once`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val fake = FakeDeckEditorApi()
+        val slow = object : dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi by fake {
+            override suspend fun apply(edit: ProfileEdit, guard: dev.youdroid.mobideck.desktop.server.editor.EditGuard?) =
+                gate.await().let { fake.apply(edit, guard) }
+        }
+        val h = harnessOver(slow, fake)
+        h.vm.open(PickTarget.AddKey("main"), PickerTab.Apps)
+        val app = h.vm.state.value.shownApps.first()
+        h.vm.chooseApp(app)
+        assertTrue(h.vm.state.value.busy)
+        h.vm.chooseApp(app)
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, fake.edits.size)
+        assertFalse(h.vm.state.value.open)
+    }
+
+    private fun TestScope.harnessOver(api: dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi, fake: FakeDeckEditorApi): Harness {
+        val events = mutableListOf<KeyActionsEvent>()
+        val apps = FakeAppCatalog()
+        val vm = ActionPickerViewModel(
+            editor = api,
+            catalog = ReferenceActionCatalog(),
+            apps = apps,
+            platform = Platform.Mac,
+            scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+            pathChooser = PathChooser { null },
+            onEvent = { events += it },
+        )
+        return Harness(fake, apps, vm, events, mutableListOf(), mutableListOf())
+    }
 }

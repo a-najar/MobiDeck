@@ -71,6 +71,8 @@ fun DeckEditorScreen(
     actions: DeckEditorActions,
     modifier: Modifier = Modifier,
     actionPicker: (@Composable (ActionPickTarget) -> Unit)? = null,
+    /** False while a side panel is docked in the inspector's place (DeckWorkspace), so the grid keeps its room. */
+    showInspector: Boolean = true,
 ) {
     Box(modifier.fillMaxSize()) {
         ScreenFrame(
@@ -91,7 +93,7 @@ fun DeckEditorScreen(
                     tone = DeckBannerTone.Error,
                     action = { DeckButton("Reload", onClick = actions::reload, variant = DeckButtonVariant.Secondary) },
                 )
-                else -> EditorBody(state, actions)
+                else -> EditorBody(state, actions, showInspector)
             }
         }
         EditorDialogs(state, actions, actionPicker)
@@ -109,7 +111,7 @@ private fun NoticeBanner(notice: EditorNotice, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions) {
+private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions, showInspector: Boolean) {
     val spacing = DeckTheme.spacing
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(spacing.lg)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
@@ -118,6 +120,8 @@ private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions) {
                 tabs = tabs.map { it.name },
                 selectedIndex = tabs.indexOfFirst { it.id == state.selectedTabId }.coerceAtLeast(0),
                 onSelect = { actions.selectPage(tabs[it].id) },
+                previousGlyph = null,
+                nextGlyph = null,
             )
             if (state.folderPath.isNotEmpty()) {
                 DeckFolderBar(
@@ -130,7 +134,7 @@ private fun EditorBody(state: DeckEditorUiState, actions: DeckEditorActions) {
             KeyGrid(state, actions, Modifier.weight(1f).fillMaxWidth())
             state.toolbar?.let { DeckText(it.info, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, maxLines = 1) }
         }
-        KeyInspectorPanel(state, actions, Modifier.width(DeckTheme.sizes.inspectorPanel).fillMaxHeight())
+        if (showInspector) KeyInspectorPanel(state, actions, Modifier.width(DeckTheme.sizes.inspectorPanel).fillMaxHeight())
     }
 }
 

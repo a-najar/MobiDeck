@@ -51,3 +51,6 @@ internal fun eventFor(result: EditResult, fullPageNote: String?): KeyActionsEven
     is EditResult.Conflict -> KeyActionsEvent.Conflict(result.message)
     is EditResult.Rejected -> null
 }
+
+/** A docked panel (picker, steps editor, gestures) was open when the active deck changed. */
+internal const val PANEL_CLOSED_ON_SWITCH = "The active deck changed, so the open panel was closed. Nothing was saved."

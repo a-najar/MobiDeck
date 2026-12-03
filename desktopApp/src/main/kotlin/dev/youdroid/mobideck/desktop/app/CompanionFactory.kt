@@ -18,7 +18,6 @@ import kotlinx.coroutines.withContext
 import java.nio.file.Paths
 import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import dev.youdroid.mobideck.desktop.server.settings.StoreSettingsApi
-import dev.youdroid.mobideck.desktop.server.storage.FileSettingsStore
 
 /** How the app's in-process companion runs, read from the environment (pure, tested). */
 internal data class AppLaunchOptions(val port: Int, val dryRun: Boolean) {
@@ -53,7 +52,7 @@ internal fun createAppServices(options: AppLaunchOptions = AppLaunchOptions.from
         apps = systemInstalledApps(edges.platform),
         images = companion.images,
         settings = StoreSettingsApi(
-            FileSettingsStore(config.home),
+            companion.settingsStore,
             edges.platform,
             permission = if (edges.platform == Platform.Mac) MacAccessibilityPermission() else UnknownAccessibility,
             loginItem = if (edges.platform == Platform.Mac) LaunchAgentLoginItem.forThisProcess(userHome()) else UnsupportedLoginItem,

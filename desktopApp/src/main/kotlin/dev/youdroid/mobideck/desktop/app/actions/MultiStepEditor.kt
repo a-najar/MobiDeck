@@ -114,11 +114,12 @@ private fun StepRow(index: Int, step: DraftStep, count: Int, maxPauseMs: Int, ac
         DeckText("${index + 1}", style = DeckTheme.typography.label, color = colors.textMuted, modifier = Modifier.width(spacing.lg))
         when (val view = step.view) {
             is StepView.Delay -> {
-                deckSymbol("timer")?.let { DeckIcon(it, contentDescription = null, tint = colors.textSecondary) }
-                DeckText("Pause", style = DeckTheme.typography.bodyStrong)
+                // The timer icon says "pause"; the docked panel's width goes to the milliseconds field.
+                deckSymbol("timer")?.let { DeckIcon(it, contentDescription = "Pause", tint = colors.textSecondary) }
                 DeckTextField(
                     step.pauseText ?: view.ms.toString(),
                     { actions.setPause(index, it) },
+                    placeholder = "Pause",
                     modifier = Modifier.weight(1f),
                     errorText = if (step.invalid) "0–${maxPauseMs}" else null,
                 )

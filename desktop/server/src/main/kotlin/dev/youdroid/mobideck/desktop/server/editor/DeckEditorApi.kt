@@ -20,7 +20,11 @@ interface DeckEditorApi {
     /** Re-reads the deck from disk (after an outside edit, a profile switch, …). */
     suspend fun reload()
 
-    suspend fun apply(edit: ProfileEdit): EditResult
+    /**
+     * Applies [edit] to the deck on disk. With a [guard] (a panel that stayed open), the edit is
+     * refused as [EditResult.Conflict] when the active deck or the guarded key action changed since.
+     */
+    suspend fun apply(edit: ProfileEdit, guard: EditGuard? = null): EditResult
 }
 
 sealed interface DeckDocument {
@@ -29,8 +33,16 @@ sealed interface DeckDocument {
     /** profile.json is missing or invalid; [message] is user-facing. The editor shows it instead of the grid. */
     data class Unavailable(val message: String) : DeckDocument
 
-    /** [profile] is the raw file (unknown keys included), [config] the validated view of it. */
-    data class Ready(val profile: JsonObject, val config: ProfileConfig) : DeckDocument
+    /**
+     * [profile] is the raw file (unknown keys included), [config] the validated view of it, [deckId]
+     * the deck it belongs to ([DEFAULT_DECK_ID] = profile.json).
+     */
+    data class Ready(val profile: JsonObject, val config: ProfileConfig, val deckId: String = DEFAULT_DECK_ID) : DeckDocument
+
+    companion object {
+        /** profiles/switcher.ts `DEFAULT_PROFILE_ID`: the deck in profile.json. */
+        const val DEFAULT_DECK_ID = "default"
+    }
 }
 
 sealed interface EditResult {

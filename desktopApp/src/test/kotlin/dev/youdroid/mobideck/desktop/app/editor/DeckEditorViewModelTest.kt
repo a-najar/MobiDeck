@@ -427,4 +427,53 @@ class DeckEditorViewModelTest {
         vm.chooseIcon("star")
         assertNull(vm.state.value.cells[3].image, "a chosen icon replaces the picture")
     }
+
+    // ---- review fixes ----
+
+    @Test
+    fun `review - an edit made while another is saving is queued, not dropped`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val fake = FakeDeckEditorApi()
+        val slow = object : dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi by fake {
+            override suspend fun apply(edit: ProfileEdit, guard: dev.youdroid.mobideck.desktop.server.editor.EditGuard?) =
+                gate.await().let { fake.apply(edit, guard) }
+        }
+        val vm = DeckEditorViewModel(
+            slow, StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac,
+            CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+        )
+        vm.renameKey("play", "Zoom") // Enter in the label field…
+        vm.setColour("play", "#B91C1C") // …then a swatch click at once
+        assertTrue(vm.state.value.busy)
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(listOf("RenameKey", "SetKeyStyle"), fake.edits.map { it::class.simpleName })
+        val key = (fake.deck.value as dev.youdroid.mobideck.desktop.server.editor.DeckDocument.Ready).config.findKey("play")!!
+        assertEquals("Zoom", key.label)
+        assertEquals("#B91C1C", key.background)
+        assertEquals(false, vm.state.value.busy)
+    }
+
+    @Test
+    fun `review - a picture that failed is retried after the deck changes, and a deck switch reloads them all`() = runTest {
+        val picture = KeyImage("app:/Applications/Safari.app", byteArrayOf(1, 2, 3), 1, 1)
+        val images = FakeImagesApi() // Safari's icon can't be read yet
+        val editor = FakeDeckEditorApi()
+        val vm = viewModel(editor = editor, images = images)
+        vm.apply(ProfileEdit.AddApp("main", AppChoice("Safari", "/Applications/Safari.app"), 3))
+        assertEquals(1, images.loaded.size)
+        assertNull(vm.state.value.cells[3].image)
+
+        images.images = mapOf(picture.sourceId to picture) // e.g. the app was installed meanwhile
+        vm.renameKey("play", "Go")
+        assertEquals(2, images.loaded.size, "retried after the next change")
+        assertEquals(picture, vm.state.value.cells[3].image)
+        vm.renameKey("play", "Again")
+        assertEquals(2, images.loaded.size, "a loaded picture is not fetched again")
+
+        val switched = (editor.deck.value as dev.youdroid.mobideck.desktop.server.editor.DeckDocument.Ready).profile
+        editor.replace(switched, deckId = "copy")
+        assertEquals(3, images.loaded.size, "another deck: pictures are read again")
+    }
 }

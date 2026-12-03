@@ -27,7 +27,7 @@ import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 /**
  * Top tab strip with shoulder-button hints ("L1" / "R1") at each end — the console way of
  * saying "you can page through these". The hints are tappable on touch devices and step the
- * selection left/right.
+ * selection left/right. Pass null for both glyphs where there is no gamepad (the desktop companion).
  */
 @Composable
 fun DeckTabs(
@@ -35,8 +35,8 @@ fun DeckTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    previousGlyph: String = "L1",
-    nextGlyph: String = "R1",
+    previousGlyph: String? = "L1",
+    nextGlyph: String? = "R1",
 ) {
     val spacing = DeckTheme.spacing
     Row(
@@ -44,7 +44,7 @@ fun DeckTabs(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        DeckGlyph(previousGlyph, onClick = { if (selectedIndex > 0) onSelect(selectedIndex - 1) })
+        previousGlyph?.let { DeckGlyph(it, onClick = { if (selectedIndex > 0) onSelect(selectedIndex - 1) }) }
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -56,7 +56,7 @@ fun DeckTabs(
                 DeckTab(label = label, selected = index == selectedIndex, onClick = { onSelect(index) })
             }
         }
-        DeckGlyph(nextGlyph, onClick = { if (selectedIndex < tabs.lastIndex) onSelect(selectedIndex + 1) })
+        nextGlyph?.let { DeckGlyph(it, onClick = { if (selectedIndex < tabs.lastIndex) onSelect(selectedIndex + 1) }) }
     }
 }
 

@@ -22,15 +22,27 @@ fun ensureDataDir(dir: Path) {
     setPermissions(dir, DIR_PERMISSIONS)
 }
 
-/** Atomic private write: `<path>.<pid>.tmp` (0600) renamed over [path]. */
-fun writePrivateFile(path: Path, contents: String) {
-    val tmp = path.resolveSibling("${path.fileName}.${ProcessHandle.current().pid()}.tmp")
-    Files.writeString(tmp, contents)
-    setPermissions(tmp, FILE_PERMISSIONS)
+/** Atomic private write of [contents] (see [writePrivateBytes]). */
+fun writePrivateFile(path: Path, contents: String) = writePrivateBytes(path, contents.toByteArray(Charsets.UTF_8))
+
+/**
+ * Atomic private write: a temp file with a unique name next to [path] (0600), renamed over it. The
+ * name is unique per write (not per process), so two writers of the same file in this process never
+ * truncate or move each other's temp file.
+ */
+fun writePrivateBytes(path: Path, bytes: ByteArray) {
+    val dir = path.toAbsolutePath().parent
+    val tmp = Files.createTempFile(dir, "${path.fileName}.", ".tmp")
     try {
-        Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    } catch (_: AtomicMoveNotSupportedException) {
-        Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
+        setPermissions(tmp, FILE_PERMISSIONS)
+        Files.write(tmp, bytes)
+        try {
+            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
+        }
+    } finally {
+        Files.deleteIfExists(tmp)
     }
 }
 

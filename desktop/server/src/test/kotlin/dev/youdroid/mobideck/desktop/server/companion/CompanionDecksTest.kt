@@ -4,6 +4,8 @@ import dev.youdroid.mobideck.desktop.server.ServerConfig
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.api.ServerStatus
 import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
+import dev.youdroid.mobideck.desktop.server.editor.EditResult
+import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 import dev.youdroid.mobideck.desktop.server.fakes.FakeCommandBuilder
 import dev.youdroid.mobideck.desktop.server.fakes.FakeDiscovery
 import dev.youdroid.mobideck.desktop.server.fakes.RecordingActionRunner
@@ -239,6 +241,51 @@ class CompanionDecksTest {
         val source = assertNotNull(companion.images.sourceFor(companion.currentProfile!!.findKey("safari")!!))
         assertContentEquals(icon, companion.images.load(source)?.png)
         assertEquals(null, companion.images.load(ImageSource.App("Missing")))
+    }
+
+    private suspend fun DesktopCompanion.awaitEditorDeck(name: String) =
+        withTimeout(5_000) { while ((editor.deck.value as? DeckDocument.Ready)?.config?.name != name) delay(10) }
+
+    @Test
+    fun `review - an outside edit and a Decks rename reach the editor, so the next edit is not a conflict`(): Unit = runBlocking {
+        val companion = companion()
+        companion.start()
+        companion.editor.reload() // the window's first load
+        companion.awaitEditorDeck("My Deck")
+        // A hand edit of profile.json.
+        val path = home.resolve("profile.json")
+        val json = Json.parseToJsonElement(Files.readString(path)).jsonObject
+        Files.writeString(path, JsonObject(json + ("name" to JsonPrimitive("Hand edited"))).toString())
+        companion.awaitEditorDeck("Hand edited")
+        assertIs<EditResult.Applied>(companion.editor.apply(ProfileEdit.AddPage("After hand edit")))
+
+        // A rename of the active deck in Settings › Decks.
+        assertIs<ProfileOutcome.Done>(companion.profiles.create("Coding"))
+        assertIs<ProfileOutcome.Done>(companion.profiles.select("coding"))
+        companion.awaitEditorDeck("Coding")
+        assertIs<ProfileOutcome.Done>(companion.profiles.rename("coding", "Renamed"))
+        companion.awaitEditorDeck("Renamed")
+        assertIs<EditResult.Applied>(companion.editor.apply(ProfileEdit.AddPage("After rename")))
+    }
+
+    @Test
+    fun `review - deleting the active deck's file outside the app moves phones and the editor to the default deck`(): Unit = runBlocking {
+        val companion = companion()
+        companion.start()
+        val (client, _, _) = pair(companion)
+        assertIs<ProfileOutcome.Done>(companion.profiles.create("Streaming"))
+        assertIs<ProfileOutcome.Done>(companion.profiles.select("streaming"))
+        assertEquals("streaming", client.nextOfType("layout").profile.str("id"))
+        companion.awaitEditorDeck("Streaming")
+
+        Files.delete(home.resolve("profiles/streaming.json"))
+
+        assertEquals("default", client.nextOfType("layout").profile.str("id"), "phones get the deck that is active now")
+        val profiles = client.nextOfType("profiles")
+        assertEquals("default", profiles.str("active"))
+        assertTrue(profiles["profiles"]!!.jsonArray.none { it.jsonObject.str("id") == "streaming" })
+        companion.awaitEditorDeck("My Deck")
+        assertEquals("default", (companion.editor.deck.value as DeckDocument.Ready).deckId)
     }
 
     @Test

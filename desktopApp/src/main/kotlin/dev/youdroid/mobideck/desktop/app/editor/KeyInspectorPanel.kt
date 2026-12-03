@@ -17,9 +17,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -219,8 +221,10 @@ private fun Swatch(colour: String?, selected: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * A text field that saves when Enter is pressed or focus leaves it (not on every keystroke, so a
- * label is one edit). [key] resets the draft when another key is selected.
+ * A text field that saves when Enter is pressed, focus leaves it, or another key is selected / the
+ * inspector closes (not on every keystroke, so a label is one edit). Clicking a grid key does not take
+ * focus from the field in Compose Desktop, so the key change itself must commit ([CommitDraft]); the
+ * DOM reference got a blur for free.
  */
 @Composable
 private fun CommitField(
@@ -231,19 +235,45 @@ private fun CommitField(
     onCommit: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var draft by remember(key, value) { mutableStateOf(value) }
+    val draft = remember(key) { CommitDraft(value) }
+    draft.sync(value)
     var focused by remember { mutableStateOf(false) }
+    // Created per key with that key's onCommit: disposing it (another key selected, inspector gone)
+    // saves what was typed for THIS key.
+    val commitForKey by rememberUpdatedState(onCommit)
+    DisposableEffect(key) {
+        val commit = commitForKey
+        onDispose { draft.pending()?.let(commit) }
+    }
     DeckTextField(
-        value = draft,
-        onValueChange = { draft = it.take(maxLength) },
+        value = draft.text,
+        onValueChange = { draft.text = it.take(maxLength) },
         placeholder = placeholder,
         modifier = modifier.fillMaxWidth().onFocusChanged { state ->
-            if (focused && !state.isFocused && draft != value) onCommit(draft)
+            if (focused && !state.isFocused) draft.pending()?.let(onCommit)
             focused = state.isFocused
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (draft != value) onCommit(draft) }),
+        keyboardActions = KeyboardActions(onDone = { draft.pending()?.let(onCommit) }),
     )
+}
+
+/**
+ * The typed text of one key's [CommitField] against the saved [value]. Pure. A new saved value
+ * (an edit landed, a reload) replaces the text only while nothing unsaved was typed.
+ */
+internal class CommitDraft(value: String) {
+    private var saved: String = value
+    var text: String by mutableStateOf(value)
+
+    fun sync(value: String) {
+        if (value == saved) return
+        if (text == saved) text = value
+        saved = value
+    }
+
+    /** The text to save, or null when it equals the saved value. Marks it saved. */
+    fun pending(): String? = text.takeIf { it != saved }?.also { saved = it }
 }
 
 private const val SWATCHES_PER_ROW = 5

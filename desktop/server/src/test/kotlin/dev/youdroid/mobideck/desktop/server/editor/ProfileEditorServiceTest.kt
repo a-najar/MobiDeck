@@ -74,6 +74,45 @@ class ProfileEditorServiceTest {
     }
 
     @Test
+    fun `an edit composed on one deck is refused after a switch to another, even with the same key ids`() = runTest {
+        // Review finding: a duplicated deck has the same key ids; a stale edit must not land in it.
+        val decks = mapOf("default" to InMemoryProfileStore(JsonDocument.Present(sample)), "copy" to InMemoryProfileStore(JsonDocument.Present(sample)))
+        var active = "default"
+        val editor = ProfileEditorService({ decks.getValue(active) }, ReferenceActionValidator, Platform.Mac, {}, StandardTestDispatcher(testScheduler), { active })
+        editor.reload()
+        val guard = EditGuard.of(editor.deck.value)
+        active = "copy" // switched by a phone; the editor has not reloaded yet
+
+        val result = editor.apply(ProfileEdit.RenameKey("play", "Go"), guard)
+
+        assertEquals(EditResult.Conflict(DECK_SWITCHED_MESSAGE), result)
+        assertEquals(0, decks.getValue("copy").writes)
+        assertEquals("copy", (editor.deck.value as DeckDocument.Ready).deckId)
+        // Reloaded on the new deck, the panel's old guard still refuses; a fresh one goes through.
+        assertEquals(EditResult.Conflict(DECK_SWITCHED_MESSAGE), editor.apply(ProfileEdit.RenameKey("play", "Go"), guard))
+        assertIs<EditResult.Applied>(editor.apply(ProfileEdit.RenameKey("play", "Go"), EditGuard.of(editor.deck.value)))
+        assertEquals(1, decks.getValue("copy").writes)
+    }
+
+    @Test
+    fun `a steps edit is refused when the key's action changed since it was opened`() = runTest {
+        val store = InMemoryProfileStore(JsonDocument.Present(sample))
+        val editor = service(store)
+        editor.reload()
+        val guard = EditGuard.of(editor.deck.value, "play", KeyGesture.Tap)
+        // A rename does not touch the action: the guard still holds.
+        assertIs<EditResult.Applied>(editor.apply(ProfileEdit.RenameKey("play", "Go")))
+        assertIs<EditResult.Applied>(editor.apply(ProfileEdit.RenameKey("play", "Again"), guard))
+        // The picker replaced the action meanwhile.
+        val mute = Json.parseToJsonElement("""{ "type": "media", "command": "mute" }""") as JsonObject
+        assertIs<EditResult.Applied>(editor.apply(ProfileEdit.SetGestureAction("play", KeyGesture.Tap, mute)))
+
+        assertEquals(EditResult.Conflict(KEY_CHANGED_MESSAGE), editor.apply(ProfileEdit.RenameKey("play", "Stale"), guard))
+        assertIs<EditResult.Applied>(editor.apply(ProfileEdit.RemoveKey("play")))
+        assertEquals(EditResult.Conflict(KEY_GONE_MESSAGE), editor.apply(ProfileEdit.RenameKey("play", "Stale"), guard))
+    }
+
+    @Test
     fun `missing and invalid files are unavailable`() = runTest {
         val store = InMemoryProfileStore()
         val editor = service(store)

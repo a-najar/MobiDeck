@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.desktop.app.actions.ActionPicker
 import dev.youdroid.mobideck.desktop.app.actions.ActionPickerActions
 import dev.youdroid.mobideck.desktop.app.actions.ActionPickerUiState
@@ -30,8 +30,9 @@ internal fun workspacePanel(picker: ActionPickerUiState, steps: MultiStepUiState
 }
 
 /**
- * The Deck section: the deck editor, with the action picker / multi-step editor docked beside it
- * while one is open (the Electron window shows them as dialogs over the editor). Stateless.
+ * The Deck section: the deck editor, with the action picker / multi-step editor docked in the
+ * inspector's place while one is open (the Electron window shows them as dialogs over the editor).
+ * The panels close themselves when the deck switches or their key's action changes. Stateless.
  */
 @Composable
 fun DeckWorkspace(
@@ -45,9 +46,10 @@ fun DeckWorkspace(
 ) {
     val panel = workspacePanel(picker, steps)
     Row(modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { DeckEditorScreen(editor, editorActions) }
+        // The panel takes the inspector's place: at the default 900 dp window the grid keeps its room.
+        Box(Modifier.weight(1f).fillMaxHeight()) { DeckEditorScreen(editor, editorActions, showInspector = panel == WorkspacePanel.None) }
         if (panel != WorkspacePanel.None) {
-            Box(Modifier.width(SidePanelWidth).fillMaxHeight()) {
+            Box(Modifier.width(DeckTheme.sizes.sidePanel).fillMaxHeight()) {
                 when (panel) {
                     WorkspacePanel.Picker -> ActionPicker(picker, pickerActions)
                     WorkspacePanel.Steps -> steps.editor?.let { MultiStepEditor(it, stepsActions, busy = steps.busy) }
@@ -58,5 +60,3 @@ fun DeckWorkspace(
         }
     }
 }
-
-private val SidePanelWidth = 400.dp

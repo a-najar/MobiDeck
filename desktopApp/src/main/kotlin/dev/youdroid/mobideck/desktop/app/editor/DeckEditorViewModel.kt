@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 
 enum class NoticeTone { Info, Warning, Error }
@@ -142,7 +144,7 @@ data class DeckEditorUiState(
     /** Set while the action picker is open for [ActionPickTarget]. */
     val picking: ActionPickTarget? = null,
     val quickPicker: QuickPicker? = null,
-    /** An edit is being saved; further edits wait (renderer.ts `busy`). */
+    /** An edit is being saved; further edits queue behind it (renderer.ts `busy` refused them). */
     val busy: Boolean = false,
     /** "Steps…" is offered (the full action picker / steps editor is plugged in). */
     val canEditSteps: Boolean = false,
@@ -219,14 +221,20 @@ class DeckEditorViewModel(
         val picking: ActionPickTarget? = null,
         val pickerQuery: String = "",
         val pickerApps: List<InstalledApp>? = null,
-        val busy: Boolean = false,
+        /** Edits queued or being saved; they run one after another, in order. */
+        val pendingSaves: Int = 0,
     )
 
     private val ui = MutableStateFlow(Ui())
 
-    /** Source id → picture; null = could not be read (not retried until the deck reloads). */
+    /** Source id → picture; null = could not be read (retried after the next change to the deck). */
     private val loadedImages = MutableStateFlow<Map<String, KeyImage?>>(emptyMap())
     private val requestedImages = mutableSetOf<String>()
+    private var imagesDocument: DeckDocument? = null
+    private var imagesDeckId: String? = null
+
+    /** One save at a time, in the order the edits were made (a label committed by Enter, then a swatch click). */
+    private val saveQueue = Mutex()
 
     private val catalogContext = object : CatalogContext {
         override val platform: Platform get() = this@DeckEditorViewModel.platform
@@ -237,15 +245,22 @@ class DeckEditorViewModel(
 
     init {
         // Load the pictures of the page on screen (and of nothing else).
-        combine(editor.deck, ui.map { it.pageId }.distinctUntilChanged()) { document, pageId -> imageSources(document, pageId) }
-            .distinctUntilChanged()
-            .onEach(::requestImages)
+        combine(editor.deck, ui.map { it.pageId }.distinctUntilChanged()) { document, pageId -> document to pageId }
+            .onEach { (document, pageId) ->
+                if (document !== imagesDocument) forgetImages(document)
+                requestImages(imageSources(document, pageId))
+            }
             .launchIn(scope)
     }
 
-    /** Loads the deck from disk (call when the screen is first shown, and after an outside change). */
+    /** Loads the deck from disk (call when the screen is first shown; the Reload button). Pictures are read again. */
     fun load() {
-        scope.launch { editor.reload() }
+        scope.launch {
+            editor.reload()
+            requestedImages.clear()
+            loadedImages.value = emptyMap()
+            requestImages(imageSources(editor.deck.value, ui.value.pageId))
+        }
     }
 
     override fun reload() = load()
@@ -518,13 +533,12 @@ class DeckEditorViewModel(
         afterApplied: () -> Unit = {},
         onRejected: ((String) -> Unit)? = null,
     ) {
-        if (ui.value.busy) return
-        ui.update { it.copy(busy = true) }
+        ui.update { it.copy(pendingSaves = it.pendingSaves + 1) }
         scope.launch {
             val result = try {
-                editor.apply(edit)
+                saveQueue.withLock { editor.apply(edit) }
             } finally {
-                ui.update { it.copy(busy = false) }
+                ui.update { it.copy(pendingSaves = it.pendingSaves - 1) }
             }
             when (result) {
                 is EditResult.Applied -> {
@@ -552,6 +566,22 @@ class DeckEditorViewModel(
         val config = (document as? DeckDocument.Ready)?.config ?: return emptyList()
         val page = config.pages.firstOrNull { it.id == (pageId ?: firstPageId(config)) } ?: return emptyList()
         return page.keys.filter { it.icon == null }.mapNotNull(images::sourceFor).distinctBy { it.id }
+    }
+
+    /** Another deck: start over. The same deck changed: retry the pictures that failed (an app installed since, …). */
+    private fun forgetImages(document: DeckDocument) {
+        imagesDocument = document
+        val deckId = (document as? DeckDocument.Ready)?.deckId ?: return
+        if (deckId != imagesDeckId) {
+            imagesDeckId = deckId
+            requestedImages.clear()
+            loadedImages.value = emptyMap()
+            return
+        }
+        val failed = loadedImages.value.filterValues { it == null }.keys
+        if (failed.isEmpty()) return
+        requestedImages.removeAll(failed)
+        loadedImages.update { it - failed }
     }
 
     private fun requestImages(sources: List<ImageSource>) {
@@ -610,7 +640,7 @@ class DeckEditorViewModel(
             iconChooser = selected.iconKeyId?.let { iconChooser(config, it, selected.iconQuery) },
             picking = selected.picking,
             quickPicker = selected.picking?.let { quickPicker(config, it, selected) },
-            busy = selected.busy,
+            busy = selected.pendingSaves > 0,
             canEditSteps = pickerHost != null,
         )
     }

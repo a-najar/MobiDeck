@@ -190,4 +190,48 @@ class MultiStepEditorViewModelTest {
         assertEquals("Shortcut · ⌘C", summaryText("Shortcut", "⌘C"))
         assertEquals("Mute", summaryText("Mute", ""))
     }
+
+    // ---- review fixes: the docked steps editor never saves a stale list ----
+
+    private val sampleJson get() = kotlinx.serialization.json.Json.parseToJsonElement(FakeDeckEditorApi.SAMPLE_PROFILE) as kotlinx.serialization.json.JsonObject
+
+    @Test
+    fun `review - the steps editor closes when its key's action is replaced elsewhere`() = runTest {
+        val h = harness()
+        h.vm.openForKey("play", KeyGesture.Tap)
+        assertNotNull(h.vm.state.value.editor)
+        // A label change elsewhere does not touch the steps.
+        h.editor.apply(ProfileEdit.RenameKey("play", "Go"))
+        assertNotNull(h.vm.state.value.editor)
+        // "Change…" in the inspector replaced the action through the picker.
+        val mute = kotlinx.serialization.json.Json.parseToJsonElement("""{ "type": "media", "command": "mute" }""") as kotlinx.serialization.json.JsonObject
+        h.editor.apply(ProfileEdit.SetGestureAction("play", KeyGesture.Tap, mute))
+
+        assertNull(h.vm.state.value.editor)
+        assertEquals(KeyActionsEvent.Conflict(MultiStepEditorViewModel.STEPS_CLOSED_ON_CHANGE), h.events.single())
+    }
+
+    @Test
+    fun `review - a deck switch closes the steps editor and the gestures panel`() = runTest {
+        val h = harness()
+        h.vm.openForKey("play", KeyGesture.Tap)
+        h.vm.openGestures("mute")
+        h.editor.replace(sampleJson, deckId = "copy")
+
+        assertNull(h.vm.state.value.editor)
+        assertNull(h.vm.state.value.gestures)
+        assertEquals(KeyActionsEvent.Conflict(PANEL_CLOSED_ON_SWITCH), h.events.single())
+    }
+
+    @Test
+    fun `review - a save sends the key guard it was opened with, and its own save does not close it as stale`() = runTest {
+        val h = harness()
+        h.vm.openForKey("play", KeyGesture.Tap)
+        h.vm.addPause()
+        h.vm.save()
+        val guard = assertNotNull(h.editor.guards.single())
+        assertEquals("default", guard.deckId)
+        assertEquals("play", guard.key?.keyId)
+        assertIs<KeyActionsEvent.Saved>(h.events.single())
+    }
 }

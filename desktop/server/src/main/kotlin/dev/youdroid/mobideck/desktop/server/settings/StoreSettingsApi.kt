@@ -1,7 +1,9 @@
 package dev.youdroid.mobideck.desktop.server.settings
 
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings
 import dev.youdroid.mobideck.desktop.server.storage.SettingsStore
+import dev.youdroid.mobideck.desktop.server.storage.exclusively
 import dev.youdroid.mobideck.desktop.server.storage.formatErrors
 import dev.youdroid.mobideck.desktop.server.storage.loadSettings
 import dev.youdroid.mobideck.desktop.server.storage.saveSettings
@@ -92,21 +94,23 @@ class StoreSettingsApi(
     }
 
     private suspend fun updateRemoteInput(
-        change: (dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings) -> dev.youdroid.mobideck.desktop.server.storage.RemoteInputSettings,
+        change: (RemoteInputSettings) -> RemoteInputSettings,
     ): SettingsResult = withContext(io) {
-        lock.withLock {
-            val loaded = loadSettings(store)
-            // Never overwrite a file the user broke by hand: that would silently drop their edit.
-            if (loaded.errors.isNotEmpty()) return@withLock SettingsResult.Failed("settings.json has errors; fix it first:\n${formatErrors(loaded.errors)}")
-            val next = loaded.settings.copy(remoteInput = change(loaded.settings.remoteInput))
-            try {
-                saveSettings(store, next)
-            } catch (e: IOException) {
-                return@withLock SettingsResult.Failed("Cannot save settings.json: ${e.message}")
-            }
-            mutableSettings.value = mutableSettings.value.copy(remoteInputEnabled = next.remoteInput.enabled, pointerSpeed = next.remoteInput.pointerSpeed, problem = null)
-            SettingsResult.Saved
+        lock.withLock { store.exclusively { updateLocked(change) } }
+    }
+
+    private fun updateLocked(change: (RemoteInputSettings) -> RemoteInputSettings): SettingsResult {
+        val loaded = loadSettings(store)
+        // Never overwrite a file the user broke by hand: that would silently drop their edit.
+        if (loaded.errors.isNotEmpty()) return SettingsResult.Failed("settings.json has errors; fix it first:\n${formatErrors(loaded.errors)}")
+        val next = loaded.settings.copy(remoteInput = change(loaded.settings.remoteInput))
+        try {
+            saveSettings(store, next)
+        } catch (e: IOException) {
+            return SettingsResult.Failed("Cannot save settings.json: ${e.message}")
         }
+        mutableSettings.value = mutableSettings.value.copy(remoteInputEnabled = next.remoteInput.enabled, pointerSpeed = next.remoteInput.pointerSpeed, problem = null)
+        return SettingsResult.Saved
     }
 
     private fun initialGrant() = if (platform == Platform.Mac) AccessibilityGrant.Unknown else AccessibilityGrant.NotRequired

@@ -6,11 +6,9 @@ import dev.youdroid.mobideck.desktop.server.images.sha256Hex
 import dev.youdroid.mobideck.desktop.server.storage.ensureDataDir
 import dev.youdroid.mobideck.desktop.server.storage.formatErrors
 import dev.youdroid.mobideck.desktop.server.storage.stringValue
-import java.nio.file.AtomicMoveNotSupportedException
+import dev.youdroid.mobideck.desktop.server.storage.writePrivateBytes
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.PosixFilePermissions
 import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneOffset
@@ -161,17 +159,3 @@ private const val MAX_ERRORS_SHOWN = 20
 /** `Date.toISOString()`: always milliseconds and `Z`. */
 private val ISO_MILLIS: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
-private fun writePrivateBytes(path: Path, bytes: ByteArray) {
-    val tmp = path.resolveSibling("${path.fileName}.${ProcessHandle.current().pid()}.tmp")
-    Files.write(tmp, bytes)
-    try {
-        Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"))
-    } catch (_: UnsupportedOperationException) {
-        // Windows: the data folder is private to the user already.
-    }
-    try {
-        Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    } catch (_: AtomicMoveNotSupportedException) {
-        Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
-    }
-}

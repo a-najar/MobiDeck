@@ -189,9 +189,11 @@ open class WebSocketDeckRemoteTest {
         remote.connect(desktop)
         withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isNotEmpty() } }
 
-        // The companion answers the press with a deck without pictures, then one using the same picture.
+        // The companion answers the press with a deck without pictures, then one using the same picture
+        // (its key relabelled "Muted", so the test knows that layout arrived). keyImages is a StateFlow:
+        // the empty value in between may be conflated away, so wait for the second layout instead.
         remote.press("mute")
-        withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isEmpty() } }
+        awaitState<ConnectionState.Connected> { it.profile.toString().contains("Muted") }
         val images = withTimeout(TIMEOUT_MS) { remote.keyImages.first { it.isNotEmpty() } }
         assertArrayEquals(PICTURE, images.getValue(sha256Hex(PICTURE)))
     }
@@ -272,7 +274,7 @@ open class WebSocketDeckRemoteTest {
                     }
                     "press" -> if (switchDecksOnPress) {
                         webSocket.send(LAYOUT)
-                        webSocket.send(imageLayout())
+                        webSocket.send(imageLayout().replace("\"label\":\"Mute\"", "\"label\":\"Muted\""))
                     } else {
                         webSocket.send(
                             """{"type":"pressResult","requestId":"${field("requestId")}","keyId":"${field("keyId")}","ok":true,"message":"Muted"}""",

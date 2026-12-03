@@ -15,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.youdroid.mobideck.designsystem.component.DeckBanner
 import dev.youdroid.mobideck.designsystem.component.DeckBannerTone
@@ -87,6 +90,8 @@ fun ActionPicker(state: ActionPickerUiState, actions: ActionPickerActions, modif
                     tabs = PickerTab.entries.map { it.title },
                     selectedIndex = state.tab.ordinal,
                     onSelect = { actions.selectTab(PickerTab.entries[it]) },
+                    previousGlyph = null,
+                    nextGlyph = null,
                 )
                 state.error?.let { DeckBanner(it, tone = DeckBannerTone.Error) }
                 when (state.tab) {
@@ -118,7 +123,8 @@ private fun AppsTab(state: ActionPickerUiState, actions: ActionPickerActions, mo
         DeckText(state.appsStatus, style = DeckTheme.typography.caption, color = DeckTheme.colors.textMuted)
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(state.shownApps, key = { it.path }) { app ->
-                DeckListRow(title = app.name, leadingIcon = deckSymbol("window"), onClick = { actions.chooseApp(app) })
+                // Disabled while a choice is saving: a double-click must not add the app twice.
+                DeckListRow(title = app.name, leadingIcon = deckSymbol("window"), onClick = if (state.busy) null else ({ actions.chooseApp(app) }))
             }
         }
     }
@@ -241,12 +247,17 @@ private fun FormFields(platform: Platform, form: ActionFormUi, actions: ActionPi
                 DeckText("This deck has no snippets yet.", style = DeckTheme.typography.caption, color = muted)
             } else {
                 form.snippets.forEach { snippet ->
+                    val chosen = snippet.id == form.snippet
                     DeckListRow(
                         title = snippet.name,
+                        modifier = Modifier.semantics {
+                            role = Role.RadioButton
+                            selected = chosen
+                        },
                         subtitle = snippet.id,
                         leadingIcon = deckSymbol("snippet"),
                         onClick = { actions.setSnippet(snippet.id) },
-                        trailing = { if (snippet.id == form.snippet) DeckText("Selected", style = DeckTheme.typography.caption, color = DeckTheme.colors.accent) },
+                        trailing = { if (chosen) DeckText("Selected", style = DeckTheme.typography.caption, color = DeckTheme.colors.accent) },
                     )
                 }
             }

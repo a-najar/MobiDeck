@@ -33,37 +33,47 @@ class ProfileEditorService(
     private val platform: Platform,
     private val onWritten: () -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** The id of the deck [activeProfile] returns (stamped on [DeckDocument.Ready] for [EditGuard]s). */
+    private val activeDeckId: () -> String = { DeckDocument.DEFAULT_DECK_ID },
 ) : DeckEditorApi {
     private val lock = Mutex()
     private val mutableDeck = MutableStateFlow<DeckDocument>(DeckDocument.Loading)
     override val deck: StateFlow<DeckDocument> = mutableDeck.asStateFlow()
 
-    override suspend fun reload() = withContext(io) { lock.withLock { mutableDeck.value = load(activeProfile().read()) } }
-
-    override suspend fun apply(edit: ProfileEdit): EditResult = withContext(io) {
+    override suspend fun reload() = withContext(io) {
         lock.withLock {
+            val id = activeDeckId()
+            mutableDeck.value = load(activeProfile().read(), id)
+        }
+    }
+
+    override suspend fun apply(edit: ProfileEdit, guard: EditGuard?): EditResult = withContext(io) {
+        lock.withLock {
+            val id = activeDeckId()
             val store = activeProfile()
             val onDisk = store.read()
             val base = mutableDeck.value as? DeckDocument.Ready
-            if (base == null || onDisk != JsonDocument.Present(base.profile)) {
-                // Never clobber an outside edit: show what is on disk and let the user redo the change.
-                mutableDeck.value = load(onDisk)
-                return@withLock if (base == null) unavailable() else EditResult.Conflict(CONFLICT_MESSAGE)
+            if (base == null || base.deckId != id || onDisk != JsonDocument.Present(base.profile)) {
+                // Never clobber an outside edit (or write into a deck switched to meanwhile): show what
+                // is on disk and let the user redo the change.
+                mutableDeck.value = load(onDisk, id)
+                return@withLock if (base == null) unavailable() else EditResult.Conflict(if (base.deckId != id) DECK_SWITCHED_MESSAGE else CONFLICT_MESSAGE)
             }
+            guardConflict(guard, base)?.let { return@withLock EditResult.Conflict(it) }
             when (val outcome = ProfileEdits.apply(base.profile, edit, platform, validator)) {
                 is EditOutcome.Failed -> EditResult.Rejected(outcome.message)
-                is EditOutcome.Ok -> save(store, outcome)
+                is EditOutcome.Ok -> save(store, outcome, id)
             }
         }
     }
 
-    private fun save(store: ProfileStore, outcome: EditOutcome.Ok): EditResult {
+    private fun save(store: ProfileStore, outcome: EditOutcome.Ok, deckId: String): EditResult {
         try {
             store.write(outcome.profile)
         } catch (e: IOException) {
             return EditResult.Rejected("Cannot save profile.json: ${e.message}")
         }
-        mutableDeck.value = DeckDocument.Ready(outcome.profile, outcome.config)
+        mutableDeck.value = DeckDocument.Ready(outcome.profile, outcome.config, deckId)
         onWritten()
         return EditResult.Applied(outcome.config, outcome.pageId, outcome.keyId)
     }
@@ -71,11 +81,11 @@ class ProfileEditorService(
     private fun unavailable(): EditResult =
         EditResult.Rejected((mutableDeck.value as? DeckDocument.Unavailable)?.message ?: "The deck is not loaded yet.")
 
-    private fun load(document: JsonDocument): DeckDocument = when (document) {
+    private fun load(document: JsonDocument, deckId: String): DeckDocument = when (document) {
         JsonDocument.Missing -> DeckDocument.Unavailable("profile.json does not exist yet. Start the server once to create it.")
         is JsonDocument.Invalid -> DeckDocument.Unavailable("profile.json cannot be read: ${document.reason}")
         is JsonDocument.Present -> when (val result = validateProfileConfig(document.json, validator)) {
-            is ConfigResult.Ok -> DeckDocument.Ready(document.json, result.config)
+            is ConfigResult.Ok -> DeckDocument.Ready(document.json, result.config, deckId)
             is ConfigResult.Invalid -> DeckDocument.Unavailable("profile.json has errors; fix them first:\n${formatErrors(result.errors)}")
         }
     }

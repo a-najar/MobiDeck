@@ -7,10 +7,12 @@ import dev.youdroid.mobideck.desktop.server.deck.StructuralActionValidator
 import dev.youdroid.mobideck.desktop.server.deck.validateProfileConfig
 import dev.youdroid.mobideck.desktop.server.editor.DeckDocument
 import dev.youdroid.mobideck.desktop.server.editor.DeckEditorApi
+import dev.youdroid.mobideck.desktop.server.editor.EditGuard
 import dev.youdroid.mobideck.desktop.server.editor.EditOutcome
 import dev.youdroid.mobideck.desktop.server.editor.EditResult
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdit
 import dev.youdroid.mobideck.desktop.server.editor.ProfileEdits
+import dev.youdroid.mobideck.desktop.server.editor.guardConflict
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +29,9 @@ class FakeDeckEditorApi(
     override val deck = MutableStateFlow(profile?.let(::document) ?: DeckDocument.Unavailable("profile.json does not exist yet."))
 
     val edits = mutableListOf<ProfileEdit>()
+
+    /** The guard each [apply] got, in order (null = unguarded). */
+    val guards = mutableListOf<EditGuard?>()
     var reloads = 0
         private set
     var conflictNext = false
@@ -35,24 +40,31 @@ class FakeDeckEditorApi(
         reloads++
     }
 
-    override suspend fun apply(edit: ProfileEdit): EditResult {
+    /** A deck switch (or an outside edit when [deckId] stays): [deck] now shows [json] as deck [deckId]. */
+    fun replace(json: JsonObject, deckId: String = DeckDocument.DEFAULT_DECK_ID) {
+        deck.value = document(json, deckId)
+    }
+
+    override suspend fun apply(edit: ProfileEdit, guard: EditGuard?): EditResult {
         edits += edit
+        guards += guard
         if (conflictNext) {
             conflictNext = false
             return EditResult.Conflict("profile.json changed on disk — reloaded. Your last change was not applied; try it again.")
         }
         val ready = deck.value as? DeckDocument.Ready ?: return EditResult.Rejected("The deck is not loaded yet.")
+        guardConflict(guard, ready)?.let { return EditResult.Conflict(it) }
         return when (val outcome = ProfileEdits.apply(ready.profile, edit, platform, validator)) {
             is EditOutcome.Failed -> EditResult.Rejected(outcome.message)
             is EditOutcome.Ok -> {
-                deck.value = DeckDocument.Ready(outcome.profile, outcome.config)
+                deck.value = DeckDocument.Ready(outcome.profile, outcome.config, ready.deckId)
                 EditResult.Applied(outcome.config, outcome.pageId, outcome.keyId)
             }
         }
     }
 
-    private fun document(json: JsonObject): DeckDocument = when (val result = validateProfileConfig(json, validator)) {
-        is ConfigResult.Ok -> DeckDocument.Ready(json, result.config)
+    private fun document(json: JsonObject, deckId: String = DeckDocument.DEFAULT_DECK_ID): DeckDocument = when (val result = validateProfileConfig(json, validator)) {
+        is ConfigResult.Ok -> DeckDocument.Ready(json, result.config, deckId)
         is ConfigResult.Invalid -> DeckDocument.Unavailable(result.errors.joinToString("\n") { "${it.path}: ${it.message}" })
     }
 

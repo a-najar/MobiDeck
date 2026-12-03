@@ -80,6 +80,8 @@ data class DeckSizes(
     val inspectorPanel: Dp = 272.dp,
     /** Desktop companion: width of an in-window dialog (prompt, icon chooser, picker). */
     val dialogWidth: Dp = 440.dp,
+    /** Desktop companion: a panel docked beside the deck editor (action picker, steps editor); it takes the inspector's place. */
+    val sidePanel: Dp = 360.dp,
 )
 
 /** Motion tokens. Focus feedback is fast — navigation by D-pad must feel instantaneous. */

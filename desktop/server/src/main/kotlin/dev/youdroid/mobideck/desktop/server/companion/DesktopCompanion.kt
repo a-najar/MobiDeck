@@ -202,8 +202,15 @@ class DesktopCompanion(
             platform = edges.platform,
             onWritten = ::requestProfileReload,
             io = io,
+            activeDeckId = ::activeDeckId,
         )
     }
+
+    /**
+     * settings.json as this companion reads and writes it (`activeProfile`). The window's settings
+     * must write through this same instance: it is the lock (`exclusively`) both writers share.
+     */
+    val settingsStore: SettingsStore get() = stores.settings
 
     /** Re-reads profile.json now (hot reload) instead of at the next poll. No-op while stopped. */
     fun requestProfileReload() {
@@ -246,8 +253,12 @@ class DesktopCompanion(
 
     private fun activeDeckId(): String = switcher?.activeId() ?: DEFAULT_PROFILE_ID
 
+    /** The deck [activateDeck] last published: any other change of the active id happened outside a switch. */
+    @Volatile private var activatedId: String? = null
+
     /** A switch (window or phone): publish the deck, then the editor shows it; the watcher follows on its own. */
     private suspend fun activateDeck(id: String, config: ProfileConfig) {
+        activatedId = id
         logger.info("Switched to deck \"${config.name}\" ($id).")
         running?.publisher?.publish(config)
         editor.reload()
@@ -511,10 +522,24 @@ class DesktopCompanion(
             val document = activeStore().read()
             val id = activeDeckId()
             if (id != watchedId) {
-                // A deck switch: activateDeck already published it; watch its file from here.
+                // A switch through activateDeck already published the deck. Otherwise the active deck's
+                // file was deleted or renamed outside the app and the id fell back: publish what phones
+                // must now see, and tell them the list changed.
+                val switched = id == activatedId
                 watchedId = id
                 lastProfile = document
-                (validateProfile(document) as? ConfigResult.Ok)?.let { lastGood = it.config }
+                val loaded = (validateProfile(document) as? ConfigResult.Ok)?.config
+                loaded?.let { lastGood = it }
+                if (!switched) {
+                    activatedId = id
+                    loaded?.let {
+                        logger.warn("The active deck's file is gone; showing \"${it.name}\" ($id).")
+                        publisher.publish(it)
+                    }
+                    switcher?.changed()
+                }
+                // The editor follows whatever is active now (a no-op after activateDeck's own reload).
+                editor.reload()
             } else if (document != lastProfile && document !is JsonDocument.Missing) {
                 lastProfile = document
                 when (val result = validateProfile(document)) {
@@ -532,6 +557,10 @@ class DesktopCompanion(
                     is ConfigResult.Invalid ->
                         reportConfigProblem("Ignoring invalid edit to profile.json (keeping the last good profile):\n${formatErrors(result.errors)}")
                 }
+                // As the reference's notifyDeckChanged: the editor shows the file as it is now (a hand
+                // edit, a rename in Settings › Decks, an invalid edit's errors), so the next change is
+                // made against it instead of ending in a conflict. A no-op after the editor's own save.
+                editor.reload()
             }
             val devices = runCatching { stores.devices.list() }.getOrNull() ?: continue
             // A device revoked by another process: drop its connections now, not at its next press.

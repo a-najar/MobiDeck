@@ -85,6 +85,13 @@ interface JsonDocumentStore {
 /** `<home>/settings.json` — this computer's privacy switches. Reference: desktop-companion/src/settings.ts. */
 interface SettingsStore : JsonDocumentStore
 
+/**
+ * A read-modify-write of this document under the store instance's own lock. Every writer of one file
+ * in this process must share the instance (settings.json: the window's settings and the active deck),
+ * or a change made between another writer's read and write is lost.
+ */
+inline fun <T> JsonDocumentStore.exclusively(block: () -> T): T = synchronized(this) { block() }
+
 /** `<home>/profile.json` — the deck (keys, pages, actions). Reference: desktop-companion/src/config.ts. */
 interface ProfileStore : JsonDocumentStore
 
