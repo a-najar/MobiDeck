@@ -78,9 +78,55 @@ class ScreensRenderTest {
     fun `deck editor skeleton`() = runTest {
         val vm = DeckEditorViewModel(FakeDeckEditorApi(), StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, uiScope())
         val file = Screenshots.render("deck-editor") {
-            AppFrame(AppDestination.Deck, {}) { DeckEditorScreen(vm.state.value, DeckEditorActions({}, {}, {})) }
+            AppFrame(AppDestination.Deck, {}) { DeckEditorScreen(vm.state.value, DeckEditorActions.None) }
         }
         assertTrue(file.length() > 0)
+    }
+
+    private fun TestScope.editorViewModel() =
+        DeckEditorViewModel(FakeDeckEditorApi(), StarterActionCatalog(), FakeInstalledApps(), FakeImagesApi(), Platform.Mac, uiScope())
+
+    private fun renderEditor(name: String, vm: DeckEditorViewModel) = Screenshots.render(name) {
+        AppFrame(AppDestination.Deck, {}) { DeckEditorScreen(vm.state.value, DeckEditorActions.None) }
+    }
+
+    @Test
+    fun `deck editor with a key selected`() = runTest {
+        val vm = editorViewModel()
+        vm.apply(dev.youdroid.mobideck.desktop.server.editor.ProfileEdit.SetKeyStyle("play", glyph = "▶"))
+        vm.selectKey("mute")
+        assertTrue(renderEditor("deck-editor-key", vm).length() > 0)
+    }
+
+    @Test
+    fun `deck editor inside a folder with an empty slot selected`() = runTest {
+        val vm = editorViewModel()
+        vm.moveKey("site", "tools")
+        vm.openFolder("folder-tools")
+        vm.selectSlot(5)
+        assertTrue(renderEditor("deck-editor-folder", vm).length() > 0)
+    }
+
+    @Test
+    fun `deck editor icon chooser`() = runTest {
+        val vm = editorViewModel()
+        vm.openIconChooser("mute")
+        assertTrue(renderEditor("deck-editor-icons", vm).length() > 0)
+    }
+
+    @Test
+    fun `deck editor new folder prompt`() = runTest {
+        val vm = editorViewModel()
+        vm.selectSlot(3)
+        vm.askNewFolder()
+        assertTrue(renderEditor("deck-editor-prompt", vm).length() > 0)
+    }
+
+    @Test
+    fun `deck editor stand-in picker`() = runTest {
+        val vm = editorViewModel()
+        vm.onAddAction("main", 3)
+        assertTrue(renderEditor("deck-editor-picker", vm).length() > 0)
     }
 
     @Test

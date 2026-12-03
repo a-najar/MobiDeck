@@ -45,6 +45,8 @@ data class DeckColors(
     val strip: Color,
     /** Buttons on the strip. */
     val stripButton: Color,
+    /** Desktop companion: dims the window behind an in-window dialog. */
+    val scrim: Color = Color.Unspecified,
 ) {
     companion object {
         /** The only scheme. The console aesthetic is dark-by-design; see the deck-design-system skill. */
@@ -72,6 +74,7 @@ data class DeckColors(
             onGlyph = DeckPalette.Slate950,
             strip = DeckPalette.Black,
             stripButton = DeckPalette.Slate800,
+            scrim = DeckPalette.Black.copy(alpha = 0.6f),
         )
     }
 }

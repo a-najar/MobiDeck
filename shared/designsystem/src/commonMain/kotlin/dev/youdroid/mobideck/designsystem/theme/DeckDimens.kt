@@ -76,6 +76,10 @@ data class DeckSizes(
     val navRail: Dp = 88.dp,
     /** Desktop companion: the selection bar beside the current rail item. */
     val navIndicator: Dp = 3.dp,
+    /** Desktop companion: the deck editor's key inspector beside the grid. */
+    val inspectorPanel: Dp = 272.dp,
+    /** Desktop companion: width of an in-window dialog (prompt, icon chooser, picker). */
+    val dialogWidth: Dp = 440.dp,
 )
 
 /** Motion tokens. Focus feedback is fast — navigation by D-pad must feel instantaneous. */
