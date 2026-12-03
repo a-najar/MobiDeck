@@ -12,6 +12,8 @@
 # number, a rooted path without quotes), so quoting them is enough. netsh parses name="…" itself.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Java reads stdout as UTF-8 (no console when there is none to set: ignored).
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $name = [string]$env:MOBIDECK_FIREWALL_RULE
 $port = [string]$env:MOBIDECK_FIREWALL_PORT
 $program = [string]$env:MOBIDECK_FIREWALL_PROGRAM
@@ -22,16 +24,21 @@ if ($program -and ($program.Contains('"') -or -not [System.IO.Path]::IsPathRoote
 
 function Quoted([string]$value) { '"' + $value + '"' }
 
-# Windows' own prompt, when cancelled, leaves inbound block rules for the program; turning those into
-# allow rules is the one change that helps then (a block rule beats any allow rule).
+# Windows' own prompt, when cancelled, leaves inbound block rules for the program; a block rule beats
+# any allow rule, so changing those is the one thing that helps then. Only blocks that cover a private
+# or domain network count (firewall-status.ps1 says 'blocked' for nothing else), and the change never
+# opens Public: every inbound rule of this program becomes an allow rule for private and domain
+# networks only (a Public network is then left to Windows' default, which blocks).
 $blocked = $false
 if ($program) {
   $blocked = @(Get-NetFirewallApplicationFilter -PolicyStore PersistentStore -Program $program -ErrorAction SilentlyContinue |
     Get-NetFirewallRule -ErrorAction SilentlyContinue |
-    Where-Object { [string]$_.Enabled -eq 'True' -and [string]$_.Direction -eq 'Inbound' -and [string]$_.Action -eq 'Block' }).Count -gt 0
+    Where-Object { [string]$_.Enabled -eq 'True' -and [string]$_.Direction -eq 'Inbound' -and [string]$_.Action -eq 'Block' -and
+      ([string]$_.Profile -match 'Any|Private|Domain') }).Count -gt 0
 }
 if ($blocked) {
-  $netsh = @('advfirewall', 'firewall', 'set', 'rule', 'name=all', 'dir=in', ('program=' + (Quoted $program)), 'new', 'action=allow')
+  $netsh = @('advfirewall', 'firewall', 'set', 'rule', 'name=all', 'dir=in', ('program=' + (Quoted $program)),
+    'new', 'action=allow', 'profile=private,domain')
 } elseif ($program) {
   # TCP (the server) and UDP (mDNS answers) of this program only; private and domain networks.
   $netsh = @('advfirewall', 'firewall', 'add', 'rule', ('name=' + (Quoted $name)), 'dir=in', 'action=allow', 'enable=yes',
@@ -41,18 +48,24 @@ if ($blocked) {
     'profile=private,domain', 'protocol=TCP', ('localport=' + $port))
 }
 
+# Process.Start with Verb runas (not Start-Process, which drops the Win32Exception): UAC "No" is
+# ERROR_CANCELLED (1223) whatever the Windows display language.
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.FileName = Join-Path $env:SystemRoot 'System32\netsh.exe'
+$start.Arguments = $netsh -join ' '
+$start.Verb = 'runas'
+$start.UseShellExecute = $true
+$start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 try {
-  $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\netsh.exe') -ArgumentList ($netsh -join ' ') `
-    -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+  $process = [System.Diagnostics.Process]::Start($start)
 } catch {
-  $code = 0
-  $inner = $_.Exception.InnerException
-  if ($inner -is [System.ComponentModel.Win32Exception]) { $code = $inner.NativeErrorCode }
-  # ERROR_CANCELLED: the user answered No to the UAC prompt.
-  if ($code -eq 1223 -or $_.Exception.Message -match 'canceled by the user') { 'declined'; exit 0 }
-  'failed:' + $_.Exception.Message
+  $win32 = $_.Exception
+  while ($win32 -and -not ($win32 -is [System.ComponentModel.Win32Exception])) { $win32 = $win32.InnerException }
+  if ($win32 -and $win32.NativeErrorCode -eq 1223) { 'declined'; exit 0 }
+  if ($win32) { 'failed:' + $win32.Message } else { 'failed:' + $_.Exception.Message }
   exit 1
 }
+$process.WaitForExit()
 if ($process.ExitCode -eq 0) { 'added'; exit 0 }
 'failed:netsh exited with ' + $process.ExitCode
 exit 1

@@ -29,6 +29,8 @@ class FirewallActions(
     val notNow: () -> Unit = {},
     val dismissBanner: () -> Unit = {},
     val recheck: () -> Unit = {},
+    /** Settings: take the rule back (phase 7 review). */
+    val remove: () -> Unit = {},
 ) {
     companion object {
         val NONE = FirewallActions()
@@ -38,6 +40,7 @@ class FirewallActions(
             notNow = viewModel::notNow,
             dismissBanner = viewModel::dismissBanner,
             recheck = viewModel::refresh,
+            remove = viewModel::remove,
         )
     }
 }

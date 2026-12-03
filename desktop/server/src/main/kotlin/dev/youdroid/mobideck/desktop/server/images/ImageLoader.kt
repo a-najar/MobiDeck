@@ -4,6 +4,7 @@ import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.ProcessLauncher
 import dev.youdroid.mobideck.desktop.server.actions.ProcessOutcome
 import dev.youdroid.mobideck.desktop.server.actions.SystemProcessLauncher
+import dev.youdroid.mobideck.desktop.server.windows.PowerShellErrors
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -69,7 +70,7 @@ fun describeImageFailure(outcome: ProcessOutcome): String {
     val stderr = when (outcome) {
         ProcessOutcome.NotFound -> return "required system tool not found"
         is ProcessOutcome.TimedOut -> return "timed out"
-        is ProcessOutcome.Failed -> outcome.stderr
+        is ProcessOutcome.Failed -> PowerShellErrors.readable(outcome.stderr) // Windows: CLIXML (phase 7 review)
         ProcessOutcome.Succeeded -> ""
     }
     val line = stderr.split(Regex("\\r?\\n")).map(String::trim).firstOrNull { it.isNotEmpty() } ?: return "conversion failed"

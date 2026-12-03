@@ -106,7 +106,7 @@ fi
 RELEASE="$CONTENTS/runtime/Contents/Home/release"
 if [ -f "$RELEASE" ]; then
   MODULES=" $(sed -n 's/^MODULES="\(.*\)"$/\1/p' "$RELEASE") "
-  for module in java.base java.desktop java.logging java.management java.net.http jdk.crypto.ec jdk.unsupported; do
+  for module in java.base java.desktop java.logging java.management java.net.http jdk.accessibility jdk.crypto.ec jdk.unsupported; do
     case "$MODULES" in *" $module "*) ;; *) fail "runtime module $module" ;; esac
   done
   ok "runtime modules:$MODULES"

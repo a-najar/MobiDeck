@@ -29,7 +29,7 @@ interface ShowRequests {
 
 /**
  * [ShowRequests] through a small file next to the instance lock
- * (`%LOCALAPPDATA%\MobiDeck\<bundleId>.show`): [send] writes a fresh token, the running copy polls
+ * (`%LOCALAPPDATA%\dev.youdroid.mobideck\<bundleId>.show`): [send] writes a fresh token, the running copy polls
  * the file every [pollMs] and shows its window when the token changes. A token already there when
  * [watch] starts (an old request) is ignored. Polling a file twice a second costs nothing measurable,
  * and needs no socket or port.

@@ -75,6 +75,7 @@ private fun runWindowed(launch: AppLaunch.Windowed, build: BuildInfo) {
             return
         }
     }
+    WindowsAccessBridge.enable(platform) // before AWT: screen readers on Windows (phase 7 review)
     val externalShows = kotlinx.coroutines.flow.MutableStateFlow(0)
     if (platform == dev.youdroid.mobideck.desktop.server.actions.Platform.Windows) {
         handover.watch(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { externalShows.value++ }

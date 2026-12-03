@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.desktop.app.firewall
 import dev.youdroid.mobideck.desktop.server.ReleaseChannel
 import dev.youdroid.mobideck.desktop.server.fakes.FakeFirewall
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallChange
+import dev.youdroid.mobideck.desktop.server.firewall.FirewallRemoval
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallRule
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallStatus
 import dev.youdroid.mobideck.desktop.server.firewall.NoFirewall
@@ -153,5 +154,44 @@ class FirewallViewModelTest {
         assertEquals("Checking Windows Defender Firewall…", firewallRowText(FirewallUiState(rule = rule)))
         assertTrue("blocks phones" in firewallRowText(FirewallUiState(rule = rule, status = FirewallStatus.Missing)))
         assertEquals("", firewallRowText(FirewallUiState()))
+    }
+
+    @Test
+    fun `remove takes the rule back from Settings, re-checks, and the prompt stays away`() = runTest {
+        val firewall = FakeFirewall(FirewallStatus.Allowed)
+        val vm = viewModel(firewall)
+        vm.check()
+        assertTrue(vm.state.value.canRemove && !vm.state.value.canAllow)
+        vm.remove()
+        val state = vm.state.value
+        assertEquals(listOf(rule), firewall.removed)
+        assertEquals(FirewallStatus.Missing, state.status)
+        assertEquals(removeOutcome(FirewallRemoval.Removed, rule), state.settingsMessage)
+        assertFalse(state.promptVisible || state.working || state.canRemove)
+        assertTrue(state.canAllow)
+        assertNull(state.bannerMessage)
+    }
+
+    @Test
+    fun `remove declined or failed keeps the status and says why`() = runTest {
+        val firewall = FakeFirewall(FirewallStatus.Allowed, onRemove = FirewallRemoval.Declined)
+        val vm = viewModel(firewall)
+        vm.check()
+        vm.remove()
+        assertEquals(FirewallStatus.Allowed, vm.state.value.status)
+        assertEquals(FirewallTone.Info, vm.state.value.settingsMessage?.tone)
+
+        firewall.onRemove = FirewallRemoval.Failed("Could not remove the firewall rule: Access is denied")
+        vm.remove()
+        assertEquals(FirewallStatus.Allowed, vm.state.value.status)
+        assertEquals(FirewallMessage("Could not remove the firewall rule: Access is denied", FirewallTone.Error), vm.state.value.settingsMessage)
+        assertEquals(2, firewall.removed.size)
+    }
+
+    @Test
+    fun `remove without a rule (macOS, dev run) does nothing`() = runTest {
+        val firewall = FakeFirewall(FirewallStatus.Allowed)
+        viewModel(firewall, rule = null).remove()
+        assertTrue(firewall.removed.isEmpty())
     }
 }

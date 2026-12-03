@@ -99,5 +99,10 @@ class FirewallScreensRenderTest {
             settingsMessage = FirewallMessage("Could not add the firewall rule: netsh exited with 1", FirewallTone.Error),
         )
         assertTrue(renderSettings("firewall-settings-failed", failed).length() > 0)
+        val removed = base.copy(
+            status = FirewallStatus.Missing,
+            settingsMessage = removeOutcome(dev.youdroid.mobideck.desktop.server.firewall.FirewallRemoval.Removed, rule),
+        )
+        assertTrue(renderSettings("firewall-settings-removed", removed).length() > 0)
     }
 }

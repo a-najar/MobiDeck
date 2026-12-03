@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.firewall
 
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallChange
+import dev.youdroid.mobideck.desktop.server.firewall.FirewallRemoval
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallRule
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallStatus
 
@@ -26,6 +27,21 @@ fun allowOutcome(change: FirewallChange, rule: FirewallRule): FirewallMessage = 
         FirewallTone.Info,
     )
     is FirewallChange.Failed -> FirewallMessage(change.message, FirewallTone.Error)
+}
+
+const val FIREWALL_REMOVE = "Remove…"
+
+/** Under the Allowed row: uninstalling leaves the rule behind (an MSI cannot remove a rule it did not add). */
+const val FIREWALL_REMOVE_NOTE = "Remove the rule before you uninstall: uninstalling MobiDeck does not remove it. Windows asks for an administrator's OK."
+
+/** The outcome of "Remove…". */
+fun removeOutcome(removal: FirewallRemoval, rule: FirewallRule): FirewallMessage = when (removal) {
+    FirewallRemoval.Removed -> FirewallMessage(
+        "Removed ${appNameOf(rule)}'s firewall rules. Phones on this network can no longer connect until you allow them again.",
+        FirewallTone.Info,
+    )
+    FirewallRemoval.Declined -> FirewallMessage("Windows did not change the firewall.", FirewallTone.Info)
+    is FirewallRemoval.Failed -> FirewallMessage(removal.message, FirewallTone.Error)
 }
 
 const val FIREWALL_ROW_TITLE = "Phones on this network"

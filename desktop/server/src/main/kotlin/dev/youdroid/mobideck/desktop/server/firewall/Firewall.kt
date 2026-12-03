@@ -55,13 +55,32 @@ sealed interface FirewallChange {
     data class Failed(val message: String) : FirewallChange
 }
 
-/** OS edge. Both calls may start a process: run them off the UI thread. */
+/** The outcome of [Firewall.remove] (phase 7 review: the change "Allow" made can be taken back). */
+sealed interface FirewallRemoval {
+    data object Removed : FirewallRemoval
+
+    /** The user cancelled the elevation prompt (UAC "No"). */
+    data object Declined : FirewallRemoval
+
+    /** [message] is user-facing. */
+    data class Failed(val message: String) : FirewallRemoval
+}
+
+/** OS edge. Every call may start a process: run them off the UI thread. */
 interface Firewall {
     /** Read-only, never elevates. */
     suspend fun status(rule: FirewallRule): FirewallStatus
 
     /** Adds [rule] (elevated). Call only after the user agreed; idempotent (an existing rule counts as [FirewallChange.Added]). */
     suspend fun allow(rule: FirewallRule): FirewallChange
+
+    /**
+     * Takes back what [allow] changed (elevated): [rule] and, for a program rule, every inbound rule of
+     * that program. Call only after the user asked; idempotent (nothing to remove counts as Removed).
+     * An MSI uninstall cannot do this (the rule is not the installer's), so it is also the step before
+     * uninstalling.
+     */
+    suspend fun remove(rule: FirewallRule): FirewallRemoval
 }
 
 /** No firewall rule needed (macOS, tests, unsupported systems). */
@@ -71,4 +90,6 @@ object NoFirewall : Firewall {
     override suspend fun status(rule: FirewallRule): FirewallStatus = FirewallStatus.NotNeeded(REASON)
 
     override suspend fun allow(rule: FirewallRule): FirewallChange = FirewallChange.Failed(REASON)
+
+    override suspend fun remove(rule: FirewallRule): FirewallRemoval = FirewallRemoval.Removed
 }

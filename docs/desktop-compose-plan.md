@@ -1519,7 +1519,7 @@ Abbreviations as before (`S`, `ST`, `SF` = `desktop/server/src/{main,test,testFi
 | `PowerShellScript` (`resource(name)`: `RES/<name>.ps1`, `constant(name, source)`; no templating on purpose), `PowerShell.command(script, env, sta = false, delayBeforeMs = 0): Command` → `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass [-STA] -EncodedCommand <Base64 UTF-16LE>`, `PowerShell.encode`, `PowerShell.scriptOf(command): String?` (decodes; for tests / fakes / logs), `isSta`, `MAX_SCRIPT_CHARS` = 10,000 (fits the 32,767-char command line) | `S/windows/PowerShell.kt` | — (pure) |
 | `WindowsProcess` (`suspend fun run(ProcessRequest): ProcessResult`), `ProcessRequest(command, timeoutMs = 10 s, stdin, maxOutputBytes = 256 KiB)`, `ProcessResult(exitCode?, stdout, stderr, timedOut, notStarted)` (`ok`, `NOT_STARTED`, `succeeded()`, `failed()`), `SystemWindowsProcess` (ProcessBuilder, argv only, works on any OS), `PowerShellRunner(process).run(script, env, sta, timeoutMs, stdin)` | `S/windows/WindowsProcess.kt` | `SF/WindowsFakes.kt` `ScriptedWindowsProcess(fallback)`: `answer(script, …)`, `answer("netsh.exe", …)`, `requests`, `commands`, `scripts` (decoded) |
 | `Firewall` (`suspend status(rule): FirewallStatus`, read-only; `suspend allow(rule): FirewallChange`, elevated, only after consent, idempotent), `FirewallRule(name, tcpPort, udpPorts = [5353], program?)` + `FirewallRule.forChannel(channel, port, program)` (`"MobiDeck Beta (TCP 7711)"`), `FirewallStatus` (`Allowed`, `Missing`, `NotNeeded(reason)`, `Unknown(reason)`), `FirewallChange` (`Added`, `Declined` = UAC "No", `Failed(message)`) | `S/firewall/Firewall.kt` | `NoFirewall` (main: macOS, tests); `SF/WindowsFakes.kt` `FakeFirewall(current, onAllow)` + `checked`, `allowed` |
-| One copy: the `InstanceLock` port and `FileInstanceLock` already existed (phase 6); new `FileInstanceLock.forPlatform(bundleId, platform, env, tempDir)`: Windows → `%LOCALAPPDATA%\MobiDeck\<bundleId>.lock` (folder created on `tryAcquire`, `createParent`), else / no `LOCALAPPDATA` → `forApp` (`$TMPDIR`); `path`. `Main.kt` uses it | `S/settings/InstanceLock.kt`, `A/Main.kt` | `FakeInstanceLock` (`SF/SettingsFakes.kt`) |
+| One copy: the `InstanceLock` port and `FileInstanceLock` already existed (phase 6); new `FileInstanceLock.forPlatform(bundleId, platform, env, tempDir)`: Windows → `%LOCALAPPDATA%\dev.youdroid.mobideck\<bundleId>.lock` (folder created on `tryAcquire`, `createParent`), else / no `LOCALAPPDATA` → `forApp` (`$TMPDIR`); `path`. `Main.kt` uses it | `S/settings/InstanceLock.kt`, `A/Main.kt` | `FakeInstanceLock` (`SF/SettingsFakes.kt`) |
 | Windows edge factory: `systemEdges(platform = Windows)` returns `windowsEdges(dryRun, logger, scope, filePicker, process = SystemWindowsProcess)`: one slot per edge (command builder, runner, discovery, input helper, image loader, live sources, levels, frontmost app, downloads, reveal, clipboard, camera = null, `responsibleApp` = null); today each slot builds the phase 1-6 Windows branch of the shared implementation. `windowsInstalledApps()` | `S/companion/WindowsEdges.kt`, `S/companion/SystemEdges.kt` (one dispatch line) | construct with `ScriptedWindowsProcess`; nothing starts on construction (`ST/windows/Phase7SeamsTest`) |
 | mDNS slot: `windowsDiscovery(logger): Discovery` (JmDNS per interface, macOS filters) | `S/discovery/WindowsDiscovery.kt` | the `NetworkInterfaceSource` / `MdnsResponderFactory` fakes |
 | App slots: `AppServices.firewall` (default `NoFirewall`); `CompanionFactory.kt` lines: `apps` (Windows → `windowsInstalledApps()`), `loginItem` (`when (platform)`: Windows → `UnsupportedLoginItem` until WIN-PACKAGING), `firewall = NoFirewall` | `A/AppServices.kt`, `A/CompanionFactory.kt` | — |
@@ -1648,7 +1648,7 @@ Owns:
 - One copy on Windows: `A/Main.kt` and `A/AppLaunch.kt` (no LaunchServices on Windows: a second
   *user* launch while one runs must hand over to the running copy — show its window — and exit, not
   fail on the busy port; e.g. a loopback "show" request on the instance's own port or a named
-  `%LOCALAPPDATA%\MobiDeck\<bundleId>.show` file watched by the running copy), tests in `AT/AppLaunchTest.kt` (append).
+  `%LOCALAPPDATA%\dev.youdroid.mobideck\<bundleId>.show` file watched by the running copy), tests in `AT/AppLaunchTest.kt` (append).
 - `A/CompanionFactory.kt`: the `loginItem` Windows branch and the `firewall = …` line only.
 - `SF/WindowsFakes.kt` under `// ---- WIN-PACKAGING ----`, `AT/packaging/windows/**` (except
   `WindowsMsiSkeletonTest.kt`).
@@ -1694,7 +1694,7 @@ Owns:
   Windows adapters `eth3`; keeps all if nothing is left); `DiscoveryRules.describeAdvertiseError` maps
   WSAEACCES on Windows to "allow phones on this network in Settings".
 - One copy: `AppLaunch.Windowed.decide(lock, platform)` → `Run | QuitQuietly | HandOver`; on Windows a
-  second user launch writes `%LOCALAPPDATA%\MobiDeck\<bundleId>.show` (`FileShowRequests`, beside the
+  second user launch writes `%LOCALAPPDATA%\dev.youdroid.mobideck\<bundleId>.show` (`FileShowRequests`, beside the
   lock) and exits; the running copy polls it every 500 ms and shows its window. macOS unchanged.
 - Follow-ups: the MSI cannot remove the `HKCU\…\Run` value on uninstall (Compose has no custom WiX
   actions); the Settings "Start at login" subtitle still says "menu bar" on Windows (shared text).
@@ -1761,6 +1761,7 @@ GitHub yet: the first real PR is the check (`final-test-plan.md`, "Phase 7 — C
       test, artifacts, Node job), actionlint clean
 - [x] INTEGRATION (agent side): merge, all gates, the macOS packaging + smoke path of the CI job run
       locally, Android emulator regression against the packaged launcher, one final test plan
+- [x] REVIEW (agent side): two reviews' findings re-verified; fixes below ("Phase 7 review fixes")
 - [ ] User: the CI workflow on a real PR, the Windows pass (`final-test-plan.md` section D), then the
       switch (section E) and deleting `desktop-companion/`
 
@@ -1783,6 +1784,75 @@ GitHub yet: the first real PR is the check (`final-test-plan.md`, "Phase 7 — C
   (`--headless start --no-os`, port 7752) by deep link and a key press was logged as a dry run.
 - Everything left is the user's: [final-test-plan.md](final-test-plan.md) sections A-E.
 
+### Phase 7 review fixes (2026-12-04)
+
+Two reviews (Windows edges / packaging, and CI / test plan). Fixed:
+
+- **Firewall never opens Public.** `firewall-status.ps1` counts a block rule only when it covers a
+  connected private / domain network (a Public block rule left by Windows' own prompt no longer
+  reads as "blocked" on a Private network), and answers `public` when only Public networks are
+  connected and nothing allows the app (no pointless UAC). `firewall-allow.ps1`'s blocked branch is
+  `set rule name=all dir=in program=… new action=allow profile=private,domain`: every inbound rule
+  of the program becomes a private + domain allow rule, so Public is left to Windows' default
+  (block). Only blocks on Any / Private / Domain trigger it.
+- **UAC "No" in any language.** Both elevating scripts start netsh through
+  `[Diagnostics.Process]::Start` with `Verb = 'runas'` and test `Win32Exception.NativeErrorCode -eq
+  1223` (Start-Process dropped the inner exception; the English message match is gone). All three
+  firewall scripts set `[Console]::OutputEncoding` to UTF-8 (guarded) because Java reads UTF-8.
+- **The firewall change can be taken back.** `Firewall.remove(rule)` → `FirewallRemoval`
+  (Removed / Declined / Failed), `firewall-remove.ps1` (one elevated `netsh … delete rule name=all
+  dir=in program=…`, or the named rule without a program), re-checked afterwards; Settings › Phones
+  on this network shows "Remove…" next to Allowed with the note that uninstalling does not remove the
+  rule (`firewall-settings-allowed.png`, `firewall-settings-removed.png`). `FakeFirewall.onRemove`.
+- **PowerShell CLIXML errors.** Windows PowerShell 5.1 writes stderr as CLIXML under
+  `-EncodedCommand` with a redirected stderr; `PowerShellErrors.readable` (pure, tested) turns it
+  back into text in `ActionFailures.describe`, `describeImageFailure` and `WindowsFirewall`, so the
+  phone and Settings show the error, not `#< CLIXML`. Real-Windows confirmation: D38.
+- **Screen readers on Windows.** `jdk.accessibility` (the Java Access Bridge) is in the jlink
+  runtime (and in `check-mac-bundle.sh`'s module list), and `WindowsAccessBridge.enable` names it
+  as the assistive technology before AWT starts (Windows only, only when the module is there, never
+  over a user's own setting). NVDA check: D39.
+- **One-copy files out of the install folder.** `FileInstanceLock.WINDOWS_FOLDER` is
+  `dev.youdroid.mobideck` (was `MobiDeck`, which is the stable per-user MSI's install folder).
+- **`.gitattributes`** (MobiDeck/): `*.ps1`, `*.sh`, `gradlew` and the script resources are LF on
+  every checkout (Git for Windows' `autocrlf` would break the byte-for-byte sync tests).
+- **CI.** A `push` trigger on `feat/mobideck` and `cache-read-only` false off pull requests, so the
+  Gradle cache is written at all; signing secrets only in the steps that use them (job-wide only the
+  `HAS_MAC_SIGNING` flag); the Windows job extracts the MSI (`msiexec /a`, no install) and smoke-tests
+  the launcher **from the MSI** with `-RequirePairing`; `smoke-windows.ps1` watches PowerShell
+  children every 0.2 s while the client runs (was one look at the end). `ci.md` follows.
+- **Test plan.** D3 split into clean machine / after Cancel / Private-only-on-Public runs with a "no
+  Allow rule on Public" check, "Remove…", and a non-English UAC + CLIXML check; D5's dry run uses
+  `MOBIDECK_DRY_RUN=1` (the windowed app ignores `--dry-run`) and its webcam part is gone (no camera
+  on Windows, as in Electron); D4 checks the takeover with Electron's Run value present and E6 no
+  longer expects it; D2 covers the leftovers, "Remove…" before uninstalling and a stable uninstall;
+  NVDA (D39); E7 requires the x86_64 DMG (D36) before `dist:mac` stops and E8 lists D36, D38, D39;
+  A4 (App Store submission, release-plan step 6) and B0 (Android release bundle, step 5) added; the
+  dropped received-file notification (C4) and clean-account DMG install (E1) checks are back.
+
+Rejected / deferred:
+
+- Dropping `-ExecutionPolicy Bypass` (review 1, #7): rejected for now. It does nothing for the
+  `-EncodedCommand` text itself, but it does govern the module and format files (`.psm1`,
+  `.ps1xml`) that auto-loading pulls in under a Restricted / AllSigned machine policy, and nothing
+  here can test that on Windows. The EDR concern is real: signed `.ps1` files run with `-File` are
+  follow-up D38.
+- Firewall block rules an administrator made for the program are also turned into private + domain
+  allow rules by "Allow…" (one UAC prompt, so an administrator agrees). Group-policy rules are not in
+  the local store and are untouched; "Remove…" deletes all of the program's local inbound rules.
+- Writing the pairing code to a file for the Windows smoke test (review 2, #2): only if the first CI
+  run shows that the GUI launcher's redirected stdout stays empty (`final-test-plan.md` D1).
+
+Gates after the fixes: `:desktop:server:test` 1035 (1 skipped, the Windows-only `powershell.exe`
+round trip), `:desktopApp:test` 396 (3 skipped, Windows-only `-Plan` runs; 70 screens re-rendered),
+`:shared:protocol` / `:shared:core` / `:shared:designsystem` all targets, `:shared:app:testAndroidHostTest`
+114, `:shared:app:iosSimulatorArm64Test` 124, `:androidApp:assembleDebug`, `npm test` 943,
+`node --test scripts/ci/*.test.mjs` 21, `actionlint` clean. End to end: `scripts/package-mac.sh --channel beta --version 1.0.78`
+ad hoc (runtime now with `jdk.accessibility`), `check-mac-bundle.sh` passed, `smoke-unix.sh
+--require-pairing` on the packaged launcher (port 7751, 6/6, SIGTERM, no osascript); the Android
+emulator paired with the packaged launcher (`--headless start --no-os`, port 7752) by deep link and
+a key press was logged as a dry run, no osascript / helper process (`build/desktop-p7-final-*.png`).
+
 ## Remaining to retire Electron
 
 Rough effort for one engineer with the reference at hand; each phase keeps the ground rules above.
@@ -1801,15 +1871,17 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
       real extension activation (D34), the login-item checks, then the switch (`switch-over.md`)
       — about 1 day of round trips on the user's Mac.
 - [x] **Phase 7** Windows: MSI, PowerShell helpers, firewall rule, `HKCU\…\Run`, CI (agent side
-      done 2026-12-04). Left for the user: [final-test-plan.md](final-test-plan.md) A-E, then delete
-      `desktop-companion/` (E8) — ½ day.
+      done 2026-12-04, review fixes applied). Left for the user: [final-test-plan.md](final-test-plan.md)
+      A-E, then delete `desktop-companion/` (E8) — ½ day.
 - [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
       tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
       the pairing pause), D22 (drag and drop onto Transfers), D27 (the phase-4 hand checks in
       `final-test-plan.md`), D29 (the phase-5 hand checks: real Camera Extension, OBS, the window
       on screen, a real phone camera), D32 (the webcam window's memory over a long call), D34 (the
       camera activation helper under a Developer ID signature), D35 (the phase-6 hand checks:
-      notarization, SMAppService, the stable takeover of the Electron login item).
+      notarization, SMAppService, the stable takeover of the Electron login item), D36 (an x86_64
+      DMG for Intel Macs before `dist:mac` stops), D38 (the Windows PowerShell behaviour only
+      checked by reading), D39 (NVDA on Windows).
       D1, D5, D9, D12 are done.
 
 Total: roughly 1–1½ weeks of focused work left (the phase-6 user checks and phase 7).
@@ -1922,3 +1994,14 @@ Total: roughly 1–1½ weeks of focused work left (the phase-6 user checks and p
 - **D37** Whether the AppCDS archive maps under a Developer ID hardened runtime, and whether the
   4.8 s first start from a freshly mounted DMG repeats on the first launch of the installed,
   notarized app (Gatekeeper's first assessment).
+- **D38** Windows PowerShell behaviour the phase-7 review fixed by reading, never run: CLIXML stderr
+  decoding (`PowerShellErrors`), UAC "No" as `Win32Exception` 1223 through `Process.Start` /
+  `runas`, `[Console]::OutputEncoding` under `CREATE_NO_WINDOW`, netsh accepting `new action=allow
+  profile=private,domain` on `name=all program=…` and `delete rule name=all dir=in program=…`.
+  Check on a PC (`final-test-plan.md` D3). Also: every edge runs `powershell.exe -NoProfile
+  -NonInteractive -ExecutionPolicy Bypass -EncodedCommand …` (the clipboard reader every 2 s while a
+  phone watches), a pattern EDR / Defender for Endpoint flags; ship the scripts as Authenticode-signed
+  `.ps1` files in the app image and run them with `-File` (no Base64, and Bypass can go).
+- **D39** Windows screen readers: the Java Access Bridge (`jdk.accessibility`, turned on by
+  `WindowsAccessBridge`) is unverified with NVDA / JAWS; Narrator does not read Java apps at all
+  (`final-test-plan.md` D5 "Screen readers").

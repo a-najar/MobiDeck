@@ -2,6 +2,7 @@ package dev.youdroid.mobideck.desktop.app.firewall
 
 import dev.youdroid.mobideck.desktop.server.firewall.Firewall
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallChange
+import dev.youdroid.mobideck.desktop.server.firewall.FirewallRemoval
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallRule
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallStatus
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +40,17 @@ data class FirewallUiState(
 
     /** "Allow…" is offered (prompt and Settings row). */
     val canAllow: Boolean get() = status == FirewallStatus.Missing && !working
+
+    /** "Remove…" is offered (Settings row): the change "Allow" made can be taken back (phase 7 review). */
+    val canRemove: Boolean get() = status == FirewallStatus.Allowed && !working
 }
 
 /**
  * First-run firewall check and the elevated change on consent. Intents: [check] (once at start: the
  * prompt shows when the rule is [FirewallStatus.Missing] and this rule's prompt was never answered),
  * [refresh] (Settings shown: re-checks, never prompts), [allow] (from the prompt or Settings; Windows
- * shows one UAC prompt), [notNow], [dismissBanner]. Every port call runs in [scope] (off the UI
+ * shows one UAC prompt), [remove] (Settings only; one UAC prompt; also the step before uninstalling,
+ * which cannot remove the rule), [notNow], [dismissBanner]. Every port call runs in [scope] (off the UI
  * thread inside the ports); state is one [StateFlow].
  */
 class FirewallViewModel(
@@ -88,6 +93,20 @@ class FirewallViewModel(
                     bannerMessage = message.takeIf { fromPrompt },
                     settingsMessage = message.takeIf { !fromPrompt },
                 )
+            }
+        }
+    }
+
+    /** Takes the rule back (Settings); the outcome shows in the Settings row, the prompt never comes back. */
+    fun remove() {
+        val rule = rule ?: return
+        if (mutableState.value.working) return
+        mutableState.update { it.copy(working = true, settingsMessage = null) }
+        scope.launch {
+            val removal = firewall.remove(rule)
+            val status = if (removal == FirewallRemoval.Removed) firewall.status(rule) else null
+            mutableState.update { current ->
+                current.copy(working = false, status = status ?: current.status, settingsMessage = removeOutcome(removal, rule))
             }
         }
     }

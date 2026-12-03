@@ -28,7 +28,7 @@ interface InstanceLock {
  */
 class FileInstanceLock(
     private val file: Path,
-    /** Phase 7: create the lock file's folder first (Windows: `%LOCALAPPDATA%\MobiDeck` may not exist yet). */
+    /** Phase 7: create the lock file's folder first (Windows: `%LOCALAPPDATA%\dev.youdroid.mobideck` may not exist yet). */
     private val createParent: Boolean = false,
 ) : InstanceLock {
     private var channel: FileChannel? = null
@@ -74,8 +74,8 @@ class FileInstanceLock(
             FileInstanceLock(Paths.get(tempDir, "$bundleId.lock"))
 
         /**
-         * Phase 7: the lock per OS. Windows: `%LOCALAPPDATA%\MobiDeck\<bundleId>.lock` (per user, next to
-         * the per-user install; out of %TEMP%, which cleanup tools sweep), else [forApp]. On Windows
+         * Phase 7: the lock per OS. Windows: `%LOCALAPPDATA%\dev.youdroid.mobideck\<bundleId>.lock` (per
+         * user; out of %TEMP%, which cleanup tools sweep), else [forApp]. On Windows
          * `FileChannel.tryLock` is `LockFileEx`: released when the process dies, like on macOS. Pure
          * path choice; nothing is created until [tryAcquire].
          */
@@ -90,8 +90,12 @@ class FileInstanceLock(
             return FileInstanceLock(Paths.get(localAppData, WINDOWS_FOLDER, "$bundleId.lock"), createParent = true)
         }
 
-        /** The per-user folder under `%LOCALAPPDATA%` (shared by both channels; the file name differs). */
-        const val WINDOWS_FOLDER = "MobiDeck"
+        /**
+         * The per-user folder under `%LOCALAPPDATA%` (shared by both channels; the file name differs).
+         * Never an app name: the per-user MSI installs into `%LOCALAPPDATA%\<appName>`, and stable's
+         * appName is "MobiDeck" — runtime files there would outlive an uninstall (phase 7 review).
+         */
+        const val WINDOWS_FOLDER = "dev.youdroid.mobideck"
     }
 
     /** For tests and logs. */

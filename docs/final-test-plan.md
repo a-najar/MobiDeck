@@ -5,8 +5,9 @@ desktop companion and in the KMP phone work. It covers:
 
 - every "Needs the user" item from the old phase sections of this file;
 - F4, F17 and F18 in [kmp-fixes.md](kmp-fixes.md);
-- the user steps in [release-plan.md](release-plan.md);
-- D8, D16, D17, D21, D27, D29, D32, D34, D35 and D37 in [desktop-compose-plan.md](desktop-compose-plan.md);
+- the user steps in [release-plan.md](release-plan.md): step 3 (A1), step 5 (B0) and step 6 (A4);
+- D8, D16, D17, D21, D27, D29, D32, D34, D35, D36, D37, D38 and D39 in
+  [desktop-compose-plan.md](desktop-compose-plan.md);
 - the runbook in [switch-over.md](switch-over.md).
 
 The agents never trigger a macOS privacy prompt, never sign with your identity, never install into
@@ -167,6 +168,22 @@ Needs the signed, notarized beta from A2 in `/Applications`.
       Disable and re-enable the extension: the beta reconnects within 10 s without a restart.
       **Report:** D29.
 
+### A4. App Store submission of the phone app (release-plan step 6, after TestFlight feedback)
+
+- [ ] **App Privacy.** In App Store Connect, answer App Privacy: local network and camera use, no
+      tracking, no data collected off the device (the privacy manifest from A1 must agree).
+      **Expected:** the answers save, and the privacy manifest raises no warning on upload.
+      **Report:** release-plan.md step 6.
+- [ ] **Screenshots and review notes.** Upload iPhone screenshots (the Deck, Connect, Webcam). The
+      review notes say the app needs the free desktop companion on the same Wi-Fi, with download
+      links, and give the reviewer a way in without one (a demo mode, or a hosted companion and
+      pairing steps).
+      **Expected:** the submission is accepted for review.
+      **Report:** release-plan.md step 6.
+- [ ] **Apple review.** Submit.
+      **Expected:** approved, typically within 1-3 days. A rejection's reason goes into a new F entry.
+      **Report:** a new F in kmp-fixes.md.
+
 ---
 
 ## B. Real phones
@@ -175,6 +192,17 @@ Use one iPhone (the TestFlight build from A1) and one Android phone (`:androidAp
 the release bundle from release-plan step 5). Run each block **against the Electron app (7710)** and
 **against MobiDeck Beta (7711)** where it says "both". Phones and the computer must be on the same
 Wi-Fi.
+
+### B0. Android release bundle (release-plan step 5)
+
+- [ ] **Build.** `./gradlew :androidApp:bundleRelease` with the existing release signing.
+      **Expected:** a signed `.aab` under `androidApp/build/outputs/bundle/release/`; `bundletool
+      build-apks --connected-device` installs it on the Android phone.
+      **Report:** a new F in kmp-fixes.md.
+- [ ] **Release smoke test on a real phone.** With the release build: pairing (QR and deep link),
+      Nearby computers (NSD), a key press, webcam mode and the relay (B1, B3 and B4's first checks).
+      **Expected:** the same as with the debug build; nothing stripped by R8 is missing.
+      **Report:** a new F in kmp-fixes.md.
 
 ### B1. Pairing and discovery (F4, D16)
 
@@ -368,7 +396,8 @@ granted or triggered any of them.
       **Report:** D27.
 - [ ] **C4. Files and Downloads.** The "Send files… / Send folder… / Change…" dialogs open. The first
       save into `~/Downloads/MobiDeck` may ask for the Downloads folder permission. Drag and drop onto
-      Transfers is not implemented (D22).
+      Transfers is not implemented (D22). A received file shows a notification, if notifications are
+      implemented as more than log lines (otherwise the Transfers list is the notice).
       **Report:** D27 / D22.
 - [ ] **C5. Start at login (D35).**
   - **Toggle on.** Settings › Start at login on. With a Developer ID build on macOS 13+, System
@@ -411,7 +440,8 @@ granted or triggered any of them.
 You need Windows 10 and 11, a standard user account plus an administrator's password for the UAC
 checks, and a phone on the same Wi-Fi. None of this was run on Windows by the agents. Every piece is
 unit-tested on macOS with `Platform.Windows` and fakes. The PowerShell scripts were never parsed by
-PowerShell, so the first Windows CI run is their syntax check.
+PowerShell, so the first Windows CI run is their syntax check. Do D3 on a test PC or VM whose firewall
+rules you can reset (`netsh advfirewall reset`), not on a machine an administrator manages.
 
 ### D1. CI on a real pull request (do this first)
 
@@ -420,6 +450,9 @@ PowerShell, so the first Windows CI run is their syntax check.
       - `.github/workflows/mobideck-desktop.yml` (see [ci.md](ci.md)) runs `companion-node` and
         `desktop (macos-latest / windows-latest)`, all green.
       - The artifacts `MobiDeck-Beta-1.0.<run>-macos-dmg` and `…-windows-msi` download.
+      - After the branch is merged, a push run on `feat/mobideck` writes the Gradle cache ("Gradle
+        User Home cache saved" in setup-gradle's post step); the next pull request run says it
+        restored it and is several minutes faster.
 
       **Report:** a comment on the pull request.
 - [ ] **Windows test steps.** This is the first time `:desktop:server:test` and `:desktopApp:test`
@@ -432,9 +465,12 @@ PowerShell, so the first Windows CI run is their syntax check.
 - [ ] **Windows packaging and smoke.**
       **Expected:**
       - `scripts/package-windows.ps1 -Channel beta` builds the MSI.
-      - `scripts/ci/smoke-windows.ps1` sees "Pairing code:" in the redirected stdout, so the pairing
-        checks run instead of printing `skip:`.
-      - `Stop-Process` stops the app, and no `powershell.exe` child appears with `--no-os`.
+      - "Extract the MSI" (`msiexec /a`, no install) finds one `MobiDeck Beta.exe` in it.
+      - `scripts/ci/smoke-windows.ps1 -RequirePairing` runs that launcher and sees "Pairing code:" in
+        the redirected stdout, so pair → welcome → layout passes. If it fails with no code in the
+        log, the GUI launcher's stdout is not reaching the file: open a D to write the code to a
+        file under `MOBIDECK_HOME` instead.
+      - `Stop-Process` stops the app, and "ok: no PowerShell child process" (watched every 0.2 s).
       - AppCDS on Windows: compare the packaged start time in the log. Add a Windows archive only if
         it gains about 13 %, as on macOS.
 
@@ -471,10 +507,19 @@ PowerShell, so the first Windows CI run is their syntax check.
       **Expected:** one entry in Apps & features (same upgrade code), version 1.0.1, and settings and
       paired phones kept. A stable MSI installs next to the beta.
       **Report:** new D.
-- [ ] **Uninstall.**
-      **Expected:** `%LOCALAPPDATA%\MobiDeck Beta` is gone, and `%USERPROFILE%\.mobideck` stays. The
-      `HKCU\…\Run` value stays if Start at login was on, because the MSI cannot remove it. Note this
-      for the release notes: switch it off in the app first.
+- [ ] **Uninstall.** First run it with Start at login on and the firewall rule in place (D3).
+      **Expected:**
+      - `%LOCALAPPDATA%\MobiDeck Beta` is gone, and `%USERPROFILE%\.mobideck` stays.
+      - `%LOCALAPPDATA%\dev.youdroid.mobideck` (the one-copy lock files of both channels) may stay; it
+        is never an install folder.
+      - Known leftovers, because the MSI did not create them: the `HKCU\…\Run` value and the
+        firewall rules (`Get-NetFirewallRule | Where-Object DisplayName -like 'MobiDeck*'`). Then
+        reinstall, switch Start at login off and press Settings › Phones on this network ›
+        "Remove…" (one UAC prompt) before uninstalling: nothing is left. The release notes must say
+        so.
+      - **Stable** (`-Channel stable -AllowStable`): install, start, quit, uninstall.
+        `%LOCALAPPDATA%\MobiDeck` is gone completely (the lock files live elsewhere).
+
       **Report:** new D.
 - [ ] **One copy.** With the app in the tray and its window closed, start it again from the Start
       menu.
@@ -482,29 +527,67 @@ PowerShell, so the first Windows CI run is their syntax check.
       - No second tray icon and no "port in use".
       - The running copy's window comes to the front within about ½ s.
       - A login launch while the app runs exits silently.
-      - `%LOCALAPPDATA%\MobiDeck\dev.youdroid.mobideck.companion.beta.lock` / `.show` exist.
+      - `%LOCALAPPDATA%\dev.youdroid.mobideck\dev.youdroid.mobideck.companion.beta.lock` / `.show` exist.
 
       **Report:** new D.
 
 ### D3. Firewall and discovery
 
-- [ ] **First-run prompt.** On a *Private* Wi-Fi, the first start shows "Let phones on this network
-      connect" (`desktopApp/build/screens/firewall-prompt.png`). If Windows' own "Windows Defender
-      Firewall has blocked some features" dialog appears too, click **Cancel**.
-      **Expected:** the MobiDeck prompt still works, and its "Allow…" turns Windows' block rules into
-      allow rules. This confirms that netsh accepts `set rule name=all program=… new action=allow`.
+- [ ] **First-run prompt, clean machine.** Reset the firewall (`netsh advfirewall reset`, as
+      administrator), set the Wi-Fi to *Private* and start the beta. If Windows' own "Windows Defender
+      Firewall has blocked some features" dialog appears, tick only **Private** and press **Allow
+      access** (it needs an administrator).
+      **Expected:**
+      - Allowed in Windows' dialog: MobiDeck shows no prompt (Settings says Allowed), and
+        `Get-NetFirewallApplicationFilter -Program '<…\MobiDeck Beta.exe>' | Get-NetFirewallRule |
+        Select DisplayName, Action, Profile` lists Allow on Private and Block on Public. MobiDeck did
+        not change them.
+      - No Windows dialog: MobiDeck shows "Let phones on this network connect"
+        (`desktopApp/build/screens/firewall-prompt.png`).
+
       **Report:** new D.
-- [ ] **UAC.** "Allow phones on this network" shows exactly one UAC prompt, for netsh.exe.
+- [ ] **UAC, clean machine.** After another reset, with no Windows dialog answered, press "Allow
+      phones on this network". Exactly one UAC prompt appears, for netsh.exe.
       **Expected:**
       - **No** → the banner says Windows did not change the firewall, and Settings › Phones on this
         network still offers "Allow…".
       - **Yes** → the banner says "Phones on this network can now reach MobiDeck Beta", and Settings
         says Allowed.
-      - `Get-NetFirewallRule -DisplayName "MobiDeck Beta (TCP 7711)"` shows one inbound allow rule
-        for `…\MobiDeck Beta.exe` on the Private and Domain profiles.
+      - `Get-NetFirewallRule -DisplayName "MobiDeck Beta (TCP 7711)" | Select Action, Profile`
+        shows one inbound Allow rule on `Domain, Private` for `…\MobiDeck Beta.exe`.
       - The prompt never shows again.
 
       **Report:** new D.
+- [ ] **After Cancel in Windows' dialog (the blocked path).** Reset again and start the beta; in
+      Windows' own dialog press **Cancel**. Then press MobiDeck's "Allow…" and say Yes.
+      **Expected:**
+      - Before: Settings offers "Allow…" (Windows left Block rules).
+      - netsh accepts `set rule name=all dir=in program=… new action=allow profile=private,domain`
+        (one UAC prompt), and Settings says Allowed. No rule named "MobiDeck Beta (TCP 7711)" is
+        made on this path.
+      - **No Allow rule covers Public:** `Get-NetFirewallApplicationFilter -Program '<…\MobiDeck
+        Beta.exe>' | Get-NetFirewallRule | Select DisplayName, Action, Profile` shows only Allow
+        rules on `Domain, Private`.
+      - Reset again, set the network to *Public*, start the beta and answer Windows' dialog with
+        **Private only** ticked (Windows adds a Block rule for Public). Switch the network to
+        Private: MobiDeck does **not** say blocked (a Public block rule does not count on a Private
+        network), Settings says Allowed, and the Public Block rule is unchanged.
+
+      **Report:** new D.
+- [ ] **Remove the rule.** With Settings › Phones on this network saying Allowed, press "Remove…"
+      (`desktopApp/build/screens/firewall-settings-allowed.png`). One UAC prompt.
+      **Expected:** **No** → "Windows did not change the firewall." and still Allowed. **Yes** → the
+      removed banner (`firewall-settings-removed.png`), "Allow…" is offered again, and the
+      application filter query above lists no rule for the program.
+      **Report:** new D.
+- [ ] **Non-English Windows and error texts.** On a German or French Windows (or with the display
+      language switched), press "Allow…" and answer UAC **No**.
+      **Expected:** the "did not change the firewall" banner, not a "Could not add…" error with
+      localized or garbled text. Then make a check fail (e.g. stop the "Windows Defender Firewall"
+      service as administrator and press "Check again"), and press an openApp key for an app that
+      does not exist: Settings and the phone show the real PowerShell error text, never
+      `#< CLIXML` (D38).
+      **Report:** D38.
 - [ ] **Public network / firewall off.**
       **Expected:**
       - With the Wi-Fi set to Public, Settings shows the "set to Public" text with "Check again",
@@ -534,9 +617,12 @@ PowerShell, so the first Windows CI run is their syntax check.
 
       **Report:** new D.
 - [ ] **Stable takes over Electron's login item** (switch-over only). Turn on the Electron app's
-      Start at login: its Run value is `electron.app.MobiDeck` or `dev.youdroid.mobideck.companion`.
+      Start at login and **leave it on**: its Run value is `electron.app.MobiDeck` or
+      `dev.youdroid.mobideck.companion`. Quit Electron (do not uninstall yet), then install and start
+      the stable MSI.
       **Expected:** the first start of the stable MSI replaces that value with `MobiDeck`
-      (`--at-login`). The beta never touches it.
+      (`--at-login`). The beta never touches it. With no Electron value present (the clean switch in
+      E6), nothing is adopted and Start at login stays as the user sets it.
       **Report:** new D.
 
 ### D5. Every feature on Windows
@@ -574,8 +660,12 @@ Run the beta from the MSI on Windows 10 and 11 with a phone paired. None of this
         after killing it.
 
       **Report:** new D.
-- [ ] **Dry run** (`MobiDeck Beta.exe --dry-run`).
-      **Expected:** presses and slider moves are only logged, and the input helper answers `ok dry`.
+- [ ] **Dry run.** Quit the beta from the tray first (else the launch hands over to it and exits).
+      Then, in PowerShell: `$env:MOBIDECK_DRY_RUN='1'; & "$env:LOCALAPPDATA\MobiDeck Beta\MobiDeck
+      Beta.exe"` (the windowed app ignores a `--dry-run` argument; `"…\MobiDeck Beta.exe" --headless
+      start --dry-run` is the no-window alternative).
+      **Expected:** presses and slider moves are only logged ("dry run: …"), nothing happens on the
+      PC (try Lock screen), and the input helper answers `ok dry`.
       **Report:** new D.
 - [ ] **Clipboard history.**
       **Expected:**
@@ -611,9 +701,16 @@ Run the beta from the MSI on Windows 10 and 11 with a phone paired. None of this
       - Meeting keys bring Zoom / Teams forward (only when running) and send the shortcut.
 
       **Report:** new D.
-- [ ] **Relay, webcam and clipboard on Windows.** Use B3's OBS check
-      (`http://127.0.0.1:7720/webcam`) and B4's relay checks, with this PC as computer B.
+- [ ] **Relay and clipboard on Windows.** B4's relay checks, with this PC as computer B.
+      **Expected:** as in B4. Webcam mode is not offered for this PC on the phone, and nothing
+      listens on 7720 (the same as the Electron app: the camera is macOS only).
       **Report:** new D.
+- [ ] **Screen readers (D39).** With **NVDA** running (Narrator does not read Java apps), open the
+      beta's window, the tray menu, Settings and the firewall prompt.
+      **Expected:** NVDA reads the section rail, headings, buttons ("Allow…", "Remove…"), toggles
+      with their state, and the banners. If it reads nothing, check that
+      `runtime\bin\windowsaccessbridge-64.dll` is in the install folder.
+      **Report:** D39.
 
 ---
 
@@ -622,9 +719,13 @@ Run the beta from the MSI on Windows 10 and 11 with a phone paired. None of this
 Runbook: [switch-over.md](switch-over.md). Only after A, B and C pass on macOS, and D on Windows.
 
 - [ ] **E1. Stage 1: beta side by side** (switch-over.md stage 1, steps 1-7). You have done most of
-      this in A-C.
-      **Expected:** Electron keeps working on 7710 next to the beta on 7711, and decks and paired
-      phones are shared.
+      this in A-C. Install from the signed DMG **on a clean user account**: open it, drag MobiDeck Beta
+      to Applications, eject, launch from /Applications.
+      **Expected:**
+      - The DMG shows "MobiDeck Beta", an Applications link and the MobiDeck icon.
+      - No Dock icon (LSUIElement); the tray icon appears, and "Show window" opens the window.
+      - Electron keeps working on 7710 next to the beta on 7711, and decks and paired phones are
+        shared.
       **Report:** D35.
 - [ ] **E2. Stage 1 rollback rehearsal.** Switch the beta's Start at login off, quit it and trash it.
       **Expected:** Login Items lists nothing for it, `~/Library/LaunchAgents` has no
@@ -660,22 +761,29 @@ Runbook: [switch-over.md](switch-over.md). Only after A, B and C pass on macOS, 
       **Expected:** no Compose login item is left, and Electron starts at login.
       **Report:** D35.
 - [ ] **E6. Windows switch.**
-      1. Uninstall the Electron Windows build, after switching its Start at login off.
+      1. Switch the Electron Windows build's Start at login off, then uninstall it.
       2. Install the stable MSI (`-Channel stable -AllowStable`).
 
-      **Expected:** the D4 takeover check passes, and phones keep working on 7710.
+      **Expected:** phones keep working on 7710 without pairing again, and the stable app's own
+      Start at login works as in D4 (there is no Electron value left to take over: the takeover
+      itself is checked in D4, with Electron's value still present).
       **Report:** new D.
 - [ ] **E7. Stage 3: stop shipping Electron.**
-      - Stop publishing `npm run dist:mac` / `dist:win`; the stable Compose DMG and MSI are the
+      - **First, Intel Macs (D36).** Electron ships an `x64` DMG next to `arm64`; the Compose
+        pipeline builds arm64 only. Build an x86_64 (or universal) DMG with an x86_64 JDK
+        (`MOBIDECK_JDK`) on an Intel Mac or a `macos-13` runner, run `check-mac-bundle.sh` and the
+        smoke test (`scripts/ci/smoke-unix.sh --require-pairing`) on it, and publish it. Without it,
+        do not stop `dist:mac`.
+      - Stop publishing `npm run dist:mac` / `dist:win`; the stable Compose DMGs and MSI are the
         downloads.
       - Release notes: same data, same port, same name; Accessibility may need granting once more;
-        Start at login carries over (tray only); on Windows, switch Start at login off before
-        uninstalling.
+        Start at login carries over (tray only); on Windows, switch Start at login off and press
+        Settings › Phones on this network › "Remove…" before uninstalling.
 
       **Report:** release-plan.md.
 - [ ] **E8. Delete `desktop-companion/`.** Do this only after A-D and E1-E7 are ticked, no item is
       `FAILED`, and the follow-ups that block the switch (D16, D17, D19, D22, D27, D29, D32, D34,
-      D35) are closed or accepted.
+      D35, D36, D38, D39) are closed or accepted.
       1. Remove the folder, the `companion-node` CI job, and the `helper-scripts-sync.test.ts`
          dependency. The Kotlin resources become the source of the scripts.
       2. Run `./gradlew :desktop:server:test :desktopApp:test` and the phone suites, all green.
@@ -721,3 +829,7 @@ every OS edge. No osascript or helper process was spawned (checked with `ps` / `
   - `smoke-unix.sh --require-pairing` passed against the installDist server and the packaged
     `MobiDeck Beta.app` launcher.
   - Phase-7 integration: see the "Phase 7 status" note in desktop-compose-plan.md.
+  - Phase-7 review fixes: the firewall scripts' Public handling, UAC detection and "Remove…" (text
+    checks over the constant scripts, `WindowsFirewall` over a fake PowerShell, the view model and
+    renders), CLIXML decoding (`PowerShellErrorsTest`), the Access Bridge choice, the lock folder.
+    See "Phase 7 review fixes" in desktop-compose-plan.md.

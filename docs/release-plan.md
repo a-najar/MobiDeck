@@ -147,9 +147,19 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   macOS + Windows tests, DMG / MSI, packaged smoke test, Node job). Gates: `:desktop:server:test`
   1028, `:desktopApp:test` 390, shared and phone suites green, `npm test` 943. Not run on Windows
   (no PC here): the first CI run on a pull request is the first Windows run.
+  Two reviews' fixes applied (2026-12-04): the firewall's "Allow" never opens Public networks and
+  ignores a Public block rule on a Private network; UAC "No" detected in any language; "Remove…"
+  takes the firewall rule back (an MSI uninstall cannot); PowerShell 5.1's CLIXML errors decoded for
+  the phone and Settings; the Java Access Bridge for Windows screen readers; the one-copy files out
+  of the stable install folder; `.gitattributes` keeps the scripts LF; CI writes the Gradle cache,
+  keeps signing secrets to their steps, smoke-tests the launcher extracted from the MSI with
+  pairing required and watches PowerShell children throughout; the test plan's Windows items
+  corrected and A4 / B0 / x86_64 DMG added. Gates: `:desktop:server:test` 1035,
+  `:desktopApp:test` 396, shared and phone suites green, `npm test` 943. Still unchecked on Windows:
+  D38 (PowerShell behaviour fixed by reading), D39 (NVDA).
 - **Next: the user's checklist** [`final-test-plan.md`](final-test-plan.md) A → E, then delete
   `desktop-companion/` (item E8). Open follow-ups in the plan; D16, D17, D19, D22, D27, D29, D32,
-  D34, D35 block the switch.
+  D34, D35, D36, D38, D39 block the switch.
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

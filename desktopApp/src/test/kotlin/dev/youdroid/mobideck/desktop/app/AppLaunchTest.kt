@@ -89,7 +89,7 @@ class AppLaunchTest {
         try {
             val lock = FileInstanceLock.forPlatform("dev.youdroid.mobideck.companion.beta", Platform.Windows, env = { if (it == "LOCALAPPDATA") dir.toString() else null })
             val requests = FileShowRequests.besideLock(lock.path)
-            assertEquals(dir.resolve("MobiDeck").resolve("dev.youdroid.mobideck.companion.beta.show"), requests.file)
+            assertEquals(dir.resolve("dev.youdroid.mobideck").resolve("dev.youdroid.mobideck.companion.beta.show"), requests.file)
 
             var counter = 0
             val io = StandardTestDispatcher(testScheduler)

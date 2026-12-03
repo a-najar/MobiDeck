@@ -1,8 +1,13 @@
 # MobiDeck desktop CI
 
 Workflow: `.github/workflows/mobideck-desktop.yml` at the repository root (the git top level is the
-parent of `MobiDeck/`). It runs on pull requests that touch `MobiDeck/**` or the workflow itself, and
-by hand (`workflow_dispatch`). A newer push to the same ref cancels the older run.
+parent of `MobiDeck/`). It runs on pull requests that touch `MobiDeck/**` or the workflow itself, on
+pushes to `feat/mobideck` that touch them, and by hand (`workflow_dispatch`). A newer push to the same
+ref cancels the older run.
+
+Gradle cache: `setup-gradle` writes it only on pushes and manual runs (`cache-read-only` is true for
+pull requests); pull requests read what the base branch wrote. Without the push trigger no run would
+ever write one (phase 7 review).
 
 ## Jobs
 
@@ -10,7 +15,7 @@ by hand (`workflow_dispatch`). A newer push to the same ref cancels the older ru
 |---|---|---|
 | `companion-node` | macos-latest, Node 24 | `desktop-companion`: `npm ci && npm test` (the Electron companion keeps shipping). Then `node --test "scripts/ci/*.test.mjs"`: the smoke scripts' own tests, against `scripts/ci/fake-companion.mjs` |
 | `desktop (macos-latest)` | Temurin 17, Gradle cache, Node 24 | tests → `scripts/package-mac.sh --channel beta` (ad hoc unless signing secrets exist) → `scripts/check-mac-bundle.sh` → smoke test → DMG artifact |
-| `desktop (windows-latest)` | same | tests → `scripts/package-windows.ps1` (app image, launcher signed, MSI, MSI signed; signing only with secrets) → smoke test → MSI artifact |
+| `desktop (windows-latest)` | same | tests → `scripts/package-windows.ps1` (app image, launcher signed, MSI, MSI signed; signing only with secrets) → `msiexec /a` (administrative extract: no install, no elevation) → smoke test of the launcher **from the extracted MSI** with `-RequirePairing` → MSI artifact |
 
 Tests, in this order (one step each, so the failing one is named): `:shared:protocol:desktopTest
 :shared:core:desktopTest`, `:desktop:server:test`, `:desktopApp:test` (headless; `java.awt.headless`
@@ -37,11 +42,12 @@ npm install):
 | `pair` with the code | `welcome` v:1 with `serverId` (UUID), `serverName`, `token`; then `layout` with pages |
 | `hello` with that token | `welcome` v:1, same `serverId`, no `token`; then `layout` |
 
-The code comes from the app's stdout ("Pairing code: 123 456"). macOS runs with `--require-pairing`
-(the code must be there). On Windows the last two checks run when the redirected stdout carries the
-code and are reported as `skip:` otherwise. Then the wrapper stops the app (SIGTERM on macOS, fails if it
-needs SIGKILL; `Stop-Process` on Windows) and fails if the app spawned `osascript` (macOS) or
-`powershell.exe` / `pwsh.exe` (Windows) despite `--no-os`.
+The code comes from the app's stdout ("Pairing code: 123 456"). Both OSes run with
+`--require-pairing` / `-RequirePairing`: the code must be there, so a green Windows job means pair →
+welcome → layout really ran (if the GUI launcher's redirected stdout ever stays empty, that is a
+failure to fix, not a skip). Both wrappers watch the app's children every 0.2 s while the client runs,
+then stop the app (SIGTERM on macOS, fails if it needs SIGKILL; `Stop-Process` on Windows) and fail if
+the app ever spawned `osascript` (macOS) or `powershell.exe` / `pwsh.exe` (Windows) despite `--no-os`.
 
 Run it locally (never port 7710, never the real `~/.mobideck`; the wrapper makes a temp home):
 
@@ -66,6 +72,8 @@ scripts/ci/smoke-unix.sh --port 7799 --require-pairing -- \
   (`android-actions/setup-android`) or point `ANDROID_HOME` at it.
 - **Package (macOS DMG)**: `package-mac.sh` prints the step that failed (`==> n.`); the bundle check
   prints `FAIL:` lines. The login helper and the Camera Extension need Xcode (preinstalled).
+- **Extract the MSI (Windows)**: `msiexec /a` failed (the last 80 lines of its verbose log are
+  printed) or the MSI holds no `MobiDeck Beta.exe`: the MSI itself is broken.
 - **Package (Windows MSI)**: jpackage + WiX. Compose downloads WiX 3 itself; an MSI version error means
   `msiPackageVersion` got a component above 255 / 255 / 65535.
 - **Smoke test**: the `ok:` / `skip:` / `FAIL:` lines say which handshake step broke; on failure the
@@ -85,7 +93,10 @@ DMG is ad hoc and the MSI unsigned.
 | `MAC_CSC_NAME`, `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD` | a throwaway keychain on the runner (GitHub's documented pattern; deleted at the end of the job), then `CSC_NAME` for `package-mac.sh` / `sign-app.sh` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `scripts/sign-windows.ps1`, called by `package-windows.ps1` for the launcher and the MSI (reads them from the environment; unsigned without them) |
 
-Values never reach a log (GitHub masks them, and no step echoes them). One known exception to
+The secrets are given only to the step that uses them (the keychain step on macOS, the package step on
+Windows); job-wide there is only the flag `HAS_MAC_SIGNING`, so Gradle, the tests and the other OS's
+job never see a certificate or password. Values never reach a log (GitHub masks them, and no step
+echoes them). One known exception to
 "no secret on argv": `security import` takes the p12 password with `-P`, as in GitHub's guide; it is
 visible only inside the single-use runner VM. Notarization is not part of PR CI.
 

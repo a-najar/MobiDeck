@@ -10,8 +10,9 @@
   home, and runs scripts/ci/smoke-client.mjs against the port. The launcher is a GUI exe (no
   console), so the client polls the port instead of waiting for "listening"; the pairing code is read
   from the redirected stdout when the launcher writes it there (else the pairing checks are skipped,
-  or fail with -RequirePairing). Then stops the app (Stop-Process) and fails if it had already exited
-  or if it started powershell.exe (--no-os keeps every OS edge off).
+  or fail with -RequirePairing, which CI passes). Watches the app's child processes every 0.2 s while
+  the client runs; then stops the app (Stop-Process) and fails if it had already exited or if it ever
+  started powershell.exe (--no-os keeps every OS edge off).
   Never uses port 7710, the real %USERPROFILE%\.mobideck, an installer, elevation or the registry.
   Exits 0 when every check passed, 1 otherwise, 2 on bad usage.
 #>
@@ -60,14 +61,25 @@ try {
 
 $clientArgs = @($client, '--port', "$Port", '--log', $stdout, '--pid', "$($app.Id)", '--timeout-ms', "$TimeoutMs")
 if ($RequirePairing) { $clientArgs += '--require-pairing' }
-& node @clientArgs
-$result = if ($LASTEXITCODE -eq 0) { 0 } else { 1 }
 
-# PowerShell children would mean an OS edge ran despite --no-os.
-$children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id)" -ErrorAction SilentlyContinue |
-  Where-Object { $_.Name -match '^(powershell|pwsh)\.exe$' })
-if ($children.Count -gt 0) {
-  Write-Host "FAIL: the companion started $($children.Name -join ', ') despite --no-os"
+# PowerShell children would mean an OS edge ran despite --no-os. Watched every 0.2 s while the client
+# runs (as smoke-unix.sh does), so a short-lived one is seen too, not only one still alive at the end.
+$node = New-Object System.Diagnostics.ProcessStartInfo
+$node.FileName = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+foreach ($arg in $clientArgs) { $node.ArgumentList.Add([string]$arg) }
+$node.UseShellExecute = $false
+$clientProcess = [System.Diagnostics.Process]::Start($node)
+$spawned = @{}
+do {
+  Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id)" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^(powershell|pwsh)\.exe$' } |
+    ForEach-Object { $spawned["$($_.Name) (pid $($_.ProcessId))"] = $true }
+} until ($clientProcess.WaitForExit(200))
+$clientProcess.WaitForExit()
+$result = if ($clientProcess.ExitCode -eq 0) { 0 } else { 1 }
+
+if ($spawned.Count -gt 0) {
+  Write-Host "FAIL: the companion started $($spawned.Keys -join ', ') despite --no-os"
   $result = 1
 } else {
   Write-Host 'ok: no PowerShell child process'

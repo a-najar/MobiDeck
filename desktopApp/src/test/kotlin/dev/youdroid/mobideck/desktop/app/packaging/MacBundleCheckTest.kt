@@ -119,7 +119,7 @@ class MacBundleCheckTest {
     fun `the runtime needs the modules the app uses`() {
         writeBundle(modules = "java.base java.desktop java.logging jdk.crypto.ec")
         val run = check()
-        for (module in listOf("java.management", "java.net.http", "jdk.unsupported")) assertFails(run, "runtime module $module")
+        for (module in listOf("java.management", "java.net.http", "jdk.unsupported", "jdk.accessibility")) assertFails(run, "runtime module $module")
     }
 
     @Test
@@ -218,7 +218,7 @@ class MacBundleCheckTest {
         fragments: String = PackagingFiles.infoPlistDir.listFiles { f -> f.name.endsWith(".xml") }!!.sortedBy { it.name }.joinToString("\n") { it.readText().trim() },
         archive: Boolean = true,
         extensionMachName: String? = null,
-        modules: String = "java.base java.datatransfer java.xml java.prefs java.desktop java.instrument java.logging java.management java.net.http jdk.crypto.ec jdk.unsupported",
+        modules: String = "java.base java.datatransfer java.xml java.prefs java.desktop java.instrument java.logging java.management java.net.http jdk.accessibility jdk.crypto.ec jdk.unsupported",
     ) {
         app.deleteRecursively()
         File(contents, "MacOS").mkdirs()

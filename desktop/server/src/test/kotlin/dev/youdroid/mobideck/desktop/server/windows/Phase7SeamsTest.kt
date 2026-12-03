@@ -19,6 +19,7 @@ import org.junit.Assume
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -126,7 +127,9 @@ class Phase7SeamsTest {
         val local = Files.createTempDirectory("md-localappdata")
         val env = mapOf("LOCALAPPDATA" to local.toString())
         val beta = FileInstanceLock.forPlatform(ReleaseChannel.Beta.bundleId, Platform.Windows, env::get)
-        assertEquals(local.resolve("MobiDeck").resolve("${ReleaseChannel.Beta.bundleId}.lock"), beta.path)
+        assertEquals(local.resolve("dev.youdroid.mobideck").resolve("${ReleaseChannel.Beta.bundleId}.lock"), beta.path)
+        // Never a per-user MSI's install folder (%LOCALAPPDATA%\<appName>): an uninstall must remove that whole.
+        for (channel in ReleaseChannel.entries) assertNotEquals(channel.appName, FileInstanceLock.WINDOWS_FOLDER)
         assertFalse(Files.exists(beta.path.parent), "nothing created before tryAcquire")
         try {
             assertTrue(beta.tryAcquire())

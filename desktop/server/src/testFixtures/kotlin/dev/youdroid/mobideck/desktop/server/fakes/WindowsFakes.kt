@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.desktop.server.fakes
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.firewall.Firewall
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallChange
+import dev.youdroid.mobideck.desktop.server.firewall.FirewallRemoval
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallRule
 import dev.youdroid.mobideck.desktop.server.firewall.FirewallStatus
 import dev.youdroid.mobideck.desktop.server.windows.PowerShell
@@ -51,14 +52,17 @@ class ScriptedWindowsProcess(var fallback: ProcessResult = ProcessResult.succeed
 
 /**
  * In-memory [Firewall]: [status] answers [current]; [allow] answers [onAllow] (and, when that is
- * [FirewallChange.Added], [current] becomes Allowed). Records the rules it was asked about.
+ * [FirewallChange.Added], [current] becomes Allowed); [remove] answers [onRemove] (and, when that is
+ * [FirewallRemoval.Removed], [current] becomes Missing). Records the rules it was asked about.
  */
 class FakeFirewall(
     var current: FirewallStatus = FirewallStatus.Missing,
     var onAllow: FirewallChange = FirewallChange.Added,
+    var onRemove: FirewallRemoval = FirewallRemoval.Removed,
 ) : Firewall {
     val checked = mutableListOf<FirewallRule>()
     val allowed = mutableListOf<FirewallRule>()
+    val removed = mutableListOf<FirewallRule>()
 
     override suspend fun status(rule: FirewallRule): FirewallStatus {
         checked += rule
@@ -69,6 +73,12 @@ class FakeFirewall(
         allowed += rule
         if (onAllow == FirewallChange.Added) current = FirewallStatus.Allowed
         return onAllow
+    }
+
+    override suspend fun remove(rule: FirewallRule): FirewallRemoval {
+        removed += rule
+        if (onRemove == FirewallRemoval.Removed) current = FirewallStatus.Missing
+        return onRemove
     }
 }
 // ---- FOUNDATION end ----

@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.actions
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShellErrors
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -157,11 +158,13 @@ object ActionFailures {
 
     /** Maps a failed process to something a phone user can act on. */
     fun describe(outcome: ProcessOutcome, hint: String = accessibilityHint()): String {
-        val stderr = when (outcome) {
+        val raw = when (outcome) {
             is ProcessOutcome.Failed -> outcome.stderr
             is ProcessOutcome.TimedOut -> outcome.stderr
             else -> ""
         }
+        // Windows PowerShell 5.1 under -EncodedCommand writes errors as CLIXML (phase 7 review).
+        val stderr = PowerShellErrors.readable(raw)
         // -1719 / -25211 / "assistive access": System Events refused because Accessibility isn't granted.
         if (isAccessibilityError(stderr)) return hint
         return when (outcome) {

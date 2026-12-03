@@ -1,0 +1,8 @@
+# Phase 7 review: the helper scripts are compared byte for byte with the Electron reference
+# (desktop-companion/src/helper-scripts-sync.test.ts, the Kotlin script tests) and shipped as they are,
+# and the shell scripts run under bash on Windows too. Git for Windows' default core.autocrlf=true
+# must not check them out with CRLF.
+*.ps1 text eol=lf
+*.sh text eol=lf
+gradlew text eol=lf
+desktop/server/src/main/resources/mobideck/scripts/** text eol=lf

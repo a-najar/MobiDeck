@@ -172,14 +172,72 @@ class WindowsFirewallTest {
             assertTrue("\$env:MOBIDECK_FIREWALL_RULE" in script && "\$env:MOBIDECK_FIREWALL_PROGRAM" in script)
             assertFalse("Invoke-Expression" in script || "iex " in script)
         }
-        assertEquals(1, Regex("-Verb RunAs").findAll(allow).count())
-        assertTrue("'declined'" in allow && "1223" in allow)
+        val remove = WindowsFirewall.REMOVE_SCRIPT.source
+        for (script in listOf(allow, remove)) {
+            // One elevation; UAC "No" is ERROR_CANCELLED from a Win32Exception, not English message text.
+            assertEquals(1, Regex("Verb = 'runas'").findAll(script).count())
+            assertTrue("[System.ComponentModel.Win32Exception]" in script && "NativeErrorCode -eq 1223" in script && "'declined'" in script)
+            assertFalse("canceled by the user" in script || "Start-Process -FilePath" in script)
+            assertTrue("^[A-Za-z0-9 ()._-]{1,80}\$" in script && "Contains('\"')" in script)
+            assertTrue(script.length <= PowerShell.MAX_SCRIPT_CHARS)
+        }
+        for (script in listOf(allow, status, remove)) assertTrue("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8" in script)
+        assertTrue("'removed'" in remove && "'delete', 'rule', 'name=all', 'dir=in'" in remove)
         assertTrue("'added'" in allow && "'failed:" in allow)
         assertTrue("^[A-Za-z0-9 ()._-]{1,80}\$" in allow && "^[0-9]{1,5}\$" in allow && "Contains('\"')" in allow)
         assertTrue("profile=private,domain" in allow)
+        // A Windows-prompt block rule is changed only into a private + domain allow rule: never opens Public.
+        assertTrue("'new', 'action=allow', 'profile=private,domain'" in allow, "the blocked branch narrows to private,domain")
+        assertTrue("'Any|Private|Domain'" in allow, "only blocks on private / domain networks count")
+        assertFalse(Regex("new', 'action=allow'\\)").containsMatchIn(allow))
+        // Status: a block rule counts only on a connected private / domain network; only-Public answers 'public'.
+        assertTrue("\$privateProfiles" in status && "\$publicOnly" in status)
         assertTrue("'blocked'" in status && "'public'" in status && "'off'" in status && "'allowed'" in status && "'missing'" in status)
         // The rule names netsh gets are accepted by the script's own check.
         val nameRule = Regex("^[A-Za-z0-9 ()._-]{1,80}$")
         for (channel in ReleaseChannel.entries) assertTrue(nameRule.matches(FirewallRule.forChannel(channel, 65535).name))
+    }
+
+    @Test
+    fun `remove runs the elevating remove script once, then checks`() = runTest {
+        process.answer(WindowsFirewall.REMOVE_SCRIPT, ProcessResult.succeeded("removed\r\n"))
+        status("missing")
+        assertSame(FirewallRemoval.Removed, firewall.remove(rule))
+        assertEquals(listOf(WindowsFirewall.REMOVE_SCRIPT.source, WindowsFirewall.STATUS_SCRIPT.source), process.scripts)
+        assertEquals(WindowsFirewall.env(rule), process.requests[0].command.env)
+        assertEquals(WindowsFirewall.ALLOW_TIMEOUT_MS, process.requests[0].timeoutMs)
+    }
+
+    @Test
+    fun `remove - UAC No is Declined, nothing to remove is Removed, a rule left is Failed`() = runTest {
+        process.answer(WindowsFirewall.REMOVE_SCRIPT, ProcessResult.succeeded("declined"))
+        assertSame(FirewallRemoval.Declined, firewall.remove(rule))
+        assertEquals(1, process.requests.size) // no check after a No
+
+        val nothing = ScriptedWindowsProcess(fallback = ProcessResult.failed(1, "unexpected"))
+            .answer(WindowsFirewall.REMOVE_SCRIPT, ProcessResult(exitCode = 1, stdout = "failed:netsh exited with 1"))
+            .answer(WindowsFirewall.STATUS_SCRIPT, ProcessResult.succeeded("missing"))
+        assertSame(FirewallRemoval.Removed, WindowsFirewall(PowerShellRunner(nothing)).remove(rule))
+
+        val left = ScriptedWindowsProcess(fallback = ProcessResult.failed(1, "unexpected"))
+            .answer(WindowsFirewall.REMOVE_SCRIPT, ProcessResult.succeeded("removed"))
+            .answer(WindowsFirewall.STATUS_SCRIPT, ProcessResult.succeeded("allowed"))
+        assertEquals(
+            FirewallRemoval.Failed("Could not remove the firewall rule: ${WindowsFirewall.STILL_ALLOWED}"),
+            WindowsFirewall(PowerShellRunner(left)).remove(rule),
+        )
+
+        val refused = ScriptedWindowsProcess(fallback = ProcessResult.failed(1, "unexpected"))
+            .answer(WindowsFirewall.REMOVE_SCRIPT, ProcessResult(exitCode = 1, stdout = "failed:Access is denied"))
+            .answer(WindowsFirewall.STATUS_SCRIPT, ProcessResult.succeeded("allowed"))
+        assertEquals(
+            FirewallRemoval.Failed("Could not remove the firewall rule: Access is denied"),
+            WindowsFirewall(PowerShellRunner(refused)).remove(rule),
+        )
+    }
+
+    @Test
+    fun `NoFirewall has nothing to remove`() = runTest {
+        assertSame(FirewallRemoval.Removed, NoFirewall.remove(rule))
     }
 }

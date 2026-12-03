@@ -31,6 +31,8 @@ import dev.youdroid.mobideck.designsystem.component.DeckToggleRow
 import dev.youdroid.mobideck.designsystem.theme.DeckTheme
 import dev.youdroid.mobideck.desktop.app.common.ScreenFrame
 import dev.youdroid.mobideck.desktop.app.common.StatusDot
+import dev.youdroid.mobideck.desktop.app.firewall.FIREWALL_REMOVE
+import dev.youdroid.mobideck.desktop.app.firewall.FIREWALL_REMOVE_NOTE
 import dev.youdroid.mobideck.desktop.app.firewall.FIREWALL_ROW_TITLE
 import dev.youdroid.mobideck.desktop.app.firewall.FirewallActions
 import dev.youdroid.mobideck.desktop.app.firewall.FirewallUiState
@@ -244,7 +246,15 @@ private fun FirewallCard(state: FirewallUiState, actions: FirewallActions) {
     SettingsCard {
         CardHead(title = FIREWALL_ROW_TITLE, description = firewallRowText(state)) {
             when (state.status) {
-                FirewallStatus.Allowed -> AllowedTag()
+                FirewallStatus.Allowed -> {
+                    AllowedTag()
+                    DeckButton(
+                        text = if (state.working) "Waiting for Windows…" else FIREWALL_REMOVE,
+                        onClick = actions.remove,
+                        variant = DeckButtonVariant.Secondary,
+                        enabled = state.canRemove,
+                    )
+                }
                 FirewallStatus.Missing -> DeckButton(
                     text = if (state.working) "Waiting for Windows…" else "Allow…",
                     onClick = { actions.allow(false) },
@@ -270,5 +280,6 @@ private fun FirewallCard(state: FirewallUiState, actions: FirewallActions) {
         if (state.status == FirewallStatus.Missing) {
             CardFoot("Adds one inbound rule for this app (private and domain networks); Windows asks for an administrator's OK.")
         }
+        if (state.status == FirewallStatus.Allowed) CardFoot(FIREWALL_REMOVE_NOTE)
     }
 }

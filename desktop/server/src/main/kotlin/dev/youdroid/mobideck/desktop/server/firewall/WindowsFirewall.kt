@@ -1,6 +1,7 @@
 package dev.youdroid.mobideck.desktop.server.firewall
 
 import dev.youdroid.mobideck.desktop.server.ReleaseChannel
+import dev.youdroid.mobideck.desktop.server.windows.PowerShellErrors
 import dev.youdroid.mobideck.desktop.server.windows.PowerShellRunner
 import dev.youdroid.mobideck.desktop.server.windows.PowerShellScript
 import dev.youdroid.mobideck.desktop.server.windows.ProcessResult
@@ -9,7 +10,8 @@ import dev.youdroid.mobideck.desktop.server.windows.ProcessResult
 // %LOCALAPPDATA% installs without admin rights, so it cannot add an inbound rule; Windows' own
 // "allow access" prompt needs an administrator too, and a cancelled one leaves block rules behind.
 // The app checks at first run (read-only, `firewall-status.ps1`) and, only when the user agrees,
-// adds the rule with one elevated netsh.exe (`firewall-allow.ps1`, one UAC prompt).
+// adds the rule with one elevated netsh.exe (`firewall-allow.ps1`, one UAC prompt). Settings can take
+// it back (`firewall-remove.ps1`, phase 7 review), which an MSI uninstall cannot.
 
 /**
  * [Firewall] through two constant PowerShell scripts over [runner]; the rule travels in the
@@ -44,6 +46,21 @@ class WindowsFirewall(
         }
     }
 
+    override suspend fun remove(rule: FirewallRule): FirewallRemoval {
+        val result = runner.run(REMOVE_SCRIPT, env(rule), timeoutMs = allowTimeoutMs)
+        val answer = lastLine(result.stdout)
+        if (answer == "declined") return FirewallRemoval.Declined
+        // netsh exits 1 when no rule matched (nothing to remove): the check after it decides.
+        return when (val after = status(rule)) {
+            FirewallStatus.Allowed -> FirewallRemoval.Failed(
+                couldNotRemove(if (answer.startsWith(FAILED_PREFIX)) answer.removePrefix(FAILED_PREFIX) else STILL_ALLOWED),
+            )
+            is FirewallStatus.Unknown ->
+                if (answer == "removed") FirewallRemoval.Removed else FirewallRemoval.Failed(couldNotRemove(after.reason))
+            FirewallStatus.Missing, is FirewallStatus.NotNeeded -> FirewallRemoval.Removed
+        }
+    }
+
     /** netsh said yes; the rule only counts when the check agrees (a policy can still block the app). */
     private suspend fun confirm(rule: FirewallRule): FirewallChange = when (val after = status(rule)) {
         FirewallStatus.Allowed, is FirewallStatus.NotNeeded -> FirewallChange.Added
@@ -57,6 +74,7 @@ class WindowsFirewall(
 
         val STATUS_SCRIPT: PowerShellScript by lazy { PowerShellScript.resource("firewall-status.ps1") }
         val ALLOW_SCRIPT: PowerShellScript by lazy { PowerShellScript.resource("firewall-allow.ps1") }
+        val REMOVE_SCRIPT: PowerShellScript by lazy { PowerShellScript.resource("firewall-remove.ps1") }
 
         const val RULE_ENV = "MOBIDECK_FIREWALL_RULE"
         const val PORT_ENV = "MOBIDECK_FIREWALL_PORT"
@@ -66,6 +84,8 @@ class WindowsFirewall(
         const val FIREWALL_OFF = "Windows Defender Firewall is off"
         const val STILL_BLOCKED =
             "Windows added the rule, but MobiDeck is still blocked. Check Windows Security › Firewall & network protection › Allow an app through firewall."
+
+        const val STILL_ALLOWED = "another rule still lets phones in (added by an administrator or a policy)"
 
         /** The scripts' input. Pure. */
         fun env(rule: FirewallRule): Map<String, String> = mapOf(
@@ -103,11 +123,14 @@ class WindowsFirewall(
         private fun failure(what: String, result: ProcessResult): String = when {
             result.notStarted -> "PowerShell could not be started to $what the firewall"
             result.timedOut -> "Windows took too long to $what the firewall"
-            else -> result.stderr.lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(MAX_SHOWN)
+            // Windows PowerShell 5.1 under -EncodedCommand writes errors as CLIXML.
+            else -> PowerShellErrors.readable(result.stderr).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(MAX_SHOWN)
                 ?: "Could not $what Windows Defender Firewall (exit ${result.exitCode})"
         }
 
         private fun couldNotAdd(detail: String) = "Could not add the firewall rule: $detail"
+
+        private fun couldNotRemove(detail: String) = "Could not remove the firewall rule: $detail"
 
         private const val MAX_SHOWN = 200
 

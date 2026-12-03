@@ -157,8 +157,9 @@ compose.desktop {
             // `./gradlew :desktopApp:suggestRuntimeModules` (jdeps) finds: java.instrument (coroutines debug
             // probes), java.management (OSHI, coroutines), java.net.http (artwork downloads; HTTPS with the
             // java.base cacerts + jdk.crypto.ec), jdk.unsupported (sun.misc.Unsafe: JNA, Ktor, Skiko).
-            // Not jdk.localedata (the UI is English) nor jdk.accessibility (Windows only).
-            modules("java.instrument", "java.management", "java.net.http", "jdk.unsupported")
+            // jdk.accessibility: the Java Access Bridge, how NVDA / JAWS read the window on Windows
+            // (WindowsAccessBridge.kt turns it on; phase 7 review). Not jdk.localedata (the UI is English).
+            modules("java.instrument", "java.management", "java.net.http", "jdk.unsupported", "jdk.accessibility")
             vendor = "MobiDeck"
             copyright = "Apache-2.0"
             description = "MobiDeck desktop companion"
