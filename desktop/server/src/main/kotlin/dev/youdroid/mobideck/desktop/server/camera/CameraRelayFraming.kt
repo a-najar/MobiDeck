@@ -129,9 +129,14 @@ class CameraRelayDecoder(private val maxPayloadBytes: Int = CameraRelayFraming.M
         if (start == end) {
             start = 0
             end = 0
+            // A large payload is not kept for the connection's life (Node's decoder lets it go too).
+            if (buffered.size > INITIAL_CAPACITY) buffered = ByteArray(INITIAL_CAPACITY)
         }
         return frames
     }
+
+    /** Tests: the current buffer size. */
+    internal val capacity: Int get() = buffered.size
 
     private fun readLength(at: Int): Int =
         ((buffered[at].toInt() and 0xFF) shl 24) or

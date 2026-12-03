@@ -17,8 +17,18 @@ class CollectFilesTest {
     fun cleanUp() {
         dirs.forEach { root ->
             runCatching { Files.setPosixFilePermissions(root.resolve("Folder/secret.txt"), PosixFilePermissions.fromString("rw-------")) }
-            root.toFile().deleteRecursively()
+            deleteTreeNoFollow(root)
         }
+    }
+
+    /**
+     * Deletes [root] without following symbolic links. `File.deleteRecursively` follows them (it
+     * walks with `isDirectory`), so the `link-to-etc` fixture below made it walk into /etc and hang
+     * there; links are removed as links here.
+     */
+    private fun deleteTreeNoFollow(root: Path) {
+        if (!Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+        Files.walk(root).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach { runCatching { Files.delete(it) } } }
     }
 
     private fun tree(): Path {

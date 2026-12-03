@@ -381,7 +381,18 @@ class DesktopCompanion(
         if (running != null) return
         stopStripFollow()
         stopLiveKeys()
+        // CAMERA-CORE: the sessions' camera-demand watcher and the never-started camera service.
+        partialSessions?.closeAll()
+        partialSessions = null
+        cameraRun?.let { it.service.close() }
+        cameraRun = null
     }
+
+    /** The [DeckSessions] of a start in progress, until [running] owns it (so a failed start can close it). */
+    private var partialSessions: DeckSessions? = null
+
+    /** Tests: whether a camera service (and its link) is held for a server run. */
+    internal val holdsCameraForTests: Boolean get() = cameraRun != null
 
     private suspend fun startLocked(): ServerStatus {
         ensureDataDir(config.home)
@@ -449,6 +460,7 @@ class DesktopCompanion(
             camera = newCameraService(),
 
         )
+        partialSessions = sessions
         // Key images: the layout waits at most LayoutPublisher.IMAGE_WAIT_MS for them, then follows.
         startStripFollow(sessions)
         val publisher = LayoutPublisher(imageResolver::resolve, sessions::updateDeck, scope, logger)
@@ -461,6 +473,8 @@ class DesktopCompanion(
             return ServerStatus.PortInUse(config.port)
         }
         val port = server.boundPort ?: config.port
+        // The code is there when start returns (the collector below follows later rotations).
+        mutablePairingCode.value = pairing.code
         val jobs = listOf(
             scope.launch { pairing.codes.collect { mutablePairingCode.value = it } },
             scope.launch { pairing.pausedUntilMillis.collect { mutablePairingPausedUntil.value = it } },
@@ -470,6 +484,7 @@ class DesktopCompanion(
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { edges.accessibilityBlocked.collect { accessibilityBlockedNow() } },
         )
         running = Running(server, sessions, pairing, jobs, publisher)
+        partialSessions = null
         startCamera() // CAMERA-CORE: the extension link and the OBS stream, once the server is up (companion.ts)
         refreshDevices()
         try {

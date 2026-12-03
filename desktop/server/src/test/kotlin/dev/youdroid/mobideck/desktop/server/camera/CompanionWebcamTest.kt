@@ -152,6 +152,31 @@ class CompanionWebcamTest {
     }
 
     @Test
+    fun `a start that fails on a taken port releases its camera service and link`(): Unit = runBlocking {
+        val links = Collections.synchronizedList(mutableListOf<FakeCameraExtensionLink>())
+        val edges = CameraEdges(
+            ports = CameraPorts(extension = 17719, mjpeg = 17720),
+            extensionLink = { FakeCameraExtensionLink().also { links += it } },
+            mjpeg = { feed, port -> StubMjpeg(port, feed) },
+        )
+        ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).use { taken ->
+            val companion = DesktopCompanion(
+                config = ServerConfig(port = taken.localPort, home = root.resolve("home"), host = "127.0.0.1"),
+                edges = CompanionEdges(FakeCommandBuilder(), RecordingActionRunner(), FakeDiscovery(), platform = Platform.Mac, logger = logger, camera = edges),
+                scope = scope,
+            ).also { companions += it }
+            repeat(2) {
+                companion.start()
+                assertEquals(ServerStatus.PortInUse(taken.localPort), companion.status.value)
+                assertFalse(companion.holdsCameraForTests, "after failed start ${it + 1}")
+            }
+            assertEquals(2, links.size)
+            assertTrue(links.all { it.closed }, "every failed start closed its link")
+            assertNull(companion.webcam.status.value)
+        }
+    }
+
+    @Test
     fun `without camera edges - no camera feature and no card`(): Unit = runBlocking {
         val companion = companion(camera = null)
         assertSame<WebcamApi>(NoWebcamApi, companion.webcam)

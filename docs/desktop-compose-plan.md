@@ -1095,6 +1095,61 @@ Desktop-only design-system additions stay additive (phone visuals unchanged).
       Follow-up D28: a phone opening a `mobideck://pair` link whose code was already used (the code
       rotates after each pairing) says "Couldn't reach …" instead of "wrong / expired code".
 
+- [x] REVIEW FIXES (two reviews, 2026-12-03): the MJPEG server has a total 10 s request-head
+      deadline, at most 8 connections waiting for their head and its own bounded slice of the IO
+      pool; a connection accepted while `close()` runs is closed too (register-then-check), and no
+      viewer is admitted after close; the stream answers 403 to browser requests from another site
+      (`Sec-Fetch-Site` cross-site / same-site, a foreign `Origin`), so a web page can't hold viewer
+      slots or switch the phone's camera on. `DeckSessions` calls `streamStarted` / `streamStopped`
+      under `cameraLock` (the card and the extension always name the phone whose frames are
+      accepted; a revoked phone never becomes the streamer). A start that fails on a taken port
+      closes its sessions' camera-demand watcher and its camera service / link. The extension
+      link's decoder drops back to 64 KiB after a large payload. Window: JPEGs decode into two
+      reused native bitmaps (`ReusingJpegDecoder`, the Skia `Image` closed at once) instead of
+      ~3.7 MB of GC-only native memory per frame; a frame older than 1.5 s is dropped (the window
+      waits again instead of freezing, as the reference's page shows its placeholder) and a stale
+      `latestFrame` is not shown on open; `clear()` can no longer lose to a decode in flight; the
+      "Use in Zoom/Meet with OBS" disclosure announces Expanded / Collapsed and its chevron points
+      down while open (additive `DeckIcons.ChevronDown`). New tests for each (drip deadline,
+      pending-head cap, cross-site 403, close racing accepts, a tight drop-not-queue bound, two
+      phones racing `cameraStatus`, failed-start cleanup, decoder shrink, staleness, clear vs.
+      decode, bitmap reuse). Deferred: D30–D32. Also fixed while verifying: `CollectFilesTest`
+      cleaned up with `File.deleteRecursively`, which follows its `link-to-etc` fixture into /etc
+      (it hung there for 20 min; nothing under /etc is user-writable, so nothing was deleted) — now a
+      no-follow `Files.walk` delete (D33); `DesktopCompanion.start` sets the pairing code before it
+      returns (a flaky `DesktopCompanionTest` read it before the collector ran). Re-check on the
+      Android emulator against the harness (7743 / 7741 / 7742, all OS edges faked): pairing link,
+      streaming, 50 JPEG parts in 5 s of `/webcam.mjpg`, 640×360@15 demand (frames 202×359), Stop →
+      placeholder byte for byte, `Host: evil.example` / `Sec-Fetch-Site: cross-site` / a foreign
+      `Origin` → 403, the 5th viewer → 503, a 9th waiting connection closed, a dripping client
+      dropped at 10.0 s (`build/desktop-p5-final-*`).
+
+## Phase 5 status (2026-12-03): done
+
+Exit criteria met: a phone in Webcam mode streams to the harness (fake extension and MJPEG server
+on dev ports): `/webcam.mjpg` serves its JPEGs, the fake extension receives them and its demand
+reaches the phone (Android emulator; the iOS simulator has no camera and only opens Webcam mode).
+Gates: `:desktop:server:test` 910, `:desktopApp:test` 284, shared and phone suites green, `npm test` 933. The real Camera Extension, OBS, the window on screen and a real phone camera
+wait for the user: `docs/final-test-plan.md` (D29).
+
+## Next: phase 6 — packaging (beta side by side, then the switch)
+
+Branch `feat/mobideck-desktop-p6` off `feat/mobideck-desktop-p5`. Reference:
+`desktop-companion/electron-builder*`, `desktop-companion/build/**` (entitlements, the Camera
+Extension embedding and its install flow), `desktop-companion/src/login-item*`.
+
+1. jpackage DMG of `:desktopApp` (bundle id `dev.youdroid.mobideck.beta` first, so it runs next to
+   the shipping Electron app on dev ports), JVM args `--enable-native-access=ALL-UNNAMED` (D20) and
+   an `-Xmx` sized for a 64 MiB relay transfer (D26) plus the webcam window.
+2. Hardened runtime + entitlements (network client/server, camera usage strings for the extension
+   host, Apple Events for the JXA readers), codesign of the bundled JRE and native libs, notarization
+   and stapling in a script (the user's Developer ID: needs the user).
+3. Camera Extension embedding: the system extension inside the bundle, activation request from the
+   app, the "approve in System Settings" flow and its status on the Webcam card.
+4. Start at login from the bundle (LaunchAgent / `SMAppService`), tray-only start.
+5. Beta checks from `final-test-plan.md` on the user's Mac, then the switch: port 7710 and the real
+   bundle id, the Electron app retired from the release channel (code stays until phase 7).
+
 ## Remaining to retire Electron
 
 Rough effort for one engineer with the reference at hand; each phase keeps the ground rules above.
@@ -1105,8 +1160,8 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
       MDX1 framing), AWT clipboard and file pickers, `pasteClip` (D4) (done 2026-12-03; the checks
       that need macOS permissions are in `docs/final-test-plan.md`).
 - [x] **Phase 5** camera / OBS: Camera Extension loopback (7719), MJPEG server (7720), "MobiDeck
-      Webcam" window (done 2026-12-03; the real Camera Extension and OBS checks are in
-      `docs/final-test-plan.md`).
+      Webcam" window (done 2026-12-03, review fixes applied; the real Camera Extension and OBS checks
+      are in `docs/final-test-plan.md`).
 - [ ] **Phase 6** packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
       embedding, LaunchAgent from the bundle, beta side by side, then the switch to 7710 and the
       real bundle id — 3–5 days
@@ -1116,9 +1171,11 @@ Rough effort for one engineer with the reference at hand; each phase keeps the g
 - [ ] Open follow-ups that block the switch: D16 (iOS end to end on a real iPhone: pings, pairing
       tap-through), D17 (Accessibility block on the phone), D19 (the Electron window does not show
       the pairing pause), D22 (drag and drop onto Transfers), D27 (the phase-4 hand checks in
-      `final-test-plan.md`). D1, D5, D9, D12 are done.
+      `final-test-plan.md`), D29 (the phase-5 hand checks: real Camera Extension, OBS, the window
+      on screen, a real phone camera), D32 (the webcam window's memory over a long call).
+      D1, D5, D9, D12 are done.
 
-Total: roughly 2–3 weeks of focused work left (phases 5–7).
+Total: roughly 1½–2½ weeks of focused work left (phases 6–7).
 
 ## Follow-ups
 
@@ -1192,3 +1249,18 @@ Total: roughly 2–3 weeks of focused work left (phases 5–7).
 - **D29** Phase-5 checks that need the user's Mac (the real Camera Extension on 7719 after the
   system-extension approval, OBS on 7720, the "MobiDeck Webcam" window on screen):
   `docs/final-test-plan.md`.
+- **D30** The MJPEG stream's cross-site refusal (403 for `Sec-Fetch-Site` cross-site / same-site
+  or a foreign `Origin`) and the request-head deadline / pending-connection cap exist only in the
+  Kotlin companion; the Electron `mjpeg-server.ts` still lets any web page embed the stream (camera
+  demand + viewer slots, no pixel leak). Port while Electron ships, or accept until the switch.
+- **D31** The "MobiDeck Webcam" window shows "Waiting for the phone…" when frames stall for over
+  1.5 s, where the reference window shows the placeholder JPEG; draw the bundled placeholder there
+  if OBS users prefer a picture.
+- **D32** The window's decoder reuses two native bitmaps and Compose copies a mutable bitmap on each
+  draw; check RSS and frame pacing over a 30-minute 1280×720@30 stream on the user's Mac (the
+  window was never opened in agent runs), and a possible torn frame when the UI lags two frames.
+- **D33** (fixed in the phase-5 review) Test cleanup that uses `File.deleteRecursively` follows
+  symbolic links. `CollectFilesTest` has a `link-to-etc` fixture: its cleanup walked into /etc and
+  hung for 20 minutes. Nothing under /etc is user-writable, so nothing was lost. It now deletes
+  without following links. Never use `deleteRecursively` on a tree that holds symlinks to outside
+  folders; `AppDiscoveryTest`'s links point inside its own temp folder.

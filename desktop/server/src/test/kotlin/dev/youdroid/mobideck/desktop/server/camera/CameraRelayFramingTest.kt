@@ -57,6 +57,21 @@ class CameraRelayFramingTest {
     }
 
     @Test
+    fun aLargePayloadDoesNotKeepTheBufferLargeOnceItIsRead() {
+        val decoder = CameraRelayDecoder()
+        val initial = decoder.capacity
+        val big = CameraRelayFraming.encode(0x7F, ByteArray(CameraRelayFraming.MAX_PAYLOAD_BYTES - 10) { 1 })
+        // Split, so the decoder has to grow to hold the payload.
+        assertTrue(decoder.push(big, 0, big.size / 2).isEmpty())
+        assertTrue(decoder.capacity > initial)
+        assertEquals(1, decoder.push(big, big.size / 2, big.size - big.size / 2).size)
+        assertEquals(initial, decoder.capacity, "back to the initial buffer once nothing is pending")
+        // Still decodes normally afterwards.
+        val small = CameraRelayFraming.encode(0x7F, byteArrayOf(1, 2, 3))
+        assertContentEquals(byteArrayOf(1, 2, 3), decoder.push(small).single().payload)
+    }
+
+    @Test
     fun parsesDemandClampingSizesAndFallingBackToTheDefaults() {
         val none = CameraDemand.NONE
         assertEquals(CameraDemand(true, 1920, 1080, 24), CameraRelayFraming.parseDemand(json("""{"want":true,"width":1920,"height":1080,"fps":24}"""), none))

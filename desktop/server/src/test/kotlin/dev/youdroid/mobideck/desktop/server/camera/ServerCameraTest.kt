@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -240,6 +241,28 @@ class ServerCameraTest {
         b.close() // B goes away: A may stream again
         assertEquals(true, nextOf(a, "cameraDemand").want())
         until(2_000, "stream stopped") { camera.status.value.streaming == null }
+    }
+
+    @Test
+    fun `two phones racing cameraStatus - the service always names the phone whose frames are accepted`() = runBlocking {
+        start()
+        val a = connect(phoneA, "Phone A").client
+        val b = connect(phoneB, "Phone B").client
+        demandOn(a, b)
+        repeat(8) { round ->
+            // Both claim the camera at the same moment (each session is read on its own coroutine).
+            listOf(a, b).map { phone -> launch(kotlinx.coroutines.Dispatchers.IO) { phone.send("""{"type":"cameraStatus","streaming":true,"facing":"back"}""") } }.forEach { it.join() }
+            delay(150)
+            val before = ext.sentFrames.size
+            a.sendBinary(jpeg(10, 0xaa))
+            b.sendBinary(jpeg(10, 0xbb))
+            until(2_000, "one phone's frame (round $round)") { ext.sentFrames.size > before }
+            delay(50)
+            assertEquals(before + 1, ext.sentFrames.size, "only the streamer's frame is accepted (round $round)")
+            val accepted = if (ext.sentFrames.last()[2] == 0xaa.toByte()) "Phone A" else "Phone B"
+            assertEquals(accepted, camera.status.value.streaming?.deviceName, "the card names the streamer (round $round)")
+            assertEquals(accepted, ext.sources.last(), "the extension is told the streamer (round $round)")
+        }
     }
 
     @Test

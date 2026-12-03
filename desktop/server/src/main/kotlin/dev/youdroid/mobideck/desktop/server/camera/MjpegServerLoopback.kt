@@ -5,11 +5,19 @@
 //   GET /webcam.mjpg  multipart/x-mixed-replace; each part is one phone JPEG exactly as received
 //   GET /webcam       a black page that shows the stream letterboxed (OBS Browser Source, 1280×720)
 //
-// Loopback only: binds 127.0.0.1 (never 0.0.0.0) and answers 403 to any non-loopback Host header,
-// so a web page can't reach it through DNS rebinding. At most 4 streams at once (503 beyond). A
+// Loopback only: binds 127.0.0.1 (never 0.0.0.0) and answers 403 to any non-loopback Host header
+// (DNS rebinding). The stream also answers 403 to a request a browser marks as coming from another
+// site (`Sec-Fetch-Site: cross-site` / `same-site`, or a foreign `Origin`), so a web page can't hold
+// viewer slots or switch the phone's camera on by embedding it; the pixels were never readable
+// cross-origin anyway. OBS, curl and our own page are unaffected. At most 4 streams at once (503 beyond). A
 // viewer that can't keep up loses frames; nothing is queued past ~1 MiB for it. Every connected
 // stream viewer is camera demand. While no fresh frame exists (no phone, or none for over 1.5 s)
 // viewers get a calm placeholder JPEG about once a second.
+//
+// Each connection costs a blocked thread (Node's costs none), so: the request head must arrive in
+// full within 10 s (a total deadline, not per read), at most 8 connections may be waiting for their
+// head (more are closed at once), and all of the server's blocking I/O runs on its own bounded slice
+// of the IO pool, so a local process holding connections open can't starve the rest of the companion.
 package dev.youdroid.mobideck.desktop.server.camera
 
 import dev.youdroid.mobideck.desktop.server.Clock
@@ -18,6 +26,8 @@ import dev.youdroid.mobideck.desktop.server.session.ServerLogger
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.net.SocketTimeoutException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -25,6 +35,7 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -56,9 +67,11 @@ class LoopbackMjpegServerStarter(
     private val maxViewers: Int = MjpegHttp.MAX_STREAM_VIEWERS,
     private val maxQueuedBytes: Long = MjpegHttp.MAX_QUEUED_VIEWER_BYTES,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val headTimeoutMs: Int = MjpegHttp.REQUEST_HEAD_TIMEOUT_MS,
+    private val maxPendingHeads: Int = MjpegHttp.MAX_PENDING_HEADS,
 ) : MjpegServerStarter {
     override suspend fun start(feed: CameraFeed, port: Int): MjpegServer = withContext(ioDispatcher) {
-        LoopbackMjpegServer(feed, placeholder(), logger, port, clock, ticker, maxViewers, maxQueuedBytes, ioDispatcher)
+        LoopbackMjpegServer(feed, placeholder(), logger, port, clock, ticker, maxViewers, maxQueuedBytes, ioDispatcher, headTimeoutMs, maxPendingHeads)
     }
 
     companion object {
@@ -86,8 +99,12 @@ class LoopbackMjpegServer(
     private val maxViewers: Int = MjpegHttp.MAX_STREAM_VIEWERS,
     private val maxQueuedBytes: Long = MjpegHttp.MAX_QUEUED_VIEWER_BYTES,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val headTimeoutMs: Int = MjpegHttp.REQUEST_HEAD_TIMEOUT_MS,
+    private val maxPendingHeads: Int = MjpegHttp.MAX_PENDING_HEADS,
 ) : MjpegServer {
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    // Its own slice of the IO pool: per viewer a drain reader and a writer, the connections waiting for
+    // their head, plus the accept loop, the ticker and a few short answers (403/404/503).
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher.limitedParallelism(maxViewers * 2 + maxPendingHeads + EXTRA_THREADS))
     private val listener = ServerSocket().apply {
         // As libuv does for Node's listen: a restart can rebind past old connections in TIME_WAIT, while a
         // second listener on the same address still fails (that needs SO_REUSEPORT, never set here).
@@ -107,6 +124,9 @@ class LoopbackMjpegServer(
     private val sockets = CopyOnWriteArraySet<Socket>()
     private val dropped = AtomicLong()
     private val closed = AtomicBoolean(false)
+    private val pendingHeads = AtomicInteger()
+
+    /** Guards viewer admission against [close]: a viewer is either in [viewers] before close walks it, or refused. */
     private val admission = Any()
 
     private val unsubscribeFrames = feed.subscribeFrames { jpeg -> viewers.forEach { it.sendPart(jpeg) } }
@@ -122,7 +142,7 @@ class LoopbackMjpegServer(
     override fun droppedFrames(): Long = dropped.get()
 
     override suspend fun close() {
-        if (!closed.compareAndSet(false, true)) return
+        if (!synchronized(admission) { closed.compareAndSet(false, true) }) return
         stopTicker.release()
         unsubscribeFrames.release()
         runCatching { listener.close() }
@@ -164,33 +184,52 @@ class LoopbackMjpegServer(
             } catch (_: IOException) {
                 return
             }
+            // Registered first, then checked: a close() that ran in between either sees the socket in
+            // [sockets] (and closes it) or has set [closed] before this check.
+            sockets += socket
             if (closed.get()) {
+                sockets -= socket
                 runCatching { socket.close() }
                 return
             }
-            sockets += socket
+            if (pendingHeads.incrementAndGet() > maxPendingHeads) {
+                // Too many connections that haven't said what they want yet: this one waits for nothing.
+                pendingHeads.decrementAndGet()
+                sockets -= socket
+                runCatching { socket.close() }
+                continue
+            }
+            val headPending = AtomicBoolean(true)
+            val headDone = { if (headPending.compareAndSet(true, false)) pendingHeads.decrementAndGet() }
             scope.launch {
                 try {
-                    serve(socket)
+                    serve(socket, headDone)
                 } catch (_: IOException) {
-                    // A client error (malformed head, reset): drop the connection (Node's `clientError`).
-                } finally {
-                    sockets -= socket
-                    runCatching { socket.close() }
+                    // A client error (malformed head, reset, head deadline): drop the connection (Node's `clientError`).
                 }
+            }.invokeOnCompletion {
+                // Also runs when the scope was cancelled before the coroutine started (close() racing an accept).
+                headDone()
+                sockets -= socket
+                runCatching { socket.close() }
             }
         }
     }
 
     /** One connection, one request (`Connection: close`); a stream viewer stays until it disconnects. */
-    private fun serve(socket: Socket) {
-        socket.soTimeout = MjpegHttp.REQUEST_HEAD_TIMEOUT_MS
-        val input = BufferedInputStream(socket.getInputStream())
+    private fun serve(socket: Socket, headDone: () -> Unit) {
+        val deadlined = DeadlineInputStream(socket, System.nanoTime() + headTimeoutMs * NANOS_PER_MS)
+        val input = BufferedInputStream(deadlined)
         val request = readRequestHead(input)
+        deadlined.deadline = null
+        headDone()
+        socket.soTimeout = 0
         val out = BufferedOutputStream(socket.getOutputStream())
         val head = request.method == "HEAD"
         when {
             !isLoopbackHost(request.headers["host"], port) -> out.writePlain(403, "Forbidden.", head)
+            request.path == MjpegHttp.STREAM_PATH && isCrossSiteRequest(request.headers, port) ->
+                out.writePlain(403, "Forbidden.", head)
             request.method != "GET" && !head ->
                 out.writePlain(405, "Method not allowed.", head, listOf("Allow" to "GET, HEAD"))
             request.path == MjpegHttp.STREAM_PATH -> serveStream(socket, input, out, head)
@@ -215,8 +254,9 @@ class LoopbackMjpegServer(
 
     private fun serveStream(socket: Socket, input: BufferedInputStream, out: BufferedOutputStream, head: Boolean) {
         val viewer = synchronized(admission) {
-            if (viewers.size >= maxViewers || head) null else Viewer(socket).also { viewers += it }
+            if (closed.get() || viewers.size >= maxViewers || head) null else Viewer(socket).also { viewers += it }
         }
+        if (viewer == null && closed.get()) return
         if (viewer == null) {
             // A HEAD request only gets the headers: it is never a viewer, so it is never demand.
             if (head && viewers.size < maxViewers) out.writeResponse(200, STREAM_HEADERS) else out.writePlain(503, "At most $maxViewers viewers at once.", head, RETRY_AFTER)
@@ -230,7 +270,6 @@ class LoopbackMjpegServer(
             val first = fresh()
             if (first != null) viewer.sendPart(first) else viewer.sendPlaceholder()
             // Wait for the viewer to go away (EOF or reset); whatever it sends is ignored.
-            socket.soTimeout = 0
             val sink = ByteArray(DRAIN_BUFFER_BYTES)
             while (input.read(sink) >= 0) Unit
         } finally {
@@ -250,7 +289,7 @@ class LoopbackMjpegServer(
         /** Registers the demand and starts writing (after the response headers went out). */
         fun begin(out: BufferedOutputStream) {
             synchronized(this) {
-                if (released.get()) return
+                if (released.get() || closed.get()) return
                 consumer = feed.addLocalConsumer(LocalCameraConsumer.Viewer)
             }
             scope.launch { writeLoop(out) }
@@ -304,6 +343,9 @@ class LoopbackMjpegServer(
     private companion object {
         const val PLACEHOLDER_SLACK_MS = 50L
         const val DRAIN_BUFFER_BYTES = 4 * 1024
+
+        /** Threads beyond viewers and pending heads: the accept loop, the ticker and short answers. */
+        const val EXTRA_THREADS = 4
         val RETRY_AFTER = listOf("Retry-After" to "5")
         val STREAM_HEADERS = listOf(
             "Content-Type" to "multipart/x-mixed-replace; boundary=${MjpegHttp.BOUNDARY}",
@@ -314,3 +356,34 @@ class LoopbackMjpegServer(
         )
     }
 }
+
+/**
+ * The socket's input with a total deadline: before each read the socket timeout is set to the time
+ * that is left, so a client dripping one byte at a time still runs out of time. [deadline] null = no limit.
+ */
+private class DeadlineInputStream(private val socket: Socket, /** [System.nanoTime] based. */ @Volatile var deadline: Long?) : InputStream() {
+    private val input = socket.getInputStream()
+
+    override fun read(): Int {
+        arm()
+        return input.read()
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        arm()
+        return input.read(b, off, len)
+    }
+
+    override fun available(): Int = input.available()
+
+    override fun close() = input.close()
+
+    private fun arm() {
+        val end = deadline ?: return
+        val leftMs = (end - System.nanoTime()) / NANOS_PER_MS
+        if (leftMs <= 0) throw SocketTimeoutException("request head deadline passed")
+        socket.soTimeout = leftMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+}
+
+private const val NANOS_PER_MS = 1_000_000L

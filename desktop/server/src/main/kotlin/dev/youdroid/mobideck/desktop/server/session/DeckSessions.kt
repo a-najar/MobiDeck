@@ -392,7 +392,12 @@ class DeckSessions(
 
     // ---- v1.5 camera (CAMERA-CORE) ----
 
-    /** Guards [cameraStreamer] and every session's `lastCameraDemand`; never held while calling the service. */
+    /**
+     * Guards [cameraStreamer] and every session's `lastCameraDemand`. The service's `streamStarted` /
+     * `streamStopped` are called under it too, so the service always names the phone whose frames are
+     * accepted (Node gets that order for free). Safe: the service never calls back into the sessions
+     * synchronously (its demand reaches them through [cameraScope]). Lock order: cameraLock → link → service.
+     */
     private val cameraLock = Any()
 
     /** The one phone whose frames go to the consumers (the latest `cameraStatus streaming:true`). */
@@ -423,28 +428,24 @@ class DeckSessions(
 
     /** [session] stopped streaming, closed or was revoked: the stream ends and the others may stream. */
     private fun stopCameraStreamOf(session: Session) {
-        val stopped = synchronized(cameraLock) {
+        synchronized(cameraLock) {
             if (cameraStreamer !== session) return
             cameraStreamer = null
-            true
-        }
-        if (stopped) {
             camera?.streamStopped()
-            broadcastCameraDemand()
         }
+        broadcastCameraDemand()
     }
 
     /** server.ts setFeatures: switching the camera off ends any stream; switching it on tells phones the demand. */
     private fun cameraFeaturesChanged() {
         if (camera == null) return
         if (cameraEnabled()) return broadcastCameraDemand()
-        val hadStreamer = synchronized(cameraLock) {
+        synchronized(cameraLock) {
             val had = cameraStreamer != null
             cameraStreamer = null
             sessions.forEach { it.lastCameraDemand = null }
-            had
+            if (had) camera.streamStopped()
         }
-        if (hadStreamer) camera.streamStopped()
     }
 
     private fun handleCameraStatus(session: Session, message: ClientMessage.CameraStatus) {
@@ -454,8 +455,14 @@ class DeckSessions(
         if (!message.streaming) return stopCameraStreamOf(session)
         val facing = CameraFacing.fromWire(message.facing) ?: return
         val device = session.device ?: return
-        val previous = synchronized(cameraLock) { cameraStreamer.also { cameraStreamer = session } }
-        service.streamStarted(CameraSource(device.deviceName, facing))
+        val previous = synchronized(cameraLock) {
+            // A phone revoked or gone since the checks above never becomes the streamer.
+            if (session.closing || session.device == null) return
+            cameraStreamer.also {
+                cameraStreamer = session
+                service.streamStarted(CameraSource(device.deviceName, facing))
+            }
+        }
         if (previous !== session) broadcastCameraDemand()
     }
 

@@ -60,12 +60,13 @@ class MjpegServerTest {
         fun body(): String = input.readBytes().decodeToString()
     }
 
-    private fun request(path: String, host: String? = "127.0.0.1:${server.port}", method: String = "GET"): Response {
+    private fun request(path: String, host: String? = "127.0.0.1:${server.port}", method: String = "GET", extra: List<String> = emptyList()): Response {
         val socket = Socket(InetAddress.getLoopbackAddress(), server.port)
         open += socket
         socket.soTimeout = 3_000
         val hostLine = host?.let { "Host: $it\r\n" }.orEmpty()
-        socket.getOutputStream().apply { write("$method $path HTTP/1.1\r\n${hostLine}\r\n".encodeToByteArray()); flush() }
+        val extraLines = extra.joinToString("") { "$it\r\n" }
+        socket.getOutputStream().apply { write("$method $path HTTP/1.1\r\n${hostLine}${extraLines}\r\n".encodeToByteArray()); flush() }
         val input = socket.getInputStream().buffered()
         val head = readHead(input).split("\r\n")
         val status = head.first().split(' ')[1].toInt()
@@ -300,21 +301,31 @@ class MjpegServerTest {
 
     @Test
     fun `drops frames for a viewer that does not read, instead of buffering them`() = runBlocking {
-        val socket = Socket(InetAddress.getLoopbackAddress(), server.port)
-        open += socket
-        socket.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n\r\n".encodeToByteArray()); flush() }
-        until { server.viewers() == 1 }
-        // Never reads: the kernel buffers fill, then the server's queue would grow.
-        val frame = jpeg(512 * 1024, 9)
-        val sent = 200 // 100 MiB offered in total
-        repeat(sent) { i ->
-            feed.emit(frame)
-            if (i % 10 == 0) delay(1)
+        // A small queue bound (64 KiB) so the assertion is tight: once the kernel buffers are full,
+        // at most the queue bound plus one part is ever held for the stalled viewer.
+        val small = LoopbackMjpegServerStarter({ PLACEHOLDER }, logger, clock = { t }, ticker = ManualTicker(), maxQueuedBytes = 64L * 1024).start(feed, 0)
+        try {
+            val socket = Socket(InetAddress.getLoopbackAddress(), small.port)
+            open += socket
+            socket.receiveBufferSize = 64 * 1024
+            socket.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: 127.0.0.1:${small.port}\r\n\r\n".encodeToByteArray()); flush() }
+            until { small.viewers() == 1 }
+            // Never reads: the kernel buffers fill, then the server's queue would grow.
+            val frame = jpeg(512 * 1024, 9)
+            val sent = 200 // 100 MiB offered in total
+            repeat(sent) { i ->
+                feed.emit(frame)
+                if (i % 10 == 0) delay(1)
+            }
+            val dropped = small.droppedFrames()
+            // Written + queued: what the kernel took (send + receive buffers, a few MiB at most) and one
+            // more part over the 64 KiB bound. A queue that grew 10x too far would blow past this.
+            val kept = sent - dropped
+            assertTrue(kept * frame.size <= 12L * 1024 * 1024, "bounded ($kept of $sent frames written or queued)")
+            assertTrue(dropped >= sent - 24, "all but a handful dropped ($dropped/$sent)")
+        } finally {
+            small.close()
         }
-        val dropped = server.droppedFrames()
-        assertTrue(dropped > sent / 2, "most frames dropped for the stalled viewer ($dropped/$sent)")
-        // What was not dropped is bounded: about the 1 MiB queue limit plus one frame, plus kernel buffers.
-        assertTrue((sent - dropped) * frame.size < 40L * 1024 * 1024, "bounded (${sent - dropped} frames written)")
     }
 
     // ---- beyond the reference: robustness and the edges ----
@@ -332,6 +343,126 @@ class MjpegServerTest {
             assertEquals(-1, runCatching { socket.getInputStream().read() }.getOrDefault(-1))
         }
         assertEquals(200, request("/webcam").status)
+    }
+
+    @Test
+    fun `a client that drips its request head is dropped at the total deadline`() = runBlocking {
+        val quick = LoopbackMjpegServerStarter({ PLACEHOLDER }, logger, clock = { t }, ticker = ManualTicker(), headTimeoutMs = 600).start(feed, 0)
+        try {
+            Socket(InetAddress.getLoopbackAddress(), quick.port).use { socket ->
+                socket.soTimeout = 5_000
+                val out = socket.getOutputStream()
+                val started = System.nanoTime()
+                // One byte every 100 ms: each read alone is well inside the timeout, the head never ends.
+                // Writes start failing once the server has hung up (reset after the first write past it).
+                var failedAtMs = -1L
+                for (i in 0 until 60) {
+                    val ok = runCatching { out.write('G'.code); out.flush() }.isSuccess
+                    if (!ok) {
+                        failedAtMs = (System.nanoTime() - started) / 1_000_000
+                        break
+                    }
+                    Thread.sleep(100)
+                }
+                assertTrue(failedAtMs in 500..3_000, "dropped near the 600 ms deadline (writes failed at $failedAtMs ms)")
+            }
+            // The server still answers others.
+            Socket(InetAddress.getLoopbackAddress(), quick.port).use { socket ->
+                socket.soTimeout = 3_000
+                socket.getOutputStream().apply { write("GET /webcam HTTP/1.1\r\nHost: localhost\r\n\r\n".encodeToByteArray()); flush() }
+                assertTrue(readHead(socket.getInputStream().buffered()).startsWith("HTTP/1.1 200"))
+            }
+        } finally {
+            quick.close()
+        }
+    }
+
+    @Test
+    fun `at most 8 connections may wait for their head - more are closed at once`() = runBlocking {
+        val idle = (1..MjpegHttp.MAX_PENDING_HEADS).map {
+            Socket(InetAddress.getLoopbackAddress(), server.port).also { s -> open += s }
+        }
+        // Give the accept loop time to take all eight.
+        delay(200)
+        Socket(InetAddress.getLoopbackAddress(), server.port).use { extra ->
+            extra.soTimeout = 3_000
+            assertEquals(-1, runCatching { extra.getInputStream().read() }.getOrDefault(-1), "the ninth waiting connection is refused")
+        }
+        // A waiting connection that sends its head frees its slot; a real request then gets through.
+        idle.first().getOutputStream().apply { write("GET /webcam HTTP/1.1\r\nHost: localhost\r\n\r\n".encodeToByteArray()); flush() }
+        idle.first().soTimeout = 3_000
+        assertTrue(readHead(idle.first().getInputStream().buffered()).startsWith("HTTP/1.1 200"))
+        until { runCatching { request("/webcam").status }.getOrNull() == 200 }
+        idle.forEach { it.close() }
+    }
+
+    @Test
+    fun `a web page from another site can't take a viewer slot - 403 on the stream`() {
+        val port = server.port
+        for (extra in listOf(
+            listOf("Sec-Fetch-Site: cross-site"),
+            listOf("Sec-Fetch-Site: same-site"),
+            listOf("Origin: https://evil.example"),
+            listOf("Origin: null"),
+            listOf("Origin: http://127.0.0.1:${port + 1}"),
+        )) {
+            val res = request("/webcam.mjpg", extra = extra)
+            assertEquals(403, res.status, extra.toString())
+            res.body()
+        }
+        assertEquals(0, feed.consumers(LocalCameraConsumer.Viewer), "a refused request is not demand")
+        // Our own page (same-origin), an address typed or pasted into OBS (none) and plain clients pass.
+        for (extra in listOf(
+            listOf("Sec-Fetch-Site: same-origin", "Origin: http://127.0.0.1:$port"),
+            listOf("Sec-Fetch-Site: none"),
+            listOf("Origin: http://localhost:$port"),
+            emptyList(),
+        )) {
+            val res = request("/webcam.mjpg", extra = extra)
+            assertEquals(200, res.status, extra.toString())
+            res.socket.close()
+        }
+        // The page itself may be opened from anywhere (it is the stream that is demand).
+        val page = request("/webcam", extra = listOf("Sec-Fetch-Site: cross-site"))
+        assertEquals(200, page.status)
+        page.body()
+        assertTrue(isCrossSiteRequest(mapOf("sec-fetch-site" to "Cross-Site"), port))
+        assertFalse(isCrossSiteRequest(emptyMap(), port))
+    }
+
+    @Test
+    fun `connections racing close are all closed - none survives the server`() = runBlocking {
+        repeat(20) {
+            val racing = starter().start(feed, 0)
+            val port = racing.port
+            val clients = CopyOnWriteArrayList<Socket>()
+            val connector = Thread {
+                repeat(10) {
+                    runCatching {
+                        Socket(InetAddress.getLoopbackAddress(), port).also { s ->
+                            clients += s
+                            s.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: localhost\r\n\r\n".encodeToByteArray()); flush() }
+                        }
+                    }
+                }
+            }.apply { start() }
+            delay(1)
+            racing.close()
+            connector.join(3_000)
+            for (client in clients) {
+                client.soTimeout = 3_000
+                // Whatever the server got to send (headers, a placeholder part), it then hung up.
+                val ended = runCatching {
+                    val input = client.getInputStream()
+                    val sink = ByteArray(64 * 1024)
+                    while (input.read(sink) >= 0) Unit
+                }
+                assertTrue(ended.isSuccess || ended.exceptionOrNull() !is java.net.SocketTimeoutException, "a connection outlived close()")
+                client.close()
+            }
+            assertEquals(0, racing.viewers())
+        }
+        assertEquals(0, feed.consumers(LocalCameraConsumer.Viewer), "no demand left behind")
     }
 
     @Test

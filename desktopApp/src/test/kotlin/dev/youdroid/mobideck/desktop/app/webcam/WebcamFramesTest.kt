@@ -1,5 +1,7 @@
 package dev.youdroid.mobideck.desktop.app.webcam
 
+import androidx.compose.ui.graphics.asSkiaBitmap
+import dev.youdroid.mobideck.desktop.server.camera.MjpegHttp
 import dev.youdroid.mobideck.desktop.server.fakes.FakeWebcamApi
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -8,6 +10,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 
@@ -93,7 +98,7 @@ class WebcamFramesTest {
     @Test
     fun `a window opened mid-stream shows the latest frame at once`() = runTest {
         val api = FakeWebcamApi().apply { emit(jpeg(7)) }
-        val frames = WebcamFrames(api, backgroundScope, decode = { it[2].toInt() }, decodeContext = StandardTestDispatcher(testScheduler))
+        val frames = WebcamFrames(api, backgroundScope, decode = { it[2].toInt() }, decodeContext = StandardTestDispatcher(testScheduler), clock = { 1_000L })
         frames.start()
         testScheduler.runCurrent()
         assertEquals(7, frames.frame.value)
@@ -137,6 +142,95 @@ class WebcamFramesTest {
         api.emit(jpeg(2))
         testScheduler.runCurrent()
         assertEquals(2, frames.frame.value)
+    }
+
+    @Test
+    fun `a window opened after the phone stalled does not show the old frame`() = runTest {
+        val api = FakeWebcamApi().apply { emit(jpeg(7)) } // arrived at 0
+        val frames = WebcamFrames(api, backgroundScope, decode = { it[2].toInt() }, decodeContext = StandardTestDispatcher(testScheduler), clock = { MjpegHttp.STALE_FRAME_MS + 1 })
+        frames.start()
+        testScheduler.runCurrent()
+        assertNull(frames.frame.value)
+    }
+
+    @Test
+    fun `a frame is forgotten when no newer one arrives within the stale time - the window waits again`() = runTest {
+        val api = FakeWebcamApi()
+        val frames = WebcamFrames(api, backgroundScope, decode = { it[2].toInt() }, decodeContext = StandardTestDispatcher(testScheduler))
+        frames.start()
+        api.emit(jpeg(1))
+        testScheduler.runCurrent()
+        testScheduler.advanceTimeBy(MjpegHttp.STALE_FRAME_MS - 100)
+        api.emit(jpeg(2)) // still flowing: the timer starts over
+        testScheduler.runCurrent()
+        testScheduler.advanceTimeBy(MjpegHttp.STALE_FRAME_MS - 100)
+        testScheduler.runCurrent()
+        assertEquals(2, frames.frame.value)
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertNull(frames.frame.value, "stalled for over 1.5 s")
+        api.emit(jpeg(3)) // the phone resumes
+        testScheduler.runCurrent()
+        assertEquals(3, frames.frame.value)
+    }
+
+    @Test
+    fun `clear during a decode in flight never brings the old frame back`() {
+        val api = FakeWebcamApi()
+        val executor = Executors.newSingleThreadExecutor()
+        val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+        val decoding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        try {
+            val frames = WebcamFrames(api, scope, decode = { bytes ->
+                val tag = bytes[2].toInt()
+                if (tag == 1) {
+                    decoding.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+                tag
+            })
+            frames.start()
+            api.emit(jpeg(1))
+            assertTrue(decoding.await(5, TimeUnit.SECONDS))
+            api.emit(jpeg(2)) // pending behind the running decode
+            frames.clear() // the phone stopped
+            release.countDown()
+            // Let the decoder finish frame 1 and see whether it publishes (or decodes frame 2).
+            scope.launch { finished.countDown() }
+            assertTrue(finished.await(5, TimeUnit.SECONDS))
+            Thread.sleep(50)
+            assertNull(frames.frame.value, "neither the in-flight decode nor the frame queued before clear shows")
+            api.emit(jpeg(3)) // a new stream
+            val until = System.nanoTime() + 5_000_000_000
+            while (frames.frame.value == null && System.nanoTime() < until) Thread.sleep(5)
+            assertEquals(3, frames.frame.value)
+            frames.stop()
+        } finally {
+            scope.cancel()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `the window's decoder reuses two native bitmaps instead of allocating one per frame`() {
+        val decoder = ReusingJpegDecoder()
+        val jpeg = TestJpegs.card(64, 36)
+        val first = assertNotNull(decoder.decode(jpeg))
+        val second = assertNotNull(decoder.decode(jpeg))
+        val third = assertNotNull(decoder.decode(jpeg))
+        assertNotSame(first.asSkiaBitmap(), second.asSkiaBitmap(), "two buffers: the one on screen is never written")
+        assertSame(first.asSkiaBitmap(), third.asSkiaBitmap(), "then the first is reused")
+        assertEquals(64 to 36, third.width to third.height)
+        // The decoded pixels are the picture, not an empty buffer.
+        val pixels = IntArray(64 * 36)
+        third.readPixels(pixels)
+        assertTrue(pixels.any { it != 0 })
+        // A new size gets new buffers; garbage is refused and does not disturb the rotation.
+        val bigger = assertNotNull(decoder.decode(TestJpegs.card(128, 72)))
+        assertEquals(128 to 72, bigger.width to bigger.height)
+        assertNull(decoder.decode(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)))
     }
 
     @Test

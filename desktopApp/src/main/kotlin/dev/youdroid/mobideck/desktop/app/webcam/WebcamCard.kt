@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import dev.youdroid.mobideck.designsystem.component.DeckButton
 import dev.youdroid.mobideck.designsystem.component.DeckButtonVariant
 import dev.youdroid.mobideck.designsystem.component.DeckSurface
@@ -144,11 +145,14 @@ private fun StreamUrl(url: String, onCopy: () -> Unit) {
 @Composable
 private fun HowTo(open: Boolean, onToggle: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(DeckTheme.spacing.xs)) {
+        // A disclosure (the reference's <details>): the chevron points down while open, and the
+        // open/closed state is announced to screen readers.
         DeckButton(
             "Use in Zoom/Meet with OBS",
             onClick = onToggle,
+            modifier = Modifier.semantics { stateDescription = if (open) HOW_TO_EXPANDED else HOW_TO_COLLAPSED },
             variant = DeckButtonVariant.Ghost,
-            leadingIcon = DeckIcons.ChevronRight,
+            leadingIcon = if (open) DeckIcons.ChevronDown else DeckIcons.ChevronRight,
         )
         if (open) {
             HOW_TO_STEPS.forEachIndexed { index, step ->
@@ -162,6 +166,9 @@ private fun HowTo(open: Boolean, onToggle: () -> Unit) {
         }
     }
 }
+
+internal const val HOW_TO_EXPANDED = "Expanded"
+internal const val HOW_TO_COLLAPSED = "Collapsed"
 
 internal val HOW_TO_STEPS = listOf(
     "In OBS, add a Browser Source with the URL above at 1280×720 (or a Window Capture of “MobiDeck Webcam” after opening the Webcam window).",

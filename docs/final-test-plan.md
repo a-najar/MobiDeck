@@ -76,3 +76,20 @@ and the MJPEG server on 7742; the Android emulator's virtual camera streamed to 
 fake extension and in `/webcam.mjpg`, an extension demand of 640×360@15 reached the phone, the
 placeholder after Stop, 403 / 503); the iOS simulator paired and opened Webcam mode. The Webcam card
 and window content are headless renders (`desktopApp/build/screens/webcam-*.png`).
+
+### Phase 5 — review fixes
+
+- [ ] **The "MobiDeck Webcam" window over a long call** (D32): open it with the phone streaming
+      1280×720@30 for 30 minutes; the app's memory (Activity Monitor) stays flat, no torn or
+      flickering frames. Pause the phone's camera (e.g. take a call on it) without leaving Webcam
+      mode: within ~1.5 s the window shows "Waiting for the phone…" instead of a frozen picture.
+- [ ] **OBS Browser Source still works with the cross-site refusal**: the Browser Source on
+      `http://127.0.0.1:7720/webcam` and on `http://127.0.0.1:7720/webcam.mjpg` both show video; a
+      web page on another site embedding `<img src="http://127.0.0.1:7720/webcam.mjpg">` gets
+      nothing and the Webcam card's "Stream viewers" stays 0.
+- [ ] **VoiceOver on the Webcam card**: "Use in Zoom/Meet with OBS" is announced with Collapsed /
+      Expanded and changes when activated.
+
+Covered without permissions: the MJPEG server's head deadline, pending-connection cap, cross-site
+403 and close racing accepts on ephemeral ports; the window's staleness, clear vs. decode and
+bitmap reuse in unit tests; the e2e re-check on the Android emulator (`build/desktop-p5-final-*`).

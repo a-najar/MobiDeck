@@ -37,6 +37,7 @@ class WebcamViewModelTest {
             scope = scope,
             decode = { bitmap },
             decodeContext = UnconfinedTestDispatcher(testScheduler),
+            clock = { testScheduler.currentTime },
         )
     }
 
@@ -158,6 +159,21 @@ class WebcamViewModelTest {
 
         api.status.value = null
         assertEquals(WebcamWindowState(waiting = CAMERA_OFF), vm.window.value)
+    }
+
+    @Test
+    fun `a phone that stalls without stopping - the window waits instead of freezing on the last picture`() = runTest {
+        val api = FakeWebcamApi(status = streaming)
+        val vm = viewModel(api)
+        vm.onIntent(WebcamIntent.OpenWindow)
+        api.emit(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
+        assertSame(bitmap, vm.window.value.frame)
+        advanceTimeBy(1_000)
+        assertSame(bitmap, vm.window.value.frame, "still fresh")
+        advanceTimeBy(600)
+        assertEquals(WebcamWindowState(waiting = WAITING_FOR_PHONE), vm.window.value, "over 1.5 s without a frame")
+        api.emit(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
+        assertSame(bitmap, vm.window.value.frame, "frames again: shown again")
     }
 
     @Test

@@ -107,10 +107,22 @@ after fixing TLS on the resolve connection). Android emulator not re-run for thi
   and the Android emulator (clipboard, a 2 MB file, cancel, history) and the iOS simulator
   (clipboard); gates: server 826, app 235, `npm test` 915, phone suites green.
   Checks that need macOS permissions: `docs/final-test-plan.md`.
-- **Next: phase 5** (camera / OBS: Camera Extension loopback 7719, MJPEG 7720, Webcam window) —
-  2–3 days; then phases 6–7 (packaging, Windows), roughly 2–3 weeks in all before Electron retires.
+- **Phase 5 done (2026-12-03)** on `feat/mobideck-desktop-p5`: v1.5 webcam in the Kotlin companion
+  (the `camera` feature, `cameraStatus` / `cameraDemand` and JPEG frames next to the relay's MDX1
+  frames, the camera service with demand as the union of the extension, the window and stream
+  viewers, the loopback link to the Camera Extension on 7719 with golden framing vectors shared with
+  Node, the MJPEG server for OBS on 7720 with the placeholder, the Webcam card on Status and the
+  "MobiDeck Webcam" window). Two reviews' fixes applied (MJPEG head deadline, connection cap and own
+  thread pool, close racing an accept, cross-site stream requests refused, streamer / service
+  ordering, failed-start cleanup, reused native bitmaps in the window, a stalled phone no longer
+  freezes the window, clear vs. decode race, disclosure semantics). Checked with the harness (fake
+  extension + MJPEG on dev ports) and the Android emulator's camera, the iOS simulator up to Webcam
+  mode; gates: `:desktop:server:test` 910, `:desktopApp:test` 284, shared and phone suites green, `npm test` 933. Checks that need the user's Mac: `docs/final-test-plan.md` (D29).
+- **Next: phase 6** (packaging: jpackage DMG, hardened runtime + notarization, Camera Extension
+  embedding, login item, beta side by side, then the switch to 7710) — 3–5 days; then phase 7
+  (Windows), roughly 1½–2½ weeks in all before Electron retires.
   Checklist: "Remaining to retire Electron" in the plan; open follow-ups D2, D7, D8, D10, D11,
-  D13–D27 there (D16, D17, D19, D22, D27 block the switch).
+  D13–D32 there (D16, D17, D19, D22, D27, D29, D32 block the switch).
 
 ## Risks
 - Apple review of a local-network remote-control app: be explicit about the companion and LAN use.

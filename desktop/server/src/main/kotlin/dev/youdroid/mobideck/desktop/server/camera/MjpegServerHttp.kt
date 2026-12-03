@@ -31,14 +31,29 @@ object MjpegHttp {
     /** The request line + headers may not exceed this (anything larger: the connection is dropped). */
     const val MAX_REQUEST_HEAD_BYTES = 16 * 1024
 
-    /** A client must send its request head within this time. */
+    /** A client must send its whole request head within this time (a total deadline, like Node's `headersTimeout`). */
     const val REQUEST_HEAD_TIMEOUT_MS = 10_000
+
+    /** At most this many connections may be waiting for their request head; more are closed at once. */
+    const val MAX_PENDING_HEADS = 8
 }
 
 /** Host header values that can only come from this machine (DNS-rebinding guard). */
 fun isLoopbackHost(host: String?, port: Int): Boolean {
     val value = host?.trim()?.lowercase() ?: return false
     return listOf(CameraPorts.LOOPBACK_HOST, "localhost").any { value == it || value == "$it:$port" }
+}
+
+/**
+ * A request a browser marks as coming from another site: `Sec-Fetch-Site` `cross-site` / `same-site`,
+ * or an `Origin` other than this server's. Same-origin (our page), `none` (typed into the address
+ * bar or an OBS Browser Source URL) and clients that send neither header (OBS, ffmpeg, curl) pass.
+ */
+fun isCrossSiteRequest(headers: Map<String, String>, port: Int): Boolean {
+    val site = headers["sec-fetch-site"]?.trim()?.lowercase()
+    if (site == "cross-site" || site == "same-site") return true
+    val origin = headers["origin"]?.trim()?.lowercase() ?: return false
+    return origin !in listOf(CameraPorts.LOOPBACK_HOST, "localhost").map { "http://$it:$port" }
 }
 
 /** The OBS Browser Source page: black, the stream letterboxed, a strict CSP with the style's hash. */

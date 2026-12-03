@@ -1,6 +1,8 @@
 package dev.youdroid.mobideck.desktop.app.webcam
 
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.youdroid.mobideck.desktop.server.Clock
+import dev.youdroid.mobideck.desktop.server.SystemClock
 import dev.youdroid.mobideck.desktop.server.camera.WebcamApi
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -57,15 +59,18 @@ sealed interface WebcamIntent {
  * The Webcam card and the "MobiDeck Webcam" window (app/renderer/webcam.ts + the window parts of
  * app/main.ts) over [WebcamApi]. An open window is camera demand ([WebcamApi.setWindowOpen]), re-sent
  * when the camera comes back (the server restarted) while the window stays open, as main.ts does on
- * a new companion. Frames are decoded by [WebcamFrames] off the UI thread, only while the window is up.
+ * a new companion. Frames are decoded by [WebcamFrames] off the UI thread, only while the window is up;
+ * a phone that stops sending without saying so (over 1.5 s without a frame) shows the waiting state
+ * again rather than a frozen picture.
  */
 class WebcamViewModel(
     private val api: WebcamApi,
     private val copyText: suspend (String) -> Boolean,
     private val scope: CoroutineScope,
-    decode: (ByteArray) -> ImageBitmap? = ::decodeJpeg,
+    decode: (ByteArray) -> ImageBitmap? = ReusingJpegDecoder()::decode,
     decodeContext: CoroutineContext = Dispatchers.Default,
     private val messageMs: Long = MESSAGE_MS,
+    clock: Clock = SystemClock,
 ) {
     private data class Local(
         val message: String? = null,
@@ -76,7 +81,7 @@ class WebcamViewModel(
 
     private val local = MutableStateFlow(Local())
     private var messageJob: Job? = null
-    private val frames = WebcamFrames(api, scope, decode, decodeContext)
+    private val frames = WebcamFrames(api, scope, decode, decodeContext, clock)
 
     val state: StateFlow<WebcamUiState> = combine(api.status, local) { status, local ->
         WebcamUiState(webcamView(status), local.message, local.howToOpen, local.windowShown, local.focusRequests)
