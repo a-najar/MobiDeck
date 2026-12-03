@@ -68,6 +68,8 @@ tasks.test {
     environment("MOBIDECK_HOME", testHome.absolutePath)
     // SERVER-CORE: the validator is checked against the golden client→server fixtures.
     systemProperty("mobideck.fixtures", rootProject.file("protocol/fixtures").absolutePath)
+    // Phase 4: no test may reach the real (AWT) clipboard or open a window.
+    systemProperty("java.awt.headless", "true")
 }
 
 // SERVER-CORE: first-run profile.json is the Electron companion's example, bundled at build time
@@ -86,4 +88,5 @@ tasks.register<JavaExec>("e2eHarness") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("dev.youdroid.mobideck.desktop.server.dev.E2eHarnessKt")
     standardInput = System.`in`
+    systemProperty("java.awt.headless", "true")
 }
