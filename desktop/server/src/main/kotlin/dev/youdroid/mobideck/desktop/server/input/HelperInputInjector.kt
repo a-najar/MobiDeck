@@ -6,6 +6,7 @@ import dev.youdroid.mobideck.desktop.server.actions.ActionFailures
 import dev.youdroid.mobideck.desktop.server.actions.HelperScripts
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder
+import dev.youdroid.mobideck.desktop.server.windows.WindowsInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -50,7 +51,7 @@ fun helperSpawnSpec(platform: Platform, dryRun: Boolean): SpawnSpec {
     return if (platform == Platform.Mac) {
         SpawnSpec("/usr/bin/osascript", listOf("-l", "JavaScript", "-e", HelperScripts.MAC_INPUT_HELPER_JXA), env)
     } else {
-        SpawnSpec("powershell.exe", listOf("-NoProfile", "-NonInteractive", "-Command", HelperScripts.WINDOWS_INPUT_HELPER_PS), env)
+        WindowsInput.spawnSpec(dryRun)
     }
 }
 

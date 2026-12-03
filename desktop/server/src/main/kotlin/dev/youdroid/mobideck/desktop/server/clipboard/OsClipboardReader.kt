@@ -2,6 +2,8 @@ package dev.youdroid.mobideck.desktop.server.clipboard
 
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.windows.WindowsClipboardReader
+import dev.youdroid.mobideck.desktop.server.windows.WindowsScripts
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -144,22 +146,8 @@ function run() {
   return JSON.stringify({ changeCount: count, text: text });
 }"""
 
-    val WINDOWS_CLIPBOARD_SCRIPT: String = listOf(
-        "\$ErrorActionPreference = 'Stop'",
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-        "Add-Type -AssemblyName System.Windows.Forms",
-        "\$d = [System.Windows.Forms.Clipboard]::GetDataObject()",
-        "\$r = @{}",
-        "\$hidden = @(${WINDOWS_CONCEALED_FORMATS.joinToString(", ") { "'$it'" }})",
-        "if (\$d -ne \$null) {",
-        "  if (@(\$hidden | Where-Object { \$d.GetDataPresent(\$_) }).Count -gt 0) { \$r.concealed = \$true }",
-        "  elseif (\$d.GetDataPresent([System.Windows.Forms.DataFormats]::UnicodeText)) {",
-        "    \$t = [string]\$d.GetData([System.Windows.Forms.DataFormats]::UnicodeText)",
-        "    if (\$t.Length -gt [int]\$env:MD_MAX) { \$r.tooLong = \$true } else { \$r.text = \$t }",
-        "  }",
-        "}",
-        "ConvertTo-Json -Compress \$r",
-    ).joinToString("\n")
+    /** os-reader.ts `WINDOWS_CLIPBOARD_SCRIPT` (the resource; started by [WindowsClipboardReader]). */
+    val WINDOWS_CLIPBOARD_SCRIPT: String get() = WindowsScripts.CLIPBOARD.source
 
     /** os-reader.ts `clipboardCommand`; null on a platform without a reader. */
     fun clipboardCommand(platform: Platform, since: Long?): Command? = when (platform) {
@@ -168,11 +156,7 @@ function run() {
             listOf("-l", "JavaScript", "-e", MAC_CLIPBOARD_JXA),
             mapOf("MD_MAX" to ClipboardHistoryRules.MAX_CLIP_TEXT.toString(), "MD_SINCE" to (since?.toString() ?: "")),
         )
-        Platform.Windows -> Command(
-            "powershell.exe",
-            listOf("-NoProfile", "-NonInteractive", "-STA", "-Command", WINDOWS_CLIPBOARD_SCRIPT),
-            mapOf("MD_MAX" to ClipboardHistoryRules.MAX_CLIP_TEXT.toString()),
-        )
+        Platform.Windows -> WindowsClipboardReader.command(ClipboardHistoryRules.MAX_CLIP_TEXT)
         Platform.Unsupported -> null
     }
 

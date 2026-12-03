@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.input
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import dev.youdroid.mobideck.desktop.server.actions.HelperScripts
 import dev.youdroid.mobideck.desktop.server.actions.HotkeyKeys
 import dev.youdroid.mobideck.desktop.server.actions.Platform
@@ -99,7 +100,7 @@ class InputCommandsTest {
     fun `windows helper is the constant PowerShell script whose SendInput is skipped in dry run`() {
         val spec = helperSpawnSpec(Platform.Windows, dryRun = true)
         assertEquals("powershell.exe", spec.file)
-        assertEquals(HelperScripts.WINDOWS_INPUT_HELPER_PS, spec.args.last())
+        assertEquals(HelperScripts.WINDOWS_INPUT_HELPER_PS, PowerShell.scriptOf(dev.youdroid.mobideck.desktop.server.actions.Command(spec.file, spec.args)))
         assertEquals(mapOf("MD_INPUT_DRY_RUN" to "1"), spec.env)
         assertTrue(Regex("if \\(Dry\\) return true;\\s*return SendInput").containsMatchIn(HelperScripts.WINDOWS_INPUT_HELPER_PS))
         assertEquals(1, Regex("SendInput\\(1").findAll(HelperScripts.WINDOWS_INPUT_HELPER_PS).count())

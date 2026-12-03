@@ -1,5 +1,6 @@
 package dev.youdroid.mobideck.desktop.server.images
 
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import dev.youdroid.mobideck.desktop.server.actions.Platform
 import dev.youdroid.mobideck.desktop.server.actions.ProcessOutcome
 import java.nio.file.Paths
@@ -73,10 +74,10 @@ class PngAndCommandsTest {
     fun `windows - constant PowerShell scripts, values only in env`() {
         val app = imageCommands(ImageSource.App(evil), Platform.Windows, work)!!.commands.single()
         assertEquals("powershell.exe", app.file)
-        assertEquals(WINDOWS_APP_ICON_SCRIPT, app.args.last())
+        assertEquals(WINDOWS_APP_ICON_SCRIPT, PowerShell.scriptOf(app))
         assertEquals(mapOf("MD_APP" to evil, "MD_OUT" to "/tmp/w/image.png"), app.env)
         val file = imageCommands(ImageSource.File(evil), Platform.Windows, work)!!.commands.single()
-        assertEquals(WINDOWS_FILE_SCRIPT, file.args.last())
+        assertEquals(WINDOWS_FILE_SCRIPT, PowerShell.scriptOf(file))
         assertEquals(mapOf("MD_IN" to evil, "MD_OUT" to "/tmp/w/image.png"), file.env)
         for (script in listOf(WINDOWS_APP_ICON_SCRIPT, WINDOWS_FILE_SCRIPT)) {
             assertTrue(script.contains("\$env:MD_OUT"))

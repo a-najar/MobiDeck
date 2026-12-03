@@ -126,7 +126,8 @@ class ReferenceActionCatalogTest {
         val windows = assertNotNull(lock.action?.get("windows") as? JsonObject)
         assertEquals("shell", (windows["type"] as JsonPrimitive).content)
         val commands = assertIs<BuildResult.Ok>(ReferenceCommandBuilder().build(lock.action!!, Platform.Windows)).commands
-        assertEquals("rundll32.exe 'user32.dll,LockWorkStation'", commands[0].args.last())
+        // Phase 7: PowerShell runs the shell command as -EncodedCommand; the decoded script is the reference's.
+        assertEquals("rundll32.exe 'user32.dll,LockWorkStation'", dev.youdroid.mobideck.desktop.server.windows.PowerShell.scriptOf(commands[0]))
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.youdroid.mobideck.desktop.server.actions
 import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder.Companion.NOT_AVAILABLE
 import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder.Companion.UNSUPPORTED_PLATFORM
 import dev.youdroid.mobideck.desktop.server.actions.ReferenceCommandBuilder.Companion.escapeSendKeysText
+import dev.youdroid.mobideck.desktop.server.windows.PowerShell
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,11 +31,15 @@ class ReferenceCommandBuilderTest {
         return command.args.filterIndexed { i, _ -> i % 2 == 1 }.joinToString("\n")
     }
 
+    /**
+     * Phase 7: the reference passes `-NoProfile -NonInteractive -Command <script>`; the Kotlin companion
+     * passes the same script as `-EncodedCommand` (see windows/PowerShell.kt), so this decodes it and
+     * the ported cases compare the script text, as the TS helper does.
+     */
     private fun powershellScript(command: Command): String {
         assertEquals("powershell.exe", command.file)
-        assertEquals(listOf("-NoProfile", "-NonInteractive", "-Command"), command.args.take(3))
-        assertEquals(4, command.args.size)
-        return command.args[3]
+        assertEquals(PowerShell.FLAGS + PowerShell.ENCODED_COMMAND_FLAG, command.args.dropLast(1))
+        return PowerShell.scriptOf(command) ?: fail("not a PowerShell command: $command")
     }
 
     private fun unavailable(result: BuildResult): String = (result as? BuildResult.Unavailable)?.message ?: fail("expected unavailable, got $result")
@@ -173,6 +178,24 @@ class ReferenceCommandBuilderTest {
     @Test
     fun `windows shell runs through PowerShell`() {
         assertEquals("Get-Date", powershellScript(only(build(Action.Shell("Get-Date"), Platform.Windows))))
+    }
+
+    @Test
+    fun `windows scripts are the reference constants and the text travels whole, quotes and Unicode included`() {
+        assertEquals(
+            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait(\$env:MD_KEYS)",
+            powershellScript(only(build(Action.Text("x"), Platform.Windows))),
+        )
+        val text = "say \"hi\" — 'ok' 👍🏽 é\n"
+        val c = only(build(Action.Text(text), Platform.Windows))
+        assertEquals(mapOf("MD_KEYS" to "say \"hi\" — 'ok' 👍🏽 é{ENTER}"), c.env)
+        assertTrue(c.args.none { '"' in it || ' ' in it }, "no argv entry for Java to re-quote on Windows")
+    }
+
+    @Test
+    fun `windows multi without delay steps behaves exactly as before (v14-actions)`() {
+        val multi = Action.Multi(listOf(Action.Text("a"), Action.Text("b")), delayMs = 100)
+        assertEquals(listOf(0L, 100L), commands(build(multi, Platform.Windows)).map { it.delayBeforeMs })
     }
 
     // ---- variants, multi and platforms ----

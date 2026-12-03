@@ -171,11 +171,11 @@ while (-not ${POWERSHELL_PARENT_GONE}) {
   Start-Sleep -Milliseconds ${LEVELS_POLL_S * 1000};
 }`;
 
-const WINDOWS_SET_VOLUME = `$ErrorActionPreference = 'Stop';
+export const WINDOWS_SET_VOLUME = `$ErrorActionPreference = 'Stop';
 ${WINDOWS_AUDIO_TYPE}
 [MdAudio]::Set([float]::Parse($env:MD_VALUE, [Globalization.CultureInfo]::InvariantCulture))`;
 
-const WINDOWS_SET_BRIGHTNESS = `$ErrorActionPreference = 'Stop';
+export const WINDOWS_SET_BRIGHTNESS = `$ErrorActionPreference = 'Stop';
 $m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Select-Object -First 1;
 Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte][int]$env:MD_VALUE } | Out-Null`;
 

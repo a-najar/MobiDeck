@@ -18,6 +18,10 @@ object HelperScripts {
     val WINDOWS_INPUT_HELPER_PS: String by lazy { load("windows-input-helper.ps1") }
     val WINDOWS_MEETING_PS: String by lazy { load("windows-meeting.ps1") }
 
+    // Phase 7 (WIN-EDGES): the other Windows constants live in `windows/WindowsScripts.kt`
+    // (`mobideck/scripts/windows-*.ps1`, also checked by helper-scripts-sync.test.ts) as
+    // `PowerShellScript`s, so they can only start through `PowerShell.command` (-EncodedCommand).
+
     private fun load(name: String): String {
         val stream = requireNotNull(HelperScripts::class.java.getResourceAsStream("/mobideck/scripts/$name")) {
             "missing helper script resource $name"

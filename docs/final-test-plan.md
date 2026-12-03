@@ -269,3 +269,54 @@ start on 7712 in 0.41 s, no osascript); the embedded agent plist runs `mobideck-
 --at-login` (the helper only ever ran `--help`); the packaged launcher `--headless start --no-os` on
 7745 paired with the Android emulator by deep link and logged two presses as dry runs
 (`build/desktop-p6-final-android-packaged.png`); no osascript, sysext or login-helper process.
+
+## Needs a Windows PC (or VM)
+
+### Phase 7 — WIN-EDGES (key presses, input helper, readers and setters on Windows)
+
+Every Windows edge now starts PowerShell as `-EncodedCommand` (the reference used `-Command`), so
+these checks also prove that each reference script survives the new argv. Run the beta from the MSI
+on Windows 10 and 11 with a phone paired; nothing here needs admin rights.
+
+- [ ] **Keys**: hotkeys `ctrl+shift+escape` (Task Manager), `alt+f4`, `ctrl+/` and `ctrl+]` in an
+      editor; `win+d` and `f20` answer "Not available on this computer".
+- [ ] **Media keys**: play / pause, next, previous with Spotify and the Media Player app; volume up /
+      down / mute change the system volume (the OSD shows).
+- [ ] **Typed text** into Notepad: `say "hi" — 'ok'`, `+^%~(){}[]`, a line break and a tab, `é ü ß`,
+      `👍🏽` and CJK text arrive exactly (SendKeys); the same strings through the remote keyboard
+      (SendInput, `t <base64>`).
+- [ ] **openApp** with an exe name (`notepad`) and a Start menu `.lnk` picked in the editor (a path
+      with spaces and `&`); **openUrl** (default browser); a **shell** key (`Get-Date | Out-File …`)
+      runs as PowerShell; the catalog's Lock screen key locks.
+- [ ] **Trackpad / remote input**: move, scroll both ways, left / right / middle click and drag,
+      modifier keys (`ctrl+c`, `alt+tab`, the Windows key as `cmd` / `win`); switching remote input off
+      in Settings releases a held button; Task Manager shows one `powershell.exe` helper, gone after
+      quitting MobiDeck (also after killing it: the helper ends with its parent).
+- [ ] **Dry run** (`--dry-run`): presses and slider moves are only logged; the input helper answers
+      `ok dry` and nothing moves.
+- [ ] **Clipboard history**: copies from Notepad and a browser show up within ~2 s (Unicode intact);
+      a password copied from Bitwarden / KeePassXC / 1Password (they set
+      `ExcludeClipboardContentFromMonitorProcessing`) is never listed and `{clipboard}` stays empty for
+      it; a 3,000-char copy is skipped.
+- [ ] **Foreground app follow**: switching between Notepad, a browser and Teams changes the strip's
+      app region and the followed page; switching to the MobiDeck window keeps the previous app.
+- [ ] **Volume / brightness sliders**: the volume slider follows the system volume both ways (Core
+      Audio); brightness on a laptop panel moves both ways (WMI); on a desktop monitor without WMI
+      brightness the brightness slider stays unavailable.
+- [ ] **App list and icons**: the editor's app picker lists Start menu apps of all users and this
+      user (no uninstallers / readmes); an app key's icon appears (32×32 scaled, as the reference); a
+      picture file (`.jpg` with spaces in the path) becomes a key image.
+- [ ] **Outlook unread**: with classic Outlook running the unread live key shows the inbox count;
+      with Outlook closed it shows "Not running" and Outlook is not started. Meeting keys bring Zoom /
+      Teams forward (only when running) and send their shortcut.
+
+Covered without Windows (WIN-EDGES, macOS with `Platform.Windows` and fakes): the Windows cases of
+`build-commands.test.ts`, `meeting.test.ts`, `levels.test.ts`, `frontmost.test.ts`,
+`os-reader.test.ts`, `platform-commands.test.ts`, `commands.test.ts` / `service.test.ts` (scripts
+compared after decoding `-EncodedCommand`), and `windowsEdges` end to end over `ScriptedWindowsProcess`
+/ `FakeHelperSpawner` / `FakeLineSpawner` (`ST/windows/WindowsEdgesTest`: presses and their failures,
+dry run, remote-input stdin lines, slider monitor and setters, foreground app, clipboard polls
+including concealed copies, key pictures, Outlook unread, the Mute toggle); the resources against the
+TypeScript constants (`helper-scripts-sync.test.ts`). On the Windows CI job `WindowsRunnersTest` also
+runs its guarded check: a real `powershell.exe` gets quotes, spaces and Unicode intact through
+`-EncodedCommand`, `env` and stdin, and `-STA` gives an STA thread (read-only, prints and exits).

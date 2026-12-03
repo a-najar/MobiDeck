@@ -128,8 +128,8 @@ const WINDOWS_MEDIA_CHARS: Readonly<Record<MediaCommand, number>> = {
   mute: 173,
 };
 
-const WINDOWS_SENDKEYS_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:MD_KEYS)';
-const WINDOWS_START_APP_SCRIPT = 'Start-Process -FilePath $env:MD_APP';
+export const WINDOWS_SENDKEYS_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:MD_KEYS)';
+export const WINDOWS_START_APP_SCRIPT = 'Start-Process -FilePath $env:MD_APP';
 
 export function buildCommands(action: Action, platform: Platform): BuildResult {
   if (platform === 'unsupported') return { ok: false, message: UNSUPPORTED_PLATFORM };

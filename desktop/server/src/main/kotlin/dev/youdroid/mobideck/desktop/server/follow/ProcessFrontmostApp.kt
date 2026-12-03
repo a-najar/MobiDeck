@@ -8,6 +8,8 @@ import dev.youdroid.mobideck.desktop.server.strip.LineWatcher
 import dev.youdroid.mobideck.desktop.server.strip.RestartTimer
 import dev.youdroid.mobideck.desktop.server.strip.SystemLineSpawner
 import dev.youdroid.mobideck.desktop.server.strip.SystemRestartTimer
+import dev.youdroid.mobideck.desktop.server.windows.WindowsFrontmost
+import dev.youdroid.mobideck.desktop.server.windows.WindowsScripts
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,7 +19,7 @@ import kotlinx.serialization.json.longOrNull
 // Port of desktop-companion/src/strip/frontmost.ts:
 // macOS: one long-running `osascript -l JavaScript` loop asks NSWorkspace every ~700 ms (spinning the
 // run loop so NSWorkspace sees app switches) and prints a JSON line only when it changes.
-// Windows: one long-running PowerShell loop reads GetForegroundWindow → process (UNTESTED).
+// Windows: one long-running PowerShell loop reads GetForegroundWindow → process (windows/WindowsFrontmost.kt).
 // Scripts are constants; nothing user-supplied is ever spliced into them.
 
 object FrontmostScripts {
@@ -47,33 +49,12 @@ function run() {
   }
 }"""
 
-    val WINDOWS_FRONTMOST_SCRIPT = """${'$'}ErrorActionPreference = 'SilentlyContinue';
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class MdFg {
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-}
-'@;
-${'$'}last = '';
-while (-not ${HelperScripts.POWERSHELL_PARENT_GONE}) {
-  ${'$'}line = '';
-  ${'$'}h = [MdFg]::GetForegroundWindow();
-  if (${'$'}h -ne [IntPtr]::Zero) {
-    ${'$'}fgPid = 0; [void][MdFg]::GetWindowThreadProcessId(${'$'}h, [ref]${'$'}fgPid);
-    ${'$'}p = Get-Process -Id ${'$'}fgPid;
-    if (${'$'}p) {
-      ${'$'}desc = ${'$'}p.Description; if (-not ${'$'}desc) { ${'$'}desc = ${'$'}p.ProcessName }
-      ${'$'}line = (@{ name = ${'$'}desc; exe = ${'$'}p.ProcessName; path = ${'$'}p.Path; pid = ${'$'}p.Id } | ConvertTo-Json -Compress);
-    }
-  }
-  if (${'$'}line -and ${'$'}line -ne ${'$'}last) { ${'$'}last = ${'$'}line; [Console]::Out.WriteLine(${'$'}line); [Console]::Out.Flush() }
-  Start-Sleep -Milliseconds ${Math.round(POLL_INTERVAL_S * 1000)};
-}"""
+    /** strip/frontmost.ts `WINDOWS_FRONTMOST_SCRIPT` (the resource; started by [WindowsFrontmost]). */
+    val WINDOWS_FRONTMOST_SCRIPT: String get() = WindowsScripts.FRONTMOST.source
 
     fun frontmostCommand(platform: Platform, parentEnv: Map<String, String> = HelperScripts.parentEnv()): Command? = when (platform) {
         Platform.Mac -> Command(HelperScripts.OSASCRIPT, listOf("-l", "JavaScript", "-e", MAC_FRONTMOST_JXA))
-        Platform.Windows -> Command(HelperScripts.POWERSHELL, HelperScripts.POWERSHELL_FLAGS + WINDOWS_FRONTMOST_SCRIPT, parentEnv)
+        Platform.Windows -> WindowsFrontmost.command(parentEnv)
         Platform.Unsupported -> null
     }
 

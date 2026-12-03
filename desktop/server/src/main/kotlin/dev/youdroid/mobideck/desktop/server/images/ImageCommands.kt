@@ -2,6 +2,8 @@ package dev.youdroid.mobideck.desktop.server.images
 
 import dev.youdroid.mobideck.desktop.server.actions.Command
 import dev.youdroid.mobideck.desktop.server.actions.Platform
+import dev.youdroid.mobideck.desktop.server.windows.WindowsIcons
+import dev.youdroid.mobideck.desktop.server.windows.WindowsScripts
 import java.nio.file.Path
 
 // The exact processes that turn an image source into a PNG file. PURE: nothing runs here.
@@ -13,8 +15,6 @@ import java.nio.file.Path
 
 private const val OSASCRIPT = "/usr/bin/osascript"
 private const val SIPS = "/usr/bin/sips"
-private const val POWERSHELL = "powershell.exe"
-private val POWERSHELL_FLAGS = listOf("-NoProfile", "-NonInteractive", "-Command")
 
 /**
  * JXA: resolve an app name with NSWorkspace (or take the given .app path), ask for its icon and write
@@ -43,45 +43,11 @@ function run() {
   return '';
 }"""
 
-private const val WINDOWS_PRELUDE = "\$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing;"
+/** platform-commands.ts `WINDOWS_APP_ICON_SCRIPT` (the resource; started by [WindowsIcons]). */
+val WINDOWS_APP_ICON_SCRIPT: String get() = WindowsScripts.APP_ICON.source
 
-// Scale into a ≤256×256 bitmap (never upscaling) and save as PNG. Expects $src to be an Image.
-private val WINDOWS_SAVE_SCALED = """
-try {
-  ${'$'}scale = [Math]::Min(1.0, [Math]::Min($MAX_IMAGE_SIDE.0 / ${'$'}src.Width, $MAX_IMAGE_SIDE.0 / ${'$'}src.Height));
-  ${'$'}w = [Math]::Max(1, [int][Math]::Round(${'$'}src.Width * ${'$'}scale));
-  ${'$'}h = [Math]::Max(1, [int][Math]::Round(${'$'}src.Height * ${'$'}scale));
-  ${'$'}bmp = New-Object System.Drawing.Bitmap ${'$'}w, ${'$'}h;
-  ${'$'}g = [System.Drawing.Graphics]::FromImage(${'$'}bmp);
-  ${'$'}g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic;
-  ${'$'}g.DrawImage(${'$'}src, 0, 0, ${'$'}w, ${'$'}h);
-  ${'$'}g.Dispose();
-  ${'$'}bmp.Save(${'$'}env:MD_OUT, [System.Drawing.Imaging.ImageFormat]::Png);
-  ${'$'}bmp.Dispose();
-} finally { ${'$'}src.Dispose() }"""
-
-/**
- * Windows app icon: MD_APP is an exe path, or a name found via the "App Paths" registry keys or
- * Get-Command (PATH). ExtractAssociatedIcon only yields the 32×32 icon, as in the reference.
- */
-val WINDOWS_APP_ICON_SCRIPT = """$WINDOWS_PRELUDE
-${'$'}p = ${'$'}env:MD_APP;
-if (-not ([System.IO.Path]::IsPathRooted(${'$'}p) -and (Test-Path -LiteralPath ${'$'}p -PathType Leaf))) {
-  ${'$'}exe = if (${'$'}p.ToLower().EndsWith('.exe')) { ${'$'}p } else { ${'$'}p + '.exe' };
-  ${'$'}found = ${'$'}null;
-  foreach (${'$'}root in @('HKCU:', 'HKLM:')) {
-    ${'$'}key = Join-Path (${'$'}root + '\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths') ${'$'}exe;
-    if (-not ${'$'}found -and (Test-Path -LiteralPath ${'$'}key)) { ${'$'}found = (Get-Item -LiteralPath ${'$'}key).GetValue('') }
-  }
-  if (-not ${'$'}found) { ${'$'}found = (Get-Command -Name ${'$'}p -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
-  ${'$'}p = ${'$'}found.Trim('"');
-}
-${'$'}src = ([System.Drawing.Icon]::ExtractAssociatedIcon(${'$'}p)).ToBitmap();
-$WINDOWS_SAVE_SCALED"""
-
-val WINDOWS_FILE_SCRIPT = """$WINDOWS_PRELUDE
-${'$'}src = [System.Drawing.Image]::FromFile(${'$'}env:MD_IN);
-$WINDOWS_SAVE_SCALED"""
+/** platform-commands.ts `WINDOWS_FILE_SCRIPT` (the resource; started by [WindowsIcons]). */
+val WINDOWS_FILE_SCRIPT: String get() = WindowsScripts.IMAGE_FILE.source
 
 /** The commands of one conversion and where the final PNG ends up. */
 data class ImageCommands(val commands: List<Command>, val output: Path)
@@ -110,12 +76,7 @@ fun imageCommands(source: ImageSource, platform: Platform, workDir: Path): Image
                 )
             }
         }
-        Platform.Windows -> when (source) {
-            is ImageSource.File ->
-                ImageCommands(listOf(Command(POWERSHELL, POWERSHELL_FLAGS + WINDOWS_FILE_SCRIPT, mapOf("MD_IN" to source.path, "MD_OUT" to output.toString()))), output)
-            is ImageSource.App ->
-                ImageCommands(listOf(Command(POWERSHELL, POWERSHELL_FLAGS + WINDOWS_APP_ICON_SCRIPT, mapOf("MD_APP" to source.app, "MD_OUT" to output.toString()))), output)
-        }
+        Platform.Windows -> ImageCommands(listOf(WindowsIcons.command(source, output)), output)
         Platform.Unsupported -> null
     }
 }

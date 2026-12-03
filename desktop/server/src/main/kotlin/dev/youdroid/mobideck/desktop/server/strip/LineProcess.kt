@@ -38,8 +38,6 @@ function mdParentGone() { return ${'$'}.getppid() !== mdParent; }"""
     val POWERSHELL_PARENT_GONE = "(-not (Get-Process -Id ([int]\$env:MD_PARENT_PID) -ErrorAction SilentlyContinue))"
 
     const val OSASCRIPT = "/usr/bin/osascript"
-    const val POWERSHELL = "powershell.exe"
-    val POWERSHELL_FLAGS = listOf("-NoProfile", "-NonInteractive", "-Command")
 
     fun parentEnv(pid: Long = ProcessHandle.current().pid()): Map<String, String> = mapOf("MD_PARENT_PID" to pid.toString())
 }
