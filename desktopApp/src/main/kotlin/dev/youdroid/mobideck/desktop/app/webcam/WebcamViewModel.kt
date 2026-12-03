@@ -3,6 +3,9 @@ package dev.youdroid.mobideck.desktop.app.webcam
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.youdroid.mobideck.desktop.server.Clock
 import dev.youdroid.mobideck.desktop.server.SystemClock
+import dev.youdroid.mobideck.desktop.server.camera.NoSystemExtensionActivator
+import dev.youdroid.mobideck.desktop.server.camera.SystemExtensionActivator
+import dev.youdroid.mobideck.desktop.server.camera.SystemExtensionStatus
 import dev.youdroid.mobideck.desktop.server.camera.WebcamApi
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +36,8 @@ data class WebcamUiState(
     val windowShown: Boolean = false,
     /** Bumped by "Open webcam window" while the window is already up: bring it to the front. */
     val windowFocusRequests: Int = 0,
+    /** Phase 6: the embedded Camera Extension's install row (always present while the card is). */
+    val extension: ExtensionRowView = extensionRow(SystemExtensionStatus.Unknown),
 )
 
 /** The "MobiDeck Webcam" window's content: the newest frame, or why there is none. */
@@ -53,6 +58,12 @@ sealed interface WebcamIntent {
     data object CopyUrl : WebcamIntent
 
     data object ToggleHowTo : WebcamIntent
+
+    /** Phase 6: "Install camera" / "Try again": the activation request for the embedded extension. */
+    data object InstallExtension : WebcamIntent
+
+    /** Phase 6: "Open System Settings" while macOS waits for the user's approval. */
+    data object OpenExtensionSettings : WebcamIntent
 }
 
 /**
@@ -62,6 +73,10 @@ sealed interface WebcamIntent {
  * a new companion. Frames are decoded by [WebcamFrames] off the UI thread, only while the window is up;
  * a phone that stops sending without saying so (over 1.5 s without a frame) shows the waiting state
  * again rather than a frozen picture.
+ *
+ * Phase 6: the install row of the embedded Camera Extension over [systemExtension] (checked once at
+ * start, then every [approvalPollMs] while macOS waits for the user's approval in System Settings,
+ * which happens outside the app). The activator runs its helper off the UI thread.
  */
 class WebcamViewModel(
     private val api: WebcamApi,
@@ -71,6 +86,8 @@ class WebcamViewModel(
     decodeContext: CoroutineContext = Dispatchers.Default,
     private val messageMs: Long = MESSAGE_MS,
     clock: Clock = SystemClock,
+    private val systemExtension: SystemExtensionActivator = NoSystemExtensionActivator(),
+    private val approvalPollMs: Long = APPROVAL_POLL_MS,
 ) {
     private data class Local(
         val message: String? = null,
@@ -81,11 +98,12 @@ class WebcamViewModel(
 
     private val local = MutableStateFlow(Local())
     private var messageJob: Job? = null
+    private var approvalPoll: Job? = null
     private val frames = WebcamFrames(api, scope, decode, decodeContext, clock)
 
-    val state: StateFlow<WebcamUiState> = combine(api.status, local) { status, local ->
-        WebcamUiState(webcamView(status), local.message, local.howToOpen, local.windowShown, local.focusRequests)
-    }.stateIn(scope, SharingStarted.Eagerly, WebcamUiState(webcamView(api.status.value)))
+    val state: StateFlow<WebcamUiState> = combine(api.status, local, systemExtension.status) { status, local, ext ->
+        WebcamUiState(webcamView(status), local.message, local.howToOpen, local.windowShown, local.focusRequests, extensionRow(ext))
+    }.stateIn(scope, SharingStarted.Eagerly, WebcamUiState(webcamView(api.status.value), extension = extensionRow(systemExtension.status.value)))
 
     val window: StateFlow<WebcamWindowState> = combine(api.status, frames.frame) { status, frame ->
         when {
@@ -104,6 +122,18 @@ class WebcamViewModel(
         api.status.map { it?.streaming != null }.distinctUntilChanged()
             .onEach { streaming -> if (!streaming) frames.clear() }
             .launchIn(scope)
+        // Phase 6: where the Camera Extension is; re-checked while the user is asked to approve it.
+        scope.launch { systemExtension.refresh() }
+        systemExtension.status.map { it == SystemExtensionStatus.NeedsApproval }.distinctUntilChanged()
+            .onEach { waiting -> approvalPoll?.cancel(); approvalPoll = if (waiting) pollApproval() else null }
+            .launchIn(scope)
+    }
+
+    private fun pollApproval(): Job = scope.launch {
+        while (true) {
+            delay(approvalPollMs)
+            systemExtension.refresh()
+        }
     }
 
     fun onIntent(intent: WebcamIntent) {
@@ -112,6 +142,8 @@ class WebcamViewModel(
             WebcamIntent.WindowClosed -> closeWindow()
             WebcamIntent.CopyUrl -> copyUrl()
             WebcamIntent.ToggleHowTo -> local.update { it.copy(howToOpen = !it.howToOpen) }
+            WebcamIntent.InstallExtension -> scope.launch { systemExtension.activate() }
+            WebcamIntent.OpenExtensionSettings -> scope.launch { systemExtension.openApprovalSettings() }
         }
     }
 
@@ -150,6 +182,9 @@ class WebcamViewModel(
     companion object {
         /** webcam.ts hides its message line after 4 s. */
         const val MESSAGE_MS = 4_000L
+
+        /** How often "Needs approval" re-checks (one short helper run each). */
+        const val APPROVAL_POLL_MS = 5_000L
     }
 }
 

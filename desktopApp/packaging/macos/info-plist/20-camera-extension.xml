@@ -1,0 +1,5 @@
+    <!-- SIGNING-EXTENSION: the embedded Camera Extension (Contents/Library/SystemExtensions, see
+         scripts/mac/embed-camera-extension.sh). The extension's own Info.plist carries the text macOS
+         shows; this copy explains the host's request in the same words. -->
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>Adds the “MobiDeck Camera” so video apps can use your phone’s camera through MobiDeck.</string>

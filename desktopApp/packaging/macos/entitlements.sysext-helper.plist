@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Contents/MacOS/mobideck-sysext (helpers/SystemExtensionHelper): the process that submits the
+  OSSystemExtensionRequest for the embedded Camera Extension. A restricted entitlement: it needs a
+  Developer ID provisioning profile with the System Extension capability at
+  Contents/embedded.provisionprofile (MOBIDECK_PROVISION_PROFILE). scripts/mac/sign-app.sh applies it
+  ONLY with a signing identity AND a profile: an ad-hoc or profile-less binary carrying it is killed
+  at launch by AMFI. Without it the helper answers "unsupported" and never submits anything.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.developer.system-extension.install</key>
+    <true/>
+  </dict>
+</plist>

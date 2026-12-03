@@ -59,7 +59,7 @@ Golden fixtures: `protocol/fixtures/` (see its README) — checked by `:shared:p
 | Phase 4: `FilePicker`, `DownloadsFolder`, `Reveal` | `files` | `ScriptedFilePicker`, `TempDownloadsFolder`, `RecordingReveal` (`RelayFakes.kt`) |
 | Phase 4: `RelaySessions` + `PhoneRelayLink` (session seam), `RelayApi` (window) | `relay` | `RecordingRelaySessions`, `RecordingPhoneRelayLink`, `FakeRelayApi` (`RelayFakes.kt`) |
 | Phase 5: `CameraService` / `CameraFeed`, `CameraExtensionLink`, `MjpegServer` + `MjpegServerStarter`, `CameraEdges`, `WebcamApi` (window) | `camera` | `FakeCameraFeed`, `FakeCameraExtensionLink`, `FakeCameraExtension` (loopback TCP), `FakeWebcamApi` (`CameraFakes.kt`) |
-| Phase 6: `ReleaseChannel` (root), `LoginItem.status()` / `LoginItemStatus` (`settings`), `SystemExtensionActivator` (`camera`) | root, `settings`, `camera` | `FakeLoginItem` (`SettingsFakes.kt`), `NoSystemExtensionActivator` (main), `FakeSystemExtensionActivator` (`PackagingFakes.kt`) |
+| Phase 6: `ReleaseChannel` (root), `LoginItem.status()` / `LoginItemStatus` (`settings`), `SystemExtensionActivator` (`camera`) | root, `settings`, `camera` | `FakeLoginItem` (`SettingsFakes.kt`), `NoSystemExtensionActivator` (main), `FakeSystemExtensionActivator` (`PackagingFakes.kt`); `MacSystemExtensionActivator` (helper) over `ScriptedHelperCommand` |
 
 Changing a port signature after phase 1 starts needs the other two agents' agreement (they code
 against it in parallel); adding a member with a default is fine.
@@ -1255,6 +1255,61 @@ happens when both the Electron-era host and MobiDeck Beta carry the same extensi
 delegate). An ad-hoc build cannot activate a system extension: the card says so (Failed /
 Unsupported), never a silent no-op.
 
+#### SIGNING-EXTENSION: what was built
+
+- **Entitlements** (`PK/`): `entitlements.plist` (Developer ID) and `entitlements.adhoc.plist` (same
+  keys): `cs.allow-jit`, `cs.allow-unsigned-executable-memory` (HotSpot), `cs.disable-library-validation`
+  (native libs the JVM extracts from jars at run time; Compose's default too), `automation.apple-events`
+  (osascript), `network.server` / `network.client` (no-ops outside the sandbox, kept for a sandboxed
+  build). No `device.camera`: the companion never captures from a Mac camera. `entitlements.sysext-helper.plist`
+  = `com.apple.developer.system-extension.install`, applied to the helper only with an identity **and**
+  `MOBIDECK_PROVISION_PROFILE` (restricted: AMFI kills an ad-hoc / profile-less binary carrying it).
+- **`scripts/mac/sign-app.sh <app>`**: inside-out, hardened runtime, quiet unless codesign fails:
+  native libs inside `Contents/app/*.jar` (extracted, signed, put back — skiko, JNA; `MOBIDECK_SIGN_JARS=0`
+  skips this if an AppCDS archive must keep the jars untouched) → every Mach-O in `Contents/runtime` and
+  `Contents/app`, deepest first (executables with the entitlements) → the JRE bundle → nested
+  `Contents/Library/LoginItems/*.app` → the Camera Extension (mac-camera's entitlements with
+  `$(TeamIdentifierPrefix)` filled in; ad hoc: without the team-prefixed app group) → extra
+  `Contents/MacOS` executables (`mobideck-sysext`, identifier `<bundleId>.sysext`) → the app →
+  `codesign --verify --deep --strict`. Identity `CSC_NAME`, else ad hoc; team from `MOBIDECK_TEAM_ID`
+  or the `(TEAMID)` in `CSC_NAME`. Measured on the 134 MB skeleton: 2.6 s, 28 Mach-O + 3 jar libs.
+- **`scripts/mac/embed-camera-extension.sh <app>`**: `xcodebuild -target MobiDeckCameraExtension
+  CODE_SIGNING_ALLOWED=NO` into `desktopApp/build/mac-camera` (≈7 s cold), structure checks (file name
+  = `CFBundleIdentifier`.systemextension, `SYSX`, `CMIOExtension`, `NSSystemExtensionUsageDescription`),
+  `swiftc` of the helper for the launcher's architectures + its `--self-test`, then copies both into the
+  bundle (unsigned; step 4 signs). `MOBIDECK_TEAM_ID` sets `CMIOExtensionMachServiceName` to
+  `<TEAM>.dev.youdroid.mobideck.camera.extension` (Xcode only fills the prefix when it signs). Exit 3 =
+  no Xcode / the extension does not build (PACKAGING may skip the step on 3).
+- **Helper** `PK/helpers/SystemExtensionHelper/main.swift` → `Contents/MacOS/mobideck-sysext`
+  (a one-shot port of `ExtensionManager.swift`, no JNA): `check` (preflight only), `status`
+  (`propertiesRequest`), `activate` (`activationRequest`; returns at "needs approval", the request
+  carries on in sysextd), `--self-test`. One JSON line out (`{"state","code","detail"}`). It submits
+  nothing unless its own signature has a Team ID and the install entitlement; `MOBIDECK_SYSEXT_DRY_RUN=1`
+  stops after the preflight. Replacement delegate: replace unless the installed copy is strictly newer
+  (CFBundleVersion, then the short version) — never downgrade the camera another MobiDeck app installed.
+- **Kotlin**: `S/camera/MacSystemExtensionActivator.kt` — `CameraSystemExtension` (ids, bundle layout,
+  `activatorFor(platform, appName)`: the real one only in a Mac bundle with the helper and the
+  extension, else `NoSystemExtensionActivator(reason)`), `SystemExtensionReplies` (pure parse + the
+  user-facing texts per code), `MacSystemExtensionActivator` (helper over `ShortCommand` on IO, one
+  call at a time, a second activate ignored, "kept-newer" → re-check). Fake: `ScriptedHelperCommand`.
+  App: `extensionRow(status)` in `WebcamModel.kt`, the install row on the Webcam card (Install camera /
+  Open System Settings / Try again; Unsupported is explained, never hidden), `WebcamViewModel` checks
+  once at start and every 5 s while "Needs approval".
+- **Decision: the extension's bundle ID stays `dev.youdroid.mobideck.camera.extension`** (team
+  9647KTC422). macOS identifies a system extension by team + bundle ID and requires only that the
+  file name match the bundle ID and that the request name it; it does not require the ID to sit
+  under the host app's ID (that prefix rule is Xcode's, for app extensions). Keeping it means the
+  beta, the stable app and the Electron-era `MobiDeckCamera.app` carry *the same* camera: FaceTime /
+  Zoom keep the same device, and an activation from a newer host is an in-place replacement (the
+  delegate above) rather than a second "MobiDeck Camera". Consequences for the user, in
+  `final-test-plan.md`: the extension belongs to the last app that activated it, so deleting that app
+  from /Applications uninstalls the camera until another MobiDeck app re-activates it; every host must
+  be signed by the same team (a different team's copy is refused as a different extension). Only the
+  same-team Developer ID build can activate: an ad-hoc build says so on the card.
+- **Electron did not embed the extension** (the plan's "as Electron does today" was the
+  `kmp-architecture.md` intent): it ships in the separate `MobiDeckCamera.app`. Embedding it in
+  MobiDeck Beta is new; the separate app keeps working and either host can own it.
+
 ### LOGIN-SWITCH agent (plan items 4 and 5 prep)
 
 Owns: `S/settings/LaunchAgentLoginItem.kt` (label from `ReleaseChannel.loginItemLabel`, `open -a <app>
@@ -1293,8 +1348,9 @@ LaunchAgents dir, fakes appended to `SF/SettingsFakes.kt` / `SF/PackagingFakes.k
       modes, `LoginItemStatus`, `SystemExtensionActivator` + fakes, app slots, this division
 - [ ] PACKAGING: DMG, Info.plist, JVM args, jlink, AppCDS, icon, version, package / notarize scripts,
       size and cold-start numbers
-- [ ] SIGNING-EXTENSION: entitlements, inside-out signing, Camera Extension embedding, activator +
-      Webcam card status
+- [x] SIGNING-EXTENSION: entitlements, inside-out signing, Camera Extension embedding, activator +
+      Webcam card status (see "SIGNING-EXTENSION: what was built" below; real Developer ID signing,
+      notarization and the activation are in `docs/final-test-plan.md`)
 - [ ] LOGIN-SWITCH: SMAppService / LaunchAgent login item, Settings toggle, tray-only start, migration
       note, stable-channel switch, `docs/switch-over.md`
 - [ ] INTEGRATION: merge, `scripts/package-mac.sh` ad-hoc end to end, the headless check of the
