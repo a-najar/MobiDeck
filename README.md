@@ -180,6 +180,8 @@ Releases are built by GitHub Actions: pushing a `mobideck-beta-X.Y.Z` tag publis
 - [ ] iPhone beta on TestFlight
 - [ ] Retire the Electron companion
 
+Progress is tracked on the [MobiDeck Roadmap](https://github.com/users/a-najar/projects/2) project board.
+
 ## 🤝 Contributing
 
 Issues and pull requests are welcome. Branch from `develop` and open your PR against `develop`; `main` holds released code. Read [docs/kmp-architecture.md](docs/kmp-architecture.md) first. CI runs the tests on macOS and Windows for every pull request.
