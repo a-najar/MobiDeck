@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // Thin Android shell: MainActivity, MobiDeckApplication, manifest, launcher resources, the relay
 // foreground service and the deep-link entry. Screens, ViewModels and DI live in :shared:app.
 plugins {
@@ -25,8 +27,30 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing: keystore/keystore.properties locally (git-ignored), or the MOBIDECK_KEYSTORE_*
+    // environment variables in CI (.github/workflows/mobideck-release.yml). Without either, release
+    // builds are unsigned. See docs/android-signing.md.
+    val keystoreProps = Properties().apply {
+        val local = rootProject.file("keystore/keystore.properties")
+        if (local.isFile) local.inputStream().use { load(it) }
+    }
+    fun signingValue(prop: String, env: String): String? =
+        providers.environmentVariable(env).orNull ?: keystoreProps.getProperty(prop)
+    val storePath = signingValue("storeFile", "MOBIDECK_KEYSTORE_FILE")
+    signingConfigs {
+        if (storePath != null) {
+            create("release") {
+                storeFile = rootProject.file("keystore").resolve(storePath).takeIf { it.isFile } ?: file(storePath)
+                storePassword = signingValue("storePassword", "MOBIDECK_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "MOBIDECK_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "MOBIDECK_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                 enable = true
                 // No io.ktor: :shared:core's Ktor transport lives in ktorMain (iOS + desktop only).
