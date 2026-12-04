@@ -1,0 +1,113 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:RelayRouter.kt:RelayRouter$from == null || to == null || from == to || !out.sendText(from.serverId, RelayWire.clipRequest(requestId, to.serverId))</ID>
+    <ID>CyclomaticComplexMethod:WebSocketDeckRemote.kt:WebSocketDeckRemote$private suspend fun runSocket: SocketOutcome</ID>
+    <ID>ForEachOnRange:RemoteInput.kt:RemoteInputRules$'0'..'9'</ID>
+    <ID>ForEachOnRange:RemoteInput.kt:RemoteInputRules$'a'..'z'</ID>
+    <ID>ForEachOnRange:RemoteInput.kt:RemoteInputRules$1..24</ID>
+    <ID>ImportOrdering:BonjourDesktopDiscovery.kt:import</ID>
+    <ID>ImportOrdering:ClipboardSnippetKeysTest.kt:import</ID>
+    <ID>ImportOrdering:ComputerConnectionsTest.kt:import</ID>
+    <ID>ImportOrdering:DiskKeyImageCache.android.kt:import</ID>
+    <ID>ImportOrdering:DiskKeyImageCache.kt:import</ID>
+    <ID>ImportOrdering:DiskKeyImageCacheAndroidTest.kt:import</ID>
+    <ID>ImportOrdering:DiskKeyImageCacheTest.kt:import</ID>
+    <ID>ImportOrdering:KeyValuePairingStore.kt:import</ID>
+    <ID>ImportOrdering:KtorDeckSocket.kt:import</ID>
+    <ID>ImportOrdering:KtorDeckSocketBackpressureTest.kt:import</ID>
+    <ID>ImportOrdering:KtorDeckSocketCloseTest.kt:import</ID>
+    <ID>ImportOrdering:NsdDesktopDiscovery.kt:import</ID>
+    <ID>ImportOrdering:PairingLinkFlowTest.kt:import</ID>
+    <ID>ImportOrdering:RelayGatingTest.kt:import</ID>
+    <ID>ImportOrdering:RelayHub.kt:import</ID>
+    <ID>ImportOrdering:RelayRouter.kt:import</ID>
+    <ID>ImportOrdering:RelayRouterTest.kt:import</ID>
+    <ID>ImportOrdering:RelayTwoDesktopsTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteFakes.kt:import</ID>
+    <ID>ImportOrdering:RemoteProtocolMapping.kt:import</ID>
+    <ID>ImportOrdering:RemoteProtocolTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteProtocolV14Test.kt:import</ID>
+    <ID>ImportOrdering:StripProtocolTest.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemote.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemoteCameraTest.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemoteMotionTest.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemoteSessionTest.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemoteTest.kt:import</ID>
+    <ID>ImportOrdering:WebSocketDeckRemoteV14Test.kt:import</ID>
+    <ID>ImportOrdering:WebcamConcurrencyTest.kt:import</ID>
+    <ID>LongMethod:WebSocketDeckRemote.kt:WebSocketDeckRemote$private suspend fun runSocket: SocketOutcome</ID>
+    <ID>LoopWithTooManyJumpStatements:KeyGestureDecisionTest.kt:KeyGestureDecisionTest$while</ID>
+    <ID>MagicNumber:BonjourRecords.kt:0xFF</ID>
+    <ID>MagicNumber:BonjourRecords.kt:4</ID>
+    <ID>MagicNumber:BonjourRecords.kt:7</ID>
+    <ID>MagicNumber:BonjourRecords.kt:8</ID>
+    <ID>MagicNumber:NsdDesktopDiscovery.kt:0xFF</ID>
+    <ID>MagicNumber:RemoteProtocolMapping.kt:16</ID>
+    <ID>MagicNumber:TouchStrip.kt:HapticStrength.Light$0.45f</ID>
+    <ID>MagicNumber:TouchStrip.kt:HapticStrength.Medium$0.75f</ID>
+    <ID>MaxLineLength:ClipboardSnippetKeysTest.kt:ClipboardSnippetKeysTest$val on = """{"type":"keyState","keys":[{"id":"clip-1","label":"git commit -m \"fix…"},{"id":"clip-2","label":"${"y".repeat(40)}"}]}"""</ID>
+    <ID>MaxLineLength:ComputerConnections.kt:ComputerConnections$combine(list.map { session -&gt; combine(session.remote.state, session.remote.serverFeatures) { state, features -&gt; session.summary(state, features) } }) { it.toList() }</ID>
+    <ID>MaxLineLength:DeckNavigationTest.kt:DeckNavigationTest$assertEquals(DeckLocation(0, listOf("git")), DeckNavigation.followHint(profile, inFolder, "git", followEnabled = true, keyHeld = false))</ID>
+    <ID>MaxLineLength:DeckNavigationTest.kt:DeckNavigationTest$assertEquals(DeckLocation(1, emptyList()), DeckNavigation.followHint(profile, inFolder, "browser", followEnabled = true, keyHeld = false))</ID>
+    <ID>MaxLineLength:DeckNavigationTest.kt:DeckNavigationTest$private fun page</ID>
+    <ID>MaxLineLength:KeyFaceTest.kt:KeyFaceTest$states = states.applying(KeyStateUpdate(replace = false, overrides = listOf(KeyStateOverride(id = "k", on = true, label = "Muted"))))</ID>
+    <ID>MaxLineLength:KeyGestureDecisionTest.kt:KeyGestureDecisionTest$assertEquals(GestureStep(KeyGestureState.AwaitingSecondTap(0)), KeyGestureState.AwaitingSecondTap(0).on(GestureInput.Tick(299), double))</ID>
+    <ID>MaxLineLength:KeychainKeyValueStore.kt:KeychainItems$val dictionary: CFMutableDictionaryRef? = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)</ID>
+    <ID>MaxLineLength:KeychainKeyValueStore.kt:KeychainItems$withAttributes</ID>
+    <ID>MaxLineLength:KeychainKeyValueStore.kt:KeychainItems$withQuery</ID>
+    <ID>MaxLineLength:KtorDeckSocketBackpressureTest.kt:KtorDeckSocketBackpressureTest$*</ID>
+    <ID>MaxLineLength:MotionCoalescer.kt:MotionCoalescer.Companion$val</ID>
+    <ID>MaxLineLength:RelayHub.kt:RelayHub$combine</ID>
+    <ID>MaxLineLength:RelayRouterTest.kt:RelayRouterTest$router.onText(mac.serverId, offer(files = """[{"path":"clipboard.txt","size":5}]""", total = 5, purpose = "clipboard", extra = ""","clip":{"kind":"text"},"requestId":"req-1""""))</ID>
+    <ID>MaxLineLength:RelayTwoDesktopsTest.kt:RelayTwoDesktopsTest$sender.send("""{"type":"xferOffer","id":"$transferId","to":"srv-b","purpose":"files","files":[{"path":"a.bin","size":30}],"total":30}""")</ID>
+    <ID>MaxLineLength:RelayTwoDesktopsTest.kt:RelayTwoDesktopsTest.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":1,"rows":1,"pages":[{"id":"main","name":"Main","keys":[]}]}}"""</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$"""{"type":"profiles","active":"code","profiles":[{"id":"default","name":"Default"},{"id":"code","name":""},{"id":"bad id"},{"id":"code","name":"dup"}]}"""</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$(RemoteProtocol.decode("""{"type":"showPage","pageId":"browser","reason":"app","app":"Safari"}""") as ServerMessage.ShowPage).toDomain()</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$assertEquals("""{"type":"typeKey","key":"a","modifiers":["cmd","shift"]}""", RemoteProtocol.encode(ClientMessage.TypeKey("a", listOf("cmd", "shift"))))</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$assertEquals(DeckProfiles("code", listOf(DeckProfileSummary("default", "Default"), DeckProfileSummary("code", "code"))), profiles.toDomain())</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$assertEquals(emptySet&lt;String&gt;(), (RemoteProtocol.decode("""{"type":"welcome","v":1,"serverId":"s","serverName":"Mac"}""") as ServerMessage.Welcome).features.featureNames())</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$val text = """{"type":"layout","profile":{"name":"P","columns":1,"rows":1,"pages":[{"id":"m","name":"M","keys":[{"id":"k","slot":0,"label":"K"}]}]}}"""</ID>
+    <ID>MaxLineLength:RemoteProtocolV14Test.kt:RemoteProtocolV14Test$val welcome = RemoteProtocol.decode("""{"type":"welcome","v":1,"serverId":"s","serverName":"Mac","features":["gestures",3,"bad name","pointer"]}""")</ID>
+    <ID>MaxLineLength:StripProtocolTest.kt:StripProtocolTest$assertEquals("""{"type":"slide","id":"strip:volume","value":0.25}""", RemoteProtocol.encode(ClientMessage.Slide("strip:volume", 0.25f)))</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteCameraTest.kt:WebSocketDeckRemoteCameraTest.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":1,"rows":1,"pages":[{"id":"main","name":"Main","keys":[]}]}}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteMotionTest.kt:WebSocketDeckRemoteMotionTest.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":1,"rows":1,"pages":[{"id":"main","name":"Main","keys":[]}]}}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteSessionTest.kt:WebSocketDeckRemoteSessionTest.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"mute","slot":0,"label":"Mute"}]}]}}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteTest.kt:WebSocketDeckRemoteTest.&lt;no name provided&gt;$"""{"type":"pressResult","requestId":"${field("requestId")}","keyId":"${field("keyId")}","ok":true,"message":"Muted"}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteTest.kt:WebSocketDeckRemoteTest.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"mute","slot":0,"label":"Mute"}]}]}}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteTest.kt:WebSocketDeckRemoteTest.Companion$const val STRIP = """{"type":"strip","controls":[{"kind":"slider","id":"strip:volume","label":"Volume","icon":"volume","value":0.3,"step":0.0625}]}"""</ID>
+    <ID>MaxLineLength:WebSocketDeckRemoteV14Test.kt:WebSocketDeckRemoteV14Test.Companion$const val LAYOUT = """{"type":"layout","profile":{"name":"P","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"mute","slot":0,"label":"Mute","toggle":true},{"id":"cpu","slot":1,"label":"CPU"}]}]}}"""</ID>
+    <ID>MaxLineLength:WebcamTest.kt:WebcamTest$assertEquals(WebcamPhase.Streaming(wanted), webcamPhase(available = true, permissionGranted = true, paused = false, demand = wanted))</ID>
+    <ID>MaxLineLength:WebcamTest.kt:WebcamTest$assertEquals(WebcamPhase.Waiting, webcamPhase(available = true, permissionGranted = true, paused = false, demand = CameraDemand.NONE))</ID>
+    <ID>MultilineLoop:WebcamTest.kt:WebcamTest$if</ID>
+    <ID>NestedBlockDepth:WebSocketDeckRemote.kt:WebSocketDeckRemote$private suspend fun runSocket: SocketOutcome</ID>
+    <ID>NoMultipleSpaces:WebSocketDeckRemoteMotionTest.kt:WebSocketDeckRemoteMotionTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:NsdDesktopDiscovery.kt:NsdDesktopDiscovery.CallbackResolver$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RelayGatingTest.kt:RelayGatingTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RelayTwoDesktopsTest.kt:RelayTwoDesktopsTest.FakeDesktop$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteFakes.kt:FakeDeckRemote$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:WebSocketDeckRemote.kt:WebSocketDeckRemote$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:WebSocketDeckRemoteCameraTest.kt:WebSocketDeckRemoteCameraTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithComments:BonjourDesktopDiscovery.kt:BonjourBrowseSession$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:FakeSecureItems.kt:FakeSecureItems$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:KeyValuePairingStore.kt:KeyValuePairingStore.Companion$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RemoteFakes.kt:FakeDeckRemote$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RemoteFeatures.kt:ClientFeatures$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RemoteFeatures.kt:ServerFeatures$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RemotePorts.kt:DeckPreferences$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:SharedPrefsPairingStoreTest.kt:InMemorySharedPreferences$// Like the platform: a value stored with another type throws ClassCastException.</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:TouchStrip.kt:StripItem$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:WebSocketDeckRemote.kt:WebSocketDeckRemote.Companion$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:Webcam.kt:WebcamRules$/**</ID>
+    <ID>StringTemplate:TrackpadInputTest.kt:RemoteTypingTest$${</ID>
+    <ID>TooManyFunctions:ActiveDeckRemote.kt:ActiveDeckRemote : DeckRemote</ID>
+    <ID>TooManyFunctions:ComputerConnections.kt:ComputerConnections</ID>
+    <ID>TooManyFunctions:KeyValuePairingStore.kt:KeyValuePairingStore : PairingStore</ID>
+    <ID>TooManyFunctions:RelayRouter.kt:RelayRouter</ID>
+    <ID>TooManyFunctions:RemotePorts.kt:DeckRemote</ID>
+    <ID>TooManyFunctions:WebSocketDeckRemote.kt:WebSocketDeckRemote : DeckRemote</ID>
+    <ID>TrailingCommaOnDeclarationSite:PairingLinkFlow.kt:PairingLinkFlow$ </ID>
+    <ID>TrailingCommaOnDeclarationSite:Webcam.kt:CameraFacing.Back$;</ID>
+  </CurrentIssues>
+</SmellBaseline>

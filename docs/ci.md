@@ -1,4 +1,16 @@
-# MobiDeck desktop CI
+# MobiDeck CI
+
+Two workflows run on every pull request (any base, so every PR into `main` and `develop`), on pushes
+to `main` and `develop`, and by hand:
+
+| Workflow | Jobs (check names) | What |
+|---|---|---|
+| `checks` (`.github/workflows/checks.yml`, ubuntu, a few minutes) | `lint`, `architecture` | the guardrails: detekt + actionlint; module dependency rules, Konsist layer rules, golden protocol fixtures (Kotlin + TypeScript). See CONTRIBUTING.md |
+| `mobideck-desktop` (below) | `companion-node`, `desktop (macos-latest)`, `desktop (windows-latest)` | tests, packaging and smoke tests of the desktop companion |
+
+All five are meant to be required status checks on `main` and `develop`.
+
+## Desktop workflow
 
 Workflow: `.github/workflows/mobideck-desktop.yml`. It runs on every pull request, on pushes to
 `main` and `develop`, and by hand (`workflow_dispatch`). A newer push to the same

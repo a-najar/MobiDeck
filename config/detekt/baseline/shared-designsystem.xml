@@ -1,0 +1,47 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AnnotationOnSeparateLine:DeckTheme.kt:DeckTheme$ </ID>
+    <ID>ComplexCondition:DeckTextField.kt:event.key != Key.Tab || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed</ID>
+    <ID>CompositionLocalAllowlist:DeckHaptics.kt:/** Off by default so previews, tests and the catalog stay silent. */ val LocalDeckHaptics = staticCompositionLocalOf { DeckHaptics.None }</ID>
+    <ID>CompositionLocalAllowlist:DeckTheme.kt:/** * Colour/style for text and icons that don't specify one. Changes per surface (nested * DeckSurface / buttons), so it is a dynamic local: only readers recompose. */ internal val LocalDeckContentColor = compositionLocalOf { Color.Unspecified }</ID>
+    <ID>CompositionLocalAllowlist:DeckTheme.kt:internal val LocalDeckTextStyle = compositionLocalOf { TextStyle.Default }</ID>
+    <ID>CompositionLocalAllowlist:DeckTheme.kt:private val LocalDeckSizes = staticCompositionLocalOf { DeckSizes() }</ID>
+    <ID>ImportOrdering:DeckFolderBar.kt:import</ID>
+    <ID>ImportOrdering:DeckKey.kt:import</ID>
+    <ID>ImportOrdering:DeckProgressBar.kt:import</ID>
+    <ID>ImportOrdering:DeckSlider.kt:import</ID>
+    <ID>ImportOrdering:DeckStatus.kt:import</ID>
+    <ID>ImportOrdering:DeckSymbolsFormatJavaParityTest.kt:import</ID>
+    <ID>ImportOrdering:DeckSymbolsTest.kt:import</ID>
+    <ID>ImportOrdering:DeckTextFieldTabTest.kt:import</ID>
+    <ID>ImportOrdering:NoMaterialTest.kt:import</ID>
+    <ID>MagicNumber:DeckHaptics.android.kt:VibratorDeckHaptics$14L</ID>
+    <ID>MagicNumber:DeckHaptics.android.kt:VibratorDeckHaptics$20L</ID>
+    <ID>MagicNumber:DeckHaptics.android.kt:VibratorDeckHaptics$6L</ID>
+    <ID>MagicNumber:DeckSymbols.kt:1.5f</ID>
+    <ID>MagicNumber:DeckSymbols.kt:100</ID>
+    <ID>MagicNumber:DeckSymbols.kt:8</ID>
+    <ID>MaxLineLength:DeckFolderBar.kt:deckSymbol(FOLDER_ICON)?.let { DeckIcon(it, contentDescription = null, tint = DeckTheme.colors.accent, size = DeckTheme.sizes.iconSmall) }</ID>
+    <ID>MaxLineLength:DeckHaptics.android.kt:VibratorDeckHaptics$val lowTick = if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.S) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else VibrationEffect.Composition.PRIMITIVE_TICK</ID>
+    <ID>MaxLineLength:DeckKey.kt:KeyFace(label = label, glyph = glyph, image = image, icon = icon, content = content, caption = caption, iconTint = if (lit) colors.accent else content)</ID>
+    <ID>MaxLineLength:DeckKey.kt:style = if (hasArt) labelStyle else labelStyle.copy(fontSize = labelSize * LABEL_ONLY_SCALE, lineHeight = labelSize * LABEL_ONLY_SCALE * LINE_HEIGHT_RATIO)</ID>
+    <ID>MaxLineLength:DeckPageIndicator.kt:Column(semantics, verticalArrangement = Arrangement.spacedBy(spacing), horizontalAlignment = Alignment.CenterHorizontally) { dots() }</ID>
+    <ID>MaxLineLength:DeckPageIndicator.kt:val length by animateDpAsState(if (selected) sizes.pageDotSelected else sizes.pageDot, tween(motion.focusDurationMs), label = "dotLength")</ID>
+    <ID>MaxLineLength:DeckScaffold.kt:Box</ID>
+    <ID>MaxLineLength:DeckSymbols.kt:line("M15.5 4.5 H16.5 A2 2 0 0 1 18.5 6.5 V9.5 A2 2 0 0 0 20.5 11.5 V12.5 A2 2 0 0 0 18.5 14.5 V17.5 A2 2 0 0 1 16.5 19.5 H15.5")</ID>
+    <ID>MaxLineLength:DeckSymbols.kt:line("M3.5 18 L6 11.6 A1.5 1.5 0 0 1 7.4 10.5 H19.6 A1 1 0 0 1 20.5 11.8 L18.4 18.5 A1.5 1.5 0 0 1 17 19.5 H5 A1.5 1.5 0 0 1 3.5 18 Z")</ID>
+    <ID>MaxLineLength:DeckTextField.kt:DeckTextFieldFrame</ID>
+    <ID>MaxLineLength:DeckTypography.kt:DeckTypography.Companion$display = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.5).sp)</ID>
+    <ID>MaxLineLength:DeckTypography.kt:DeckTypography.Companion$label = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.2.sp)</ID>
+    <ID>MaxLineLength:DeckTypography.kt:DeckTypography.Companion$sectionLabel = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp)</ID>
+    <ID>MaxLineLength:NoMaterialTest.kt:NoMaterialTest$val expected = listOf("androidApp/src/main", "shared/core/src/commonMain", "shared/designsystem/src/commonMain", "shared/app/src/commonMain", "shared/app/src/androidMain", "shared/app/src/iosMain")</ID>
+    <ID>ModifierWithoutDefault:DeckListRow.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:DeckTextField.kt:modifier: Modifier</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:DeckIcons.kt:DeckIcons$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:DeckSymbols.kt:/**</ID>
+    <ID>TooManyFunctions:DeckSymbols.kt:dev.youdroid.mobideck.designsystem.icon.DeckSymbols.kt</ID>
+    <ID>TopLevelPropertyNaming:DeckSymbols.kt:/** Every name in the PROTOCOL.md v1.3 table, in table order. */ val DECK_SYMBOL_NAMES: List&lt;String&gt; get() = SYMBOLS.keys.toList()</ID>
+  </CurrentIssues>
+</SmellBaseline>

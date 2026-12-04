@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Rules.kt:Rules$otherMobiDeck || import.isUnder("androidx") || import.isUnder("io.ktor") || import.isUnder("okio")</ID>
+    <ID>CyclomaticComplexMethod:Rules.kt:Rules$private fun check: List&lt;Violation&gt;?</ID>
+    <ID>MaxLineLength:Rules.kt:Rules$val</ID>
+    <ID>MaxLineLength:Rules.kt:Rules$val forbidden = PHONE_APP_LAYERS + listOf("$BASE.designsystem", "androidx.compose", "androidx.lifecycle", "org.jetbrains.compose")</ID>
+  </CurrentIssues>
+</SmellBaseline>

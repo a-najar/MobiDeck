@@ -39,3 +39,5 @@ include(":shared:app")
 include(":desktop:server")
 // Compose Desktop application: tray + windows, talks to :desktop:server in-process.
 include(":desktopApp")
+// Konsist architecture tests (layer and import rules over every module's sources). See CONTRIBUTING.md.
+include(":architecture")

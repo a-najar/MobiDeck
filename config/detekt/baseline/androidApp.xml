@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>FinalNewline:ExampleInstrumentedTest.kt:ExampleInstrumentedTest$}</ID>
+    <ID>ImportOrdering:ExampleInstrumentedTest.kt:import</ID>
+    <ID>MaxLineLength:RelayTransferService.kt:RelayTransferService.Companion$val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.relay_notification_channel), NotificationManager.IMPORTANCE_LOW)</ID>
+    <ID>NewLineAtEndOfFile:ExampleInstrumentedTest.kt:dev.youdroid.mobideck.ExampleInstrumentedTest.kt</ID>
+    <ID>NoWildcardImports:ExampleInstrumentedTest.kt:import</ID>
+    <ID>WildcardImport:ExampleInstrumentedTest.kt:import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

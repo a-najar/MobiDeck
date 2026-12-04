@@ -1,0 +1,201 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:QrDecoder.kt:QrDecoder$width &lt;= 0 || height &lt;= 0 || rowStride &lt; width || luminance.size &lt; rowStride * (height - 1) + width</ID>
+    <ID>ComplexCondition:TouchBarExpanded.kt:item.label.isNotBlank() &amp;&amp; (item.iconName != null || item.imageHash != null || item.glyph != null)</ID>
+    <ID>ComposableParamOrder:TouchStripBar.kt:@Composable internal fun StripButton</ID>
+    <ID>CompositionLocalAllowlist:PlatformServices.kt:/** The platform's services for the screen being composed; [PlatformServices.None] outside the route. */ val LocalPlatformServices = staticCompositionLocalOf { PlatformServices.None }</ID>
+    <ID>CyclomaticComplexMethod:KeyGestures.kt:private suspend fun PointerInputScope.detectKeyGestures</ID>
+    <ID>ImportOrdering:AndroidAppContainer.kt:import</ID>
+    <ID>ImportOrdering:AndroidQrScanner.kt:import</ID>
+    <ID>ImportOrdering:AndroidWebcamCamera.kt:import</ID>
+    <ID>ImportOrdering:ComputerStatusPane.kt:import</ID>
+    <ID>ImportOrdering:ComputerTabs.kt:import</ID>
+    <ID>ImportOrdering:ConnectPanes.kt:import</ID>
+    <ID>ImportOrdering:DeckSettingsPanel.kt:import</ID>
+    <ID>ImportOrdering:DesignSystemCatalog.kt:import</ID>
+    <ID>ImportOrdering:FolderNavigation.kt:import</ID>
+    <ID>ImportOrdering:KeyGestures.kt:import</ID>
+    <ID>ImportOrdering:KeyGridPane.kt:import</ID>
+    <ID>ImportOrdering:KeyStateFace.kt:import</ID>
+    <ID>ImportOrdering:PairingLinkPane.kt:import</ID>
+    <ID>ImportOrdering:ProfileSwitcher.kt:import</ID>
+    <ID>ImportOrdering:QrDecoder.kt:import</ID>
+    <ID>ImportOrdering:RelayBackgroundKeeperTest.kt:import</ID>
+    <ID>ImportOrdering:RelayPanel.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckScreen.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModel.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelComputersTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelFoldersTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelGesturesTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelProfilesTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteDeckViewModelV14Test.kt:import</ID>
+    <ID>ImportOrdering:TouchBarExpanded.kt:import</ID>
+    <ID>ImportOrdering:TouchStripBar.kt:import</ID>
+    <ID>ImportOrdering:TrackpadDispatchTest.kt:import</ID>
+    <ID>ImportOrdering:TrackpadPane.kt:import</ID>
+    <ID>ImportOrdering:WebcamCaptureSession.kt:import</ID>
+    <ID>ImportOrdering:WebcamCaptureTuning.kt:import</ID>
+    <ID>ImportOrdering:WebcamCaptureTuningTest.kt:import</ID>
+    <ID>ImportOrdering:WebcamComputerSwitchTest.kt:import</ID>
+    <ID>ImportOrdering:WebcamJpegEncoderTest.kt:import</ID>
+    <ID>ImportOrdering:WebcamPane.kt:import</ID>
+    <ID>ImportOrdering:WebcamViewModelTest.kt:import</ID>
+    <ID>Indentation:ConnectPanes.kt: </ID>
+    <ID>LambdaParameterInRestartableEffect:WebcamCamera.kt:WebcamCamera.Unsupported$onCameraFailed: () -&gt; Unit</ID>
+    <ID>LoopWithTooManyJumpStatements:KeyGestures.kt:while</ID>
+    <ID>MagicNumber:WebcamCaptureTuning.kt:180.0</ID>
+    <ID>MagicNumber:WebcamCaptureTuning.kt:270.0</ID>
+    <ID>MagicNumber:WebcamCaptureTuning.kt:90.0</ID>
+    <ID>MaxLineLength:ComputerStatusPane.kt:DeckButton(stringResource(Res.string.computers_menu_disconnect), onClick = actions.onDisconnect, variant = DeckButtonVariant.Ghost)</ID>
+    <ID>MaxLineLength:ComputerStatusPane.kt:DeckText(stringResource(Res.string.computers_offline_title, name), style = DeckTheme.typography.heading, textAlign = TextAlign.Center)</ID>
+    <ID>MaxLineLength:ComputerTabs.kt:ComputerTab(computer, active = computer.id == activeId, onClick = { actions.onSwitch(computer.id) }, onLongClick = { onMenu(computer.id) })</ID>
+    <ID>MaxLineLength:ComputerTabs.kt:DeckButton(stringResource(Res.string.computers_menu_disconnect), onClick = onDisconnect, variant = DeckButtonVariant.Secondary, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:ComputerTabs.kt:DeckButton(stringResource(Res.string.computers_menu_forget), onClick = onForget, variant = DeckButtonVariant.Danger, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:ComputerTabs.kt:DeckButton(stringResource(Res.string.remote_cancel), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))</ID>
+    <ID>MaxLineLength:DeckAccessibilityLabelsTest.kt:DeckAccessibilityLabelsTest$assertTrue(labelledButtons().containsAll(listOf("Next page", "Previous page", "Deck settings", "Disconnect", "Expand Touch Bar")), "found ${labelledButtons()}")</ID>
+    <ID>MaxLineLength:DeckSettingsPanel.kt:Column</ID>
+    <ID>MaxLineLength:DeckSettingsPanel.kt:DeckButton(stringResource(Res.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))</ID>
+    <ID>MaxLineLength:DeckSettingsPanel.kt:DeckListRow(title = stringResource(Res.string.relay_open), leadingIcon = deckSymbol("clipboard"), onClick = onOpenRelay)</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckButton(stringResource(Res.string.catalog_button_install), onClick = {}, variant = DeckButtonVariant.Secondary, leadingIcon = DeckIcons.Download)</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckFolderBar(path = listOf("Main", "Tools", "Git"), backDescription = "Leave folder", onBack = {}, modifier = Modifier.padding(horizontal = spacing.lg))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckKey(label = "CPU", icon = deckSymbol("cpu"), caption = "37%", gauge = 0.37f, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckKey(label = "Mail", icon = deckSymbol("mail"), caption = "12 unread", badge = "12", onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckKey(label = "Mute", icon = deckSymbol("mute"), background = SampleUserColor, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckKey(label = "Muted", icon = deckSymbol("mic-off"), lit = true, onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckKey(label = "Play/Pause", icon = deckSymbol("play-pause"), onPress = {}, modifier = Modifier.size(DeckTheme.sizes.tileWidth))</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:DeckText(name, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, textAlign = TextAlign.Center, maxLines = 1)</ID>
+    <ID>MaxLineLength:DesignSystemCatalog.kt:Row</ID>
+    <ID>MaxLineLength:FolderNavigation.kt:val enter = fadeIn(tween(motion.contentDurationMs)) + scaleIn(tween(motion.contentDurationMs), initialScale = if (opening) motion.pageAwayScale else 1f / motion.pageAwayScale)</ID>
+    <ID>MaxLineLength:FolderNavigation.kt:val exit = fadeOut(tween(motion.contentDurationMs / 2)) + scaleOut(tween(motion.contentDurationMs), targetScale = if (opening) 1f / motion.pageAwayScale else motion.pageAwayScale)</ID>
+    <ID>MaxLineLength:KeyGestures.kt:val activate = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter || event.key == Key.Spacebar</ID>
+    <ID>MaxLineLength:KeyGridPane.kt:DeckRail(state, profile?.visiblePages?.size ?: 0, actions, landscape, onSettings = { settingsOpen = true }, modes = modes, onAddComputer = actions.computers.onAdd.takeUnless { multiple })</ID>
+    <ID>MaxLineLength:KeyGridPane.kt:TransferBanner(relay, actions.relay, onOpen = openRelay, modifier = Modifier.align(Alignment.TopCenter).padding(DeckTheme.spacing.sm))</ID>
+    <ID>MaxLineLength:KeyGridPane.kt:isCurrent &amp;&amp; trackpad.isOpen -&gt; TrackpadPane(shown.serverFeatures, actions.trackpad, trackpad::close, Modifier.fillMaxSize())</ID>
+    <ID>MaxLineLength:KeyGridPane.kt:val enter = fadeIn(tween(contentMs)) + slideInVertically(tween(contentMs)) { if (targetState) it / EXPAND_SLIDE_FRACTION else -it / EXPAND_SLIDE_FRACTION }</ID>
+    <ID>MaxLineLength:LocalNetworkProblemTest.kt:LocalNetworkProblemTest$assertEquals(LocalNetworkProblem.BlockedBySystem, localNetworkProblem(granted = true, denied = false, blockedBySystem = true, pairingLinkPending = true))</ID>
+    <ID>MaxLineLength:LocalNetworkProblemTest.kt:LocalNetworkProblemTest$assertEquals(LocalNetworkProblem.Denied, localNetworkProblem(granted = false, denied = true, blockedBySystem = false, pairingLinkPending = true))</ID>
+    <ID>MaxLineLength:PairingLinkPane.kt:DeckButton(stringResource(if (pending.error == null) Res.string.remote_pair_button else Res.string.remote_try_again), onClick = onConfirm)</ID>
+    <ID>MaxLineLength:ProfileSwitcher.kt:listOf(DeckProfileSummary("default", "My Deck"), DeckProfileSummary("streaming", "Streaming"), DeckProfileSummary("coding", "Coding"))</ID>
+    <ID>MaxLineLength:RelayPanel.kt:Column</ID>
+    <ID>MaxLineLength:RelayPanel.kt:DeckButton(stringResource(Res.string.settings_done), onClick = onDismiss, variant = DeckButtonVariant.Ghost, modifier = Modifier.align(Alignment.End))</ID>
+    <ID>MaxLineLength:RelayPanel.kt:DeckText(details.joinToString(" · "), style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, maxLines = 1)</ID>
+    <ID>MaxLineLength:RelayPanel.kt:if (byName != null) stringResource(Res.string.relay_reason_disabled, byName) else stringResource(Res.string.relay_reason_disabled_unnamed)</ID>
+    <ID>MaxLineLength:RelayPanel.kt:is ClipboardStatus.Failed -&gt; reasonText(status.reason, status.byName ?: route.fromName.takeIf { status.reason == RelayReasons.EMPTY_CLIPBOARD })</ID>
+    <ID>MaxLineLength:RelayPanel.kt:val details = listOfNotNull(stringResource(Res.string.relay_route, transfer.fromName, transfer.toName), transferStatusText(transfer), extra)</ID>
+    <ID>MaxLineLength:RemoteDeckRoute.kt:val problem = localNetworkProblem(granted, denied, blockedBySystem = state.explainsLocalNetworkBlock, pairingLinkPending = state.pairingLink != null)</ID>
+    <ID>MaxLineLength:RemoteDeckScreen.kt:RemoteDeckUiState(connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile), pageIndex = 0, computers = PreviewOneComputer)</ID>
+    <ID>MaxLineLength:RemoteDeckScreen.kt:connection = ConnectionState.Connected(PreviewDesktop, "Studio Mac", PreviewProfile.copy(pages = PreviewProfile.pages + PreviewProfile.pages.map { it.copy(id = it.id + "2") }))</ID>
+    <ID>MaxLineLength:RemoteDeckScreen.kt:deckSymbol("close")?.let { DeckIconButton(it, stringResource(Res.string.computers_back_to_deck), onClick = actions.computers.onCloseAdd) }</ID>
+    <ID>MaxLineLength:RemoteDeckViewModel.kt:RemoteDeckViewModel$private</ID>
+    <ID>MaxLineLength:RemoteDeckViewModel.kt:RemoteDeckViewModel$private fun v14State</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelComputersTest.kt:RemoteDeckViewModelComputersTest$private fun profile</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelFoldersTest.kt:RemoteDeckViewModelFoldersTest$RemotePage("tools", "Tools", listOf(key("tools-back", 0, back = true), key("to-git", 1, folder = "git"), key("inside", 2)), hidden = true)</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelFoldersTest.kt:RemoteDeckViewModelFoldersTest$val vm = RemoteDeckViewModel(singleComputer(remote, InMemoryPairingStore()), FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), preferences, feedbackHoldMs = 500)</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelGesturesTest.kt:RemoteDeckViewModelGesturesTest$RemoteDeckViewModel(singleComputer(remote, InMemoryPairingStore()), FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), InMemoryDeckPreferences(), feedbackHoldMs = 500)</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelProfilesTest.kt:RemoteDeckViewModelProfilesTest$RemoteDeckViewModel(singleComputer(remote, store), FakeDesktopDiscovery(emptyList()), store, InMemoryDeckPreferences(), feedbackHoldMs = 500, pairingLinkFlow = { flow })</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelProfilesTest.kt:RemoteDeckViewModelProfilesTest$onPair = { endpoint, _ -&gt; ConnectionState.Connected(endpoint.copy(serverId = "00000000-0000-4000-8000-000000000000"), "Evil", profile) }</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelProfilesTest.kt:RemoteDeckViewModelProfilesTest$private</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelTest.kt:RemoteDeckViewModelTest$private</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelTest.kt:RemoteDeckViewModelTest$val once = RemoteDeckViewModel(singleComputer(onceRemote, onceStore), onceDiscovery, onceStore, dev.youdroid.mobideck.testing.InMemoryDeckPreferences(), feedbackHoldMs = 500)</ID>
+    <ID>MaxLineLength:RemoteDeckViewModelV14Test.kt:RemoteDeckViewModelV14Test$RemoteDeckViewModel(singleComputer(remote, InMemoryPairingStore()), FakeDesktopDiscovery(listOf(mac)), InMemoryPairingStore(), preferences, feedbackHoldMs = 500)</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:DeckIcon(DeckIcons.ChevronRight, contentDescription = null, modifier = Modifier.rotate(90f), tint = DeckTheme.colors.textPrimary)</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:DeckText(item.label, style = DeckTheme.typography.caption, color = DeckTheme.colors.textSecondary, maxLines = 1, textAlign = TextAlign.Center)</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:DeckText(slider.label, style = DeckTheme.typography.bodyStrong, color = DeckTheme.colors.textPrimary, modifier = Modifier.width(DeckTheme.sizes.expandedSliderLabel), maxLines = 1)</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:Row</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:StripTextButton(stringResource(Res.string.strip_fn), selected = fnMode, enabled = enabled, large = true) { fnMode = !fnMode }</ID>
+    <ID>MaxLineLength:TouchBarExpanded.kt:private</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:Box(Modifier.width(DeckTheme.sizes.divider).fillMaxHeight().padding(vertical = DeckTheme.spacing.sm).background(DeckTheme.colors.divider))</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:DeckIcon(DeckIcons.ChevronRight, contentDescription = null, modifier = Modifier.rotate(-90f), tint = DeckTheme.colors.textPrimary)</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:LazyRow</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:bitmap != null -&gt; Image(bitmap, iconDescription, contentScale = ContentScale.Fit, modifier = Modifier.size(maxOf(iconSize, DeckTheme.sizes.stripIcon)))</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:internal</ID>
+    <ID>MaxLineLength:TouchStripBar.kt:items(TouchStrip.FUNCTION_KEY_IDS) { id -&gt; StripTextButton(functionKeyLabel(id), selected = false, enabled = enabled) { onPress(id) } }</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:DeckIcon(icon, contentDescription = null, tint = content, size = DeckTheme.sizes.iconSmall, modifier = Modifier.rotate(rotation))</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_backspace_description), onClick = { onKey(BACKSPACE) }, label = stringResource(Res.string.trackpad_key_backspace))</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_down), onClick = { onKey("down") }, icon = DeckIcons.ChevronRight, rotation = QUARTER_TURN)</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_enter_description), onClick = { onKey("enter") }, label = stringResource(Res.string.trackpad_key_enter))</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_escape_description), onClick = { onKey("escape") }, label = stringResource(Res.string.trackpad_key_escape))</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_left), onClick = { onKey("left") }, icon = DeckIcons.ChevronRight, rotation = HALF_TURN)</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_tab_description), onClick = { onKey("tab") }, label = stringResource(Res.string.trackpad_key_tab))</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:KeyCap(stringResource(Res.string.trackpad_key_up), onClick = { onKey("up") }, icon = DeckIcons.ChevronRight, rotation = -QUARTER_TURN)</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:base.toggleable(value = selected, interactionSource = source, indication = rememberDeckIndication(shape), role = Role.Checkbox) { onClick() }</ID>
+    <ID>MaxLineLength:TrackpadPane.kt:deckSymbol("trackpad")?.let { DeckIcon(it, contentDescription = null, tint = DeckTheme.colors.textMuted, size = DeckTheme.sizes.expandedIcon) }</ID>
+    <ID>MaxLineLength:WebcamCaptureSession.kt:WebcamCaptureSession$NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = session, queue = NSOperationQueue.mainQueue, usingBlock = block)</ID>
+    <ID>MaxLineLength:WebcamGatingTest.kt:WebcamGatingTest$private val connected = ConnectionState.Connected(DesktopEndpoint("10.0.0.2", 7710, "Mac"), "Mac", RemoteProfile("P", 1, 1, emptyList()))</ID>
+    <ID>MaxLineLength:WebcamJpegEncoderTest.kt:WebcamJpegEncoderTest$memset(CVPixelBufferGetBaseAddressOfPlane(buffer, 0u), WHITE, (CVPixelBufferGetBytesPerRowOfPlane(buffer, 0u) * CVPixelBufferGetHeightOfPlane(buffer, 0u)).convert())</ID>
+    <ID>MaxLineLength:WebcamJpegEncoderTest.kt:WebcamJpegEncoderTest$memset(CVPixelBufferGetBaseAddressOfPlane(buffer, 1u), NEUTRAL_CHROMA, (CVPixelBufferGetBytesPerRowOfPlane(buffer, 1u) * CVPixelBufferGetHeightOfPlane(buffer, 1u)).convert())</ID>
+    <ID>MaxLineLength:WebcamJpegEncoderTest.kt:WebcamJpegEncoderTest$private</ID>
+    <ID>MaxLineLength:WebcamPane.kt:DeckButton(stringResource(Res.string.webcam_permission_settings), onClick = actions.onOpenSettings, variant = DeckButtonVariant.Ghost)</ID>
+    <ID>MaxLineLength:WebcamPane.kt:WebcamPane(WebcamUiState(phase = WebcamPhase.Waiting, serverName = "Studio Mac"), permissionDenied = false, actions = WebcamActions.None) {}</ID>
+    <ID>MaxLineLength:WebcamPane.kt:val description = stringResource(if (facing == CameraFacing.Back) Res.string.webcam_flip_to_front else Res.string.webcam_flip_to_back)</ID>
+    <ID>MaxLineLength:WebcamPane.kt:val streaming = WebcamUiState(phase = WebcamPhase.Streaming(CameraDemand.NONE.copy(want = true)), serverName = "Studio Mac", framesPerSecond = 30)</ID>
+    <ID>ModifierWithoutDefault:KeyGridPane.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:TouchBarExpanded.kt:modifier: Modifier</ID>
+    <ID>ModifierWithoutDefault:TrackpadPane.kt:modifier: Modifier</ID>
+    <ID>NoMultipleSpaces:SystemBarsRequestsTest.kt:SystemBarsRequestsTest$ </ID>
+    <ID>NoWildcardImports:ComputerStatusPane.kt:import</ID>
+    <ID>NoWildcardImports:ComputerTabs.kt:import</ID>
+    <ID>NoWildcardImports:ConnectPanes.kt:import</ID>
+    <ID>NoWildcardImports:DeckSettingsPanel.kt:import</ID>
+    <ID>NoWildcardImports:DesignSystemCatalog.kt:import</ID>
+    <ID>NoWildcardImports:FolderNavigation.kt:import</ID>
+    <ID>NoWildcardImports:KeyGestures.kt:import</ID>
+    <ID>NoWildcardImports:KeyGridPane.kt:import</ID>
+    <ID>NoWildcardImports:KeyStateFace.kt:import</ID>
+    <ID>NoWildcardImports:PairingLinkPane.kt:import</ID>
+    <ID>NoWildcardImports:ProfileSwitcher.kt:import</ID>
+    <ID>NoWildcardImports:QrScanPane.kt:import</ID>
+    <ID>NoWildcardImports:RelayPanel.kt:import</ID>
+    <ID>NoWildcardImports:RemoteDeckScreen.kt:import</ID>
+    <ID>NoWildcardImports:TouchBarExpanded.kt:import</ID>
+    <ID>NoWildcardImports:TouchStripBar.kt:import</ID>
+    <ID>NoWildcardImports:TrackpadPane.kt:import</ID>
+    <ID>NoWildcardImports:WebcamPane.kt:import</ID>
+    <ID>ParameterNaming:AndroidWebcamCamera.kt:AndroidWebcamCamera$onCameraFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:AndroidWebcamCamera.kt:onCameraFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:IosWebcamCamera.kt:IosWebcamCamera$onCameraFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:KeyGestures.kt:onKeyPressed: (String) -&gt; Unit</ID>
+    <ID>ParameterNaming:KeyGridPane.kt:onKeyPressed: (String) -&gt; Unit</ID>
+    <ID>ParameterNaming:WebcamCamera.kt:WebcamCamera$onCameraFailed: () -&gt; Unit</ID>
+    <ID>ParameterNaming:WebcamCamera.kt:WebcamCamera.Unsupported$onCameraFailed: () -&gt; Unit</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelComputersTest.kt:RemoteDeckViewModelComputersTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelFoldersTest.kt:RemoteDeckViewModelFoldersTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelGesturesTest.kt:RemoteDeckViewModelGesturesTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelProfilesTest.kt:RemoteDeckViewModelProfilesTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelTest.kt:RemoteDeckViewModelTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteDeckViewModelV14Test.kt:RemoteDeckViewModelV14Test$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:WebcamComputerSwitchTest.kt:WebcamComputerSwitchTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:WebcamViewModel.kt:WebcamViewModel$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:WebcamViewModelTest.kt:WebcamViewModelTest$ </ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RemoteDeckViewModel.kt:RemoteDeckViewModel$/**</ID>
+    <ID>SwallowedException:DecodedImage.kt:@Suppress("TooGenericExceptionCaught") e: Exception</ID>
+    <ID>TooManyFunctions:KeyGridPane.kt:dev.youdroid.mobideck.ui.remote.KeyGridPane.kt</ID>
+    <ID>TooManyFunctions:RemoteDeckViewModel.kt:RemoteDeckViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:TouchStripBar.kt:dev.youdroid.mobideck.ui.remote.TouchStripBar.kt</ID>
+    <ID>TooManyFunctions:TrackpadPane.kt:dev.youdroid.mobideck.ui.remote.TrackpadPane.kt</ID>
+    <ID>TooManyFunctions:WebcamPane.kt:dev.youdroid.mobideck.ui.remote.WebcamPane.kt</ID>
+    <ID>TooManyFunctions:WebcamViewModel.kt:WebcamViewModel : ViewModel</ID>
+    <ID>ViewModelForwarding:RemoteDeckRoute.kt:RemoteDeckContent(viewModel, relayViewModel, platform)</ID>
+    <ID>WildcardImport:ComputerStatusPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:ComputerTabs.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:ConnectPanes.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:DeckSettingsPanel.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:DesignSystemCatalog.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:FolderNavigation.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:KeyGestures.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:KeyGridPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:KeyStateFace.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:PairingLinkPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:ProfileSwitcher.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:QrScanPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:RelayPanel.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:RemoteDeckScreen.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:TouchBarExpanded.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:TouchStripBar.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:TrackpadPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+    <ID>WildcardImport:WebcamPane.kt:import dev.youdroid.mobideck.resources.*</ID>
+  </CurrentIssues>
+</SmellBaseline>
