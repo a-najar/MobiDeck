@@ -1,0 +1,7 @@
+# The stdlib's multi-file facades (StringsKt, CollectionsKt, ...) are chains of package-private
+# parts (StringsKt -> StringsKt___StringsKt -> ... -> StringsKt__IndentKt). With the scoped
+# optimization in build.gradle.kts, R8 repackaged one part (StringsKt__StringBuilderKt) out of
+# kotlin.text while its package-private superclass stayed there: IllegalAccessError at launch, in
+# okhttp's _UtilJvmKt.<clinit>. Keeping the parts' names keeps each chain in its package; shrinking
+# and optimization stay on.
+-keep,allowshrinking,allowoptimization class kotlin.**Kt__*
