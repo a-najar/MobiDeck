@@ -39,6 +39,7 @@ import dev.youdroid.mobideck.desktop.server.images.ImagesApi
 import dev.youdroid.mobideck.desktop.server.images.LayoutPublisher
 import dev.youdroid.mobideck.desktop.server.images.SourceContext
 import dev.youdroid.mobideck.desktop.server.images.resolveUserPath
+import dev.youdroid.mobideck.desktop.server.profiles.ActiveDeckSetting
 import dev.youdroid.mobideck.desktop.server.profiles.DEFAULT_PROFILE_ID
 import dev.youdroid.mobideck.desktop.server.profiles.DeckLibrary
 import dev.youdroid.mobideck.desktop.server.profiles.DeckManager
@@ -261,7 +262,7 @@ class DesktopCompanion(
 
     private val library: DeckLibrary? = stores.decksHome?.let { DeckLibrary(it, edges.actionValidator) }
     private val activeDeck = SettingsActiveDeck(stores.settings)
-    private val switcher: DeckSwitcher? = library?.let { DeckSwitcher(it, activeDeck, ::activateDeck) }
+    private val switcher: DeckSwitcher? = library?.let { DeckSwitcher(it, SwitchMarkingSetting(), ::activateDeck) }
 
     init {
         switcher?.subscribe { running?.sessions?.profilesChanged() }
@@ -284,9 +285,11 @@ class DesktopCompanion(
         }
     }
 
-    /** The ACTIVE deck's file (profile.json for the default deck, else profiles/<id>.json). */
-    private fun activeStore(): ProfileStore {
-        val id = switcher?.activeId() ?: return stores.profile
+    /** The ACTIVE deck's file. */
+    private fun activeStore(): ProfileStore = storeOf(activeDeckId())
+
+    /** Deck [id]'s file (profile.json for the default deck, else profiles/<id>.json). */
+    private fun storeOf(id: String): ProfileStore {
         if (id == DEFAULT_PROFILE_ID) return stores.profile
         return library?.storeFor(id) ?: stores.profile
     }
@@ -295,6 +298,27 @@ class DesktopCompanion(
 
     /** The deck [activateDeck] last published: any other change of the active id happened outside a switch. */
     @Volatile private var activatedId: String? = null
+
+    /**
+     * settings.json `activeProfile` for the switcher, marking a switch as ours BEFORE the id changes.
+     * The switcher persists the id and only then calls [activateDeck]; without the mark, a watcher tick
+     * in between would take the new id for an outside fallback and publish the deck a second time.
+     */
+    private inner class SwitchMarkingSetting : ActiveDeckSetting {
+        override fun get(): String? = activeDeck.get()
+
+        override fun set(id: String?) {
+            val previous = activatedId
+            activatedId = id ?: DEFAULT_PROFILE_ID
+            var saved = false
+            try {
+                activeDeck.set(id)
+                saved = true
+            } finally {
+                if (!saved) activatedId = previous
+            }
+        }
+    }
 
     /** A switch (window or phone): publish the deck, then the editor shows it; the watcher follows on its own. */
     private suspend fun activateDeck(id: String, config: ProfileConfig) {
@@ -619,8 +643,10 @@ class DesktopCompanion(
         var lastGood = initial
         while (scope.isActive) {
             withTimeoutOrNull(reloadIntervalMs) { reloadRequests.receive() }
-            val document = activeStore().read()
+            // The id first, then that deck's file: reading the file of the active deck and then the id
+            // could pair one deck's document with another's id when a switch lands in between.
             val id = activeDeckId()
+            val document = storeOf(id).read()
             if (id != watchedId) {
                 // A switch through activateDeck already published the deck. Otherwise the active deck's
                 // file was deleted or renamed outside the app and the id fell back: publish what phones
