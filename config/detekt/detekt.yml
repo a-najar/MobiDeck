@@ -1,0 +1,135 @@
+# MobiDeck detekt configuration. Only the differences from detekt's defaults are listed here
+# (buildUponDefaultConfig = true in the root build.gradle.kts). Rule sets:
+#   - detekt's own rules (complexity, naming, style, potential bugs, coroutines, …)
+#   - ktlint    formatting, through detekt's ktlint wrapper (detekt-rules-ktlint-wrapper)
+#   - Compose   Compose rules (io.nlopez.compose.rules:detekt)
+# Existing findings are frozen in config/detekt/baseline/<module>.xml (regenerate only when removing
+# findings: ./gradlew detektBaseline). New code must not add findings: fix it, or, for a deliberate
+# exception, use @Suppress("RuleName") with a comment saying why.
+
+# Test source sets of this repo (KMP + JVM): some rules below don't apply to tests.
+# (YAML anchors keep the list in one place.)
+naming:
+  FunctionNaming:
+    # Composables are PascalCase; backticked test names are sentences.
+    ignoreAnnotated: ['Composable']
+    excludes: &tests
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidTest/**'
+      - '**/iosTest/**'
+      - '**/desktopTest/**'
+      - '**/ktorTest/**'
+      - '**/testFixtures/**'
+  TopLevelPropertyNaming:
+    # Compose tokens and CompositionLocals are PascalCase top-level vals (DeckColors, LocalDeckColors).
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+    propertyPattern: '[A-Za-z][A-Za-z0-9]*'
+  MatchingDeclarationName:
+    active: false
+
+complexity:
+  LongMethod:
+    # A screen composable is a layout tree; its length is not the smell detekt counts.
+    ignoreAnnotated: ['Composable']
+    excludes: *tests
+  LongParameterList:
+    # Composables take state + callbacks + modifier by design (stateless Screen(state, onX…)).
+    ignoreAnnotated: ['Composable']
+    ignoreDefaultParameters: true
+  TooManyFunctions:
+    excludes: *tests
+  CyclomaticComplexMethod:
+    ignoreAnnotated: ['Composable']
+  LargeClass:
+    excludes: *tests
+
+style:
+  MagicNumber:
+    # Design tokens and layouts are numbers (dp, sp, colours, durations).
+    ignoreAnnotated: ['Composable', 'Preview']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    excludes:
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidTest/**'
+      - '**/iosTest/**'
+      - '**/desktopTest/**'
+      - '**/ktorTest/**'
+      - '**/testFixtures/**'
+      - '**/designsystem/theme/**'
+      - '**/*.kts'
+  MaxLineLength:
+    maxLineLength: 140
+  ForbiddenImport:
+    active: true
+    # Material is banned everywhere (the build excludes it; the architecture tests check it too).
+    forbiddenImports:
+      - value: 'androidx.compose.material.*'
+        reason: 'MobiDeck uses the Deck design system, never Material.'
+      - value: 'androidx.compose.material3.*'
+        reason: 'MobiDeck uses the Deck design system, never Material.'
+  UnusedImport:
+    active: true
+  StringShouldBeRawString:
+    # Escaped JSON in tests and protocol fixtures reads fine; not worth a rule.
+    active: false
+  ReturnCount:
+    # Guard clauses (early returns) are the preferred style here (clean-code skill).
+    max: 4
+    excludeGuardClauses: true
+
+ktlint:
+  # Formatting: indentation, spacing, imports, blank lines, trailing commas, modifiers, … are enforced.
+  # The line-wrapping rules below are off: the code base wraps arguments, signatures and lambdas the way the
+  # IDE's Kotlin formatter does, which these ktlint rules reject almost everywhere (thousands of findings).
+  # Line length is checked once, by style>MaxLineLength.
+  ArgumentListWrapping:
+    active: false
+  ParameterListWrapping:
+    active: false
+  ParameterWrapping:
+    active: false
+  FunctionSignature:
+    active: false
+  ClassSignature:
+    active: false
+  FunctionLiteral:
+    active: false
+  Wrapping:
+    active: false
+  BinaryExpressionWrapping:
+    active: false
+  PropertyWrapping:
+    active: false
+  StatementWrapping:
+    active: false
+  MultiLineIfElse:
+    active: false
+  BlankLineBetweenWhenConditions:
+    active: false
+  KdocWrapping:
+    active: false
+  MaximumLineLength:
+    active: false
+  Filename:
+    active: false
+  # Crashes detekt 2.0.0-alpha.7's ktlint wrapper ("Required value was null" in KtlintRule.emitFinding). Re-enable on upgrade.
+  NoConsecutiveBlankLines:
+    active: false
+
+Compose:
+  CompositionLocalAllowlist:
+    # The Deck theme provides its tokens through CompositionLocals.
+    allowedCompositionLocals:
+      - LocalDeckColors
+      - LocalDeckTypography
+      - LocalDeckShapes
+      - LocalDeckSpacing
+      - LocalDeckMotion
+  # Material is banned outright (see ForbiddenImport); this rule would only repeat it.
+  Material2:
+    active: false

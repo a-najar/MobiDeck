@@ -33,3 +33,6 @@ keystore.properties
 .idea/
 node_modules/
 xcuserdata/
+
+# Gradle output of every module (not only the root)
+build/

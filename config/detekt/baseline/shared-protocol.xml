@@ -1,0 +1,60 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Mdx1.kt:Mdx1$i == 8 || i == 10 || i == 12 || i == 14</ID>
+    <ID>ComplexCondition:PairingUri.kt:c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '*' || c == '-' || c == '.' || c == '_'</ID>
+    <ID>ComplexCondition:RelayCodec.kt:RelayCodec$d.isNaN() || d.isInfinite() || d != floor(d) || d &gt; MAX_SAFE_INTEGER.toDouble() || d &lt; -MAX_SAFE_INTEGER.toDouble()</ID>
+    <ID>ComplexCondition:RelayCodec.kt:RelayCodec$list == null || list.size &gt; RelayWire.MAX_TRANSFER_FILES || hashes == null || hashes.any { it == null || !SHA256.matches(it) }</ID>
+    <ID>ComplexCondition:RelayCodec.kt:RelayCodec$name == null || name.isEmpty() || name.length &gt; RelayWire.MAX_PEER_NAME || CONTROL.containsMatchIn(name)</ID>
+    <ID>ComplexCondition:RelayCodec.kt:RelayCodec$value == null || value.isEmpty() || value.length &gt; RelayWire.MAX_REQUEST_ID || CONTROL.containsMatchIn(value)</ID>
+    <ID>CyclomaticComplexMethod:PairingUri.kt:fun parsePairingUri: PairingUri?</ID>
+    <ID>CyclomaticComplexMethod:RelayCodec.kt:RelayCodec$fun decode: RelayParse</ID>
+    <ID>CyclomaticComplexMethod:RelayCodec.kt:RelayCodec$private fun offer: RelayParse</ID>
+    <ID>ImportOrdering:GoldenFixturesTest.kt:import</ID>
+    <ID>ImportOrdering:RelayCodec.kt:import</ID>
+    <ID>ImportOrdering:RelayFixturesTest.kt:import</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$0xFF</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$10</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$12</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$14</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$16</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$20</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$24</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$36</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$4</ID>
+    <ID>MagicNumber:Mdx1.kt:Mdx1$8</ID>
+    <ID>MagicNumber:PairingUri.kt:4</ID>
+    <ID>MaxLineLength:GoldenFixturesTest.kt:GoldenFixturesTest$"0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d"</ID>
+    <ID>MaxLineLength:GoldenFixturesTest.kt:GoldenFixturesTest$RemoteProtocol.encode(ServerMessages.profiles("default", listOf(WireProfileSummary("default", "Default"), WireProfileSummary("code", "Coding"))))</ID>
+    <ID>MaxLineLength:GoldenFixturesTest.kt:GoldenFixturesTest$RemoteProtocol.encode(ServerMessages.strip(app = null, escape = null, items = emptyList(), controls = emptyList(), functionKeys = true))</ID>
+    <ID>MaxLineLength:GoldenFixturesTest.kt:GoldenFixturesTest$setOf("hello", "pair", "press", "selectProfile", "pointer", "scroll", "click", "typeText", "typeKey", "slide", "cameraStatus", "getImage")</ID>
+    <ID>MaxLineLength:Mdx1.kt:Mdx1$fun</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$clip = ClipKind.fromWire((data["clip"] as? JsonObject)?.string("kind")) ?: return bad("\"clip.kind\" must be \"text\" or \"image\"")</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$if</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$if (d.isNaN() || d.isInfinite() || d != floor(d) || d &gt; MAX_SAFE_INTEGER.toDouble() || d &lt; -MAX_SAFE_INTEGER.toDouble()) return null</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$if (list == null || list.size &gt; RelayWire.MAX_PEERS) return RelayParse.Invalid("\"peers\" must be an array of at most ${RelayWire.MAX_PEERS} computers")</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$if (reason == null || !REASON.matches(reason)) bad("\"reason\" must be a reason code") else RelayParse.Ok(XferDone.Failed(id, reason))</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$if (value == null || value.isEmpty() || value.length &gt; RelayWire.MAX_REQUEST_ID || CONTROL.containsMatchIn(value)) return RequestId.Invalid</ID>
+    <ID>MaxLineLength:RelayCodec.kt:RelayCodec$put("resume", buildJsonArray { message.resume.forEach { add(buildJsonObject { put("index", it.index); put("offset", it.offset) }) } })</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$assertEquals(RelayMessage.XferAccept(id, listOf(ResumeOffset(0, 10))), ok("""{"type":"xferAccept","id":"$id","resume":[{"index":0,"offset":10}]}"""))</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$assertEquals(RelayMessage.XferDone.Failed(id, "HASH_MISMATCH"), ok("""{"type":"xferDone","id":"$id","ok":false,"reason":"HASH_MISMATCH"}"""))</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$for</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$private</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$val cases = listOf(Triple(0L, 0L, 1), Triple(7L, 123_456_789L, 1000), Triple(999L, (1L shl 31) + 5, Mdx1.MAX_PAYLOAD_BYTES), Triple(0xFFFF_FFFFL, RelayCodec.MAX_SAFE_INTEGER - 10, 3))</ID>
+    <ID>MaxLineLength:RelayCodecTest.kt:RelayCodecTest$val out = ok("""{"type":"xferOffer","id":"$id","to":"${server.uppercase()}","purpose":"files","files":[{"path":"a","size":1}],"total":1}""", RelayRole.Phone)</ID>
+    <ID>MaxLineLength:RelayFixturesTest.kt:RelayFixturesTest$assertEquals(fixture.getValue("frame").jsonPrimitive.content, bytesToHex(Mdx1.encode(id, index, offset, payload)), "$name: encode")</ID>
+    <ID>MaxLineLength:RelayFixturesTest.kt:RelayFixturesTest$assertEquals(normalise(Json.parseToJsonElement(expected)), normalise(Json.parseToJsonElement(actual)), "$name\nexpected: $expected\nactual: $actual")</ID>
+    <ID>MaxLineLength:RelayFixturesTest.kt:RelayFixturesTest$assertSemanticallyEqual(f.getValue("clip-request"), RelayWire.clipRequest("r-clip-1", "b1d0c0de-0000-4000-8000-000000000001"), "clip-request")</ID>
+    <ID>MaxLineLength:RelayFixturesTest.kt:RelayFixturesTest$assertSemanticallyEqual(f.getValue("peers"), RelayWire.peers(listOf("b1d0c0de-0000-4000-8000-000000000001" to "Gaming PC")), "peers")</ID>
+    <ID>MaxLineLength:RelayFixturesTest.kt:RelayFixturesTest$assertSemanticallyEqual(f.getValue("xfer-cancel"), RelayWire.cancel("0f8e4a2c-1b3d-4e5f-8a9b-0c1d2e3f4a5b", RelayWire.PEER_GONE), "xfer-cancel")</ID>
+    <ID>MaxLineLength:RelayWire.kt:RelayWire$fun cancel: String</ID>
+    <ID>MaxLineLength:RelayWire.kt:RelayWire$fun peers: String</ID>
+    <ID>MaxLineLength:RelayWire.kt:RelayWire$val</ID>
+    <ID>MaxLineLength:ServerMessages.kt:ServerMessages$fun profiles</ID>
+    <ID>NoBlankLineBeforeRbrace:ServerMessage.kt:ServerMessage$ </ID>
+    <ID>ReturnCount:PairingUri.kt:fun parsePairingUri: PairingUri?</ID>
+    <ID>ReturnCount:RelayCodec.kt:RelayCodec$fun decode: RelayParse</ID>
+    <ID>TooManyFunctions:RelayCodec.kt:RelayCodec</ID>
+  </CurrentIssues>
+</SmellBaseline>
