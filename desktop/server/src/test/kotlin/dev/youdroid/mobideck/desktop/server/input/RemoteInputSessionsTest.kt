@@ -171,6 +171,11 @@ class RemoteInputSessionsTest {
         input.gate = kotlinx.coroutines.CompletableDeferred()
         client.send("""{"type":"click","button":"left","state":"down"}""")
         client.send("""{"type":"typeText","text":"late"}""")
+        // Messages of one connection are handled in order: once this probe is answered, both inputs
+        // passed the feature check and sit in the injection queue. Without it the typeText could still
+        // be in flight when the features change, and be refused at arrival instead.
+        client.send("""{"type":"getImage","hash":"${"0".repeat(64)}"}""")
+        assertEquals("UNKNOWN_IMAGE", client.next().code)
         waitFor { input.started >= 1 }
         // The Settings switch: the injector first (as DesktopCompanion.applySettings), then the features.
         input.setEnabled(false)
