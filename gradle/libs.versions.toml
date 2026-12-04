@@ -31,6 +31,11 @@ jmdns = "3.6.5"
 slf4j = "2.0.20"
 # Phase 3 live keys: battery, CPU and memory readings (JNA, no processes spawned).
 oshi = "6.9.1"
+# Guardrails: architecture tests (:architecture) and lint (detekt + ktlint wrapper + Compose rules).
+konsist = "1.0.0-beta.1"
+# detekt 2 (K2 analysis API, built on Kotlin 2.4); Compose rules 0.6.10 are built against it.
+detekt = "2.0.0-alpha.7"
+composeRules = "0.6.10"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -86,6 +91,9 @@ androidx-camera-core = { group = "androidx.camera", name = "camera-core", versio
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
+detekt-ktlint-wrapper = { group = "dev.detekt", name = "detekt-rules-ktlint-wrapper", version.ref = "detekt" }
+compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRules" }
 oshi-core = { group = "com.github.oshi", name = "oshi-core", version.ref = "oshi" }
 
 [plugins]
@@ -96,3 +104,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

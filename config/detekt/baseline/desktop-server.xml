@@ -1,0 +1,1057 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ClientMessageValidator.kt:modifiers == null || modifiers.size &gt; ProtocolLimits.MAX_TYPE_KEY_MODIFIERS || modifiers.any { it == null || it !in MODIFIER_NAMES } || modifiers.toSet().size != modifiers.size</ID>
+    <ID>ComplexCondition:DeckSessions.kt:DeckSessions$!cameraEnabled() || ServerFeatureNames.CAMERA !in session.clientFeatures || session.device == null || session.closing</ID>
+    <ID>ComplexCondition:DeckSessions.kt:DeckSessions$session.relayLink != null || !relayEnabled() || device == null || session.closing || RelayWire.FEATURE !in session.clientFeatures</ID>
+    <ID>ComplexCondition:LiveConfig.kt:app == null || app.isBlank() || app.length &gt; LiveLimits.MAX_APP_NAME || CONTROL_CHARS.containsMatchIn(app)</ID>
+    <ID>ComplexCondition:MachineSettings.kt:speed == null || !speed.isFinite() || speed &lt; SettingsLimits.MIN_POINTER_SPEED || speed &gt; SettingsLimits.MAX_POINTER_SPEED</ID>
+    <ID>ComplexCondition:Png.kt:size.width &lt; 1 || size.height &lt; 1 || size.width &gt; MAX_IMAGE_SIDE || size.height &gt; MAX_IMAGE_SIDE</ID>
+    <ID>ComplexCondition:ProfileConfig.kt:glyphRaw != null &amp;&amp; (glyph == null || glyph.isEmpty() || glyph.length &gt; ProfileLimits.MAX_GLYPH)</ID>
+    <ID>ComplexCondition:ProfileEdits.kt:ProfileEdits.Transforms$edit.enabled == null &amp;&amp; edit.escape == null &amp;&amp; edit.functionKeys == null &amp;&amp; edit.controls == null</ID>
+    <ID>ComplexCondition:QrCodes.kt:QrGrid$(i == 0 &amp;&amp; j == 0) || (i == 0 &amp;&amp; j == n - 1) || (i == n - 1 &amp;&amp; j == 0)</ID>
+    <ID>ComplexCondition:StripConfig.kt:glyphRaw != null &amp;&amp; (glyph == null || glyph.isEmpty() || glyph.length &gt; StripLimits.MAX_GLYPH)</ID>
+    <ID>CyclomaticComplexMethod:Action.kt:fun Action.toJson: JsonObject</ID>
+    <ID>CyclomaticComplexMethod:ActionDescriptions.kt:ActionDescriptions$fun describe: ActionSummary</ID>
+    <ID>CyclomaticComplexMethod:ActionParamsCheck.kt:ActionParamsCheck$fun check: ActionParams?</ID>
+    <ID>CyclomaticComplexMethod:ActionValidator.kt:ActionValidator.Walk$fun action: Action?</ID>
+    <ID>CyclomaticComplexMethod:ClientMessageValidator.kt:fun parseClientMessage: ParseResult</ID>
+    <ID>CyclomaticComplexMethod:CollectFiles.kt:fun collectFiles: CollectResult</ID>
+    <ID>CyclomaticComplexMethod:DeckBundle.kt:fun rewriteImageFields: JsonObject</ID>
+    <ID>CyclomaticComplexMethod:DeckBundle.kt:fun riskyActions: List&lt;RiskyAction&gt;</ID>
+    <ID>CyclomaticComplexMethod:DeckBundle.kt:fun validateDeckBundle: BundleResult</ID>
+    <ID>CyclomaticComplexMethod:DeckSessions.kt:DeckSessions$private fun handlePress</ID>
+    <ID>CyclomaticComplexMethod:DeckSessions.kt:DeckSessions$private fun onText</ID>
+    <ID>CyclomaticComplexMethod:DeckTransfer.kt:suspend fun exportDeck: DeckExportResult</ID>
+    <ID>CyclomaticComplexMethod:E2eHarness.kt:fun main: Unit</ID>
+    <ID>CyclomaticComplexMethod:FollowApps.kt:fun validateFollowApps: FollowAppsConfig?</ID>
+    <ID>CyclomaticComplexMethod:HttpUrls.kt:HttpUrls$fun normalise: String?</ID>
+    <ID>CyclomaticComplexMethod:HttpUrls.kt:Ipv6$fun serialise: String</ID>
+    <ID>CyclomaticComplexMethod:KeyIcons.kt:fun deriveIcon: String?</ID>
+    <ID>CyclomaticComplexMethod:KeyIcons.kt:private fun hotkeyIcon: String</ID>
+    <ID>CyclomaticComplexMethod:LiveConfig.kt:fun validateLiveConfig: LiveKeyConfig?</ID>
+    <ID>CyclomaticComplexMethod:LiveConfig.kt:fun validateToggleConfig: ToggleConfig?</ID>
+    <ID>CyclomaticComplexMethod:MachineSettings.kt:fun validateSettings: SettingsResult</ID>
+    <ID>CyclomaticComplexMethod:MultiSteps.kt:MultiSteps$fun assembleSteps: StepsBuild</ID>
+    <ID>CyclomaticComplexMethod:ProfileConfig.kt:fun validateProfileConfig: ConfigResult</ID>
+    <ID>CyclomaticComplexMethod:ProfileConfig.kt:private fun validateKey: ConfigKey?</ID>
+    <ID>CyclomaticComplexMethod:ProfileEdits.kt:ProfileEdits.Transforms$fun run: Draft</ID>
+    <ID>CyclomaticComplexMethod:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$@Test fun `every entry builds a valid, runnable action on each platform it lists, and is refused elsewhere`</ID>
+    <ID>CyclomaticComplexMethod:RelayEndpoint.kt:RelayEndpoint$override fun onMessage</ID>
+    <ID>CyclomaticComplexMethod:RelayEndpoint.kt:RelayEndpoint$private suspend fun handleOffer</ID>
+    <ID>CyclomaticComplexMethod:RelayEndpoint.kt:RelayEndpoint$private suspend fun sendClipboardNow: RelayOutcome</ID>
+    <ID>CyclomaticComplexMethod:RelayReceiver.kt:fun checkIncomingOffer: OfferCheck</ID>
+    <ID>CyclomaticComplexMethod:RelaySender.kt:RelaySender$private suspend fun runPump</ID>
+    <ID>CyclomaticComplexMethod:SettingsFakes.kt:FakeLoginHelper$override fun run: LoginHelperResult</ID>
+    <ID>CyclomaticComplexMethod:SnippetExpansion.kt:SnippetExpansion$fun parseTemplate: Template</ID>
+    <ID>CyclomaticComplexMethod:SnippetExpansion.kt:SnippetExpansion$suspend fun expandText: Expansion</ID>
+    <ID>CyclomaticComplexMethod:SnippetLibrary.kt:fun validateSnippets: List&lt;SnippetConfig&gt;?</ID>
+    <ID>CyclomaticComplexMethod:StripComposer.kt:private fun toWire: JsonObject?</ID>
+    <ID>CyclomaticComplexMethod:StripConfig.kt:fun validateStripConfig: StripConfig?</ID>
+    <ID>CyclomaticComplexMethod:StripConfig.kt:private fun validateFace: Face?</ID>
+    <ID>CyclomaticComplexMethod:StripConfig.kt:private fun validateItem: StripItemConfig?</ID>
+    <ID>CyclomaticComplexMethod:Toggles.kt:fun systemToggleBackends: Map&lt;ToggleBuiltinId, ToggleBackend&gt;</ID>
+    <ID>CyclomaticComplexMethod:WindowsFakes.kt:FakeRegistry$override suspend fun run: ProcessResult</ID>
+    <ID>CyclomaticComplexMethod:WindowsFirewallTest.kt:WindowsFirewallTest$@Test fun `the scripts - values from the environment only, validated before they reach netsh, one elevation`</ID>
+    <ID>ForEachOnRange:HotkeyKeys.kt:HotkeyKeys$1..24</ID>
+    <ID>FunctionReturnTypeSpacing:DeckManagerTest.kt:DeckManagerTest$ </ID>
+    <ID>FunctionReturnTypeSpacing:ImageResolverTest.kt:ImageResolverTest$ </ID>
+    <ID>ImportOrdering:ActionPreparationTest.kt:import</ID>
+    <ID>ImportOrdering:ActionPreparerTest.kt:import</ID>
+    <ID>ImportOrdering:ActionValidatorTest.kt:import</ID>
+    <ID>ImportOrdering:AppDefaults.kt:import</ID>
+    <ID>ImportOrdering:AppDefaultsTest.kt:import</ID>
+    <ID>ImportOrdering:AppDiscovery.kt:import</ID>
+    <ID>ImportOrdering:AppDiscoveryTest.kt:import</ID>
+    <ID>ImportOrdering:AwtClipboard.kt:import</ID>
+    <ID>ImportOrdering:AwtClipboardTest.kt:import</ID>
+    <ID>ImportOrdering:BroadcastOrderTest.kt:import</ID>
+    <ID>ImportOrdering:CameraExtensionLinkTest.kt:import</ID>
+    <ID>ImportOrdering:CameraFakes.kt:import</ID>
+    <ID>ImportOrdering:CameraRelayFramingTest.kt:import</ID>
+    <ID>ImportOrdering:CameraServiceTest.kt:import</ID>
+    <ID>ImportOrdering:CatalogEntries.kt:import</ID>
+    <ID>ImportOrdering:ClientMessageValidatorTest.kt:import</ID>
+    <ID>ImportOrdering:ClipboardFakes.kt:import</ID>
+    <ID>ImportOrdering:ClipboardHistoryServiceTest.kt:import</ID>
+    <ID>ImportOrdering:ClipboardSessionsTest.kt:import</ID>
+    <ID>ImportOrdering:CompanionClipboardTest.kt:import</ID>
+    <ID>ImportOrdering:CompanionDecksTest.kt:import</ID>
+    <ID>ImportOrdering:CompanionLiveKeysTest.kt:import</ID>
+    <ID>ImportOrdering:CompanionWebcam.kt:import</ID>
+    <ID>ImportOrdering:CompanionWebcamTest.kt:import</ID>
+    <ID>ImportOrdering:DeckBundle.kt:import</ID>
+    <ID>ImportOrdering:DeckBundleTest.kt:import</ID>
+    <ID>ImportOrdering:DeckEditorApi.kt:import</ID>
+    <ID>ImportOrdering:DeckFileAccessTest.kt:import</ID>
+    <ID>ImportOrdering:DeckLibrary.kt:import</ID>
+    <ID>ImportOrdering:DeckLibraryTest.kt:import</ID>
+    <ID>ImportOrdering:DeckManager.kt:import</ID>
+    <ID>ImportOrdering:DeckManagerTest.kt:import</ID>
+    <ID>ImportOrdering:DeckServerGuardsTest.kt:import</ID>
+    <ID>ImportOrdering:DeckServerTest.kt:import</ID>
+    <ID>ImportOrdering:DeckSessions.kt:import</ID>
+    <ID>ImportOrdering:DeckSessionsTest.kt:import</ID>
+    <ID>ImportOrdering:DeckSwitcher.kt:import</ID>
+    <ID>ImportOrdering:DeckTransfer.kt:import</ID>
+    <ID>ImportOrdering:DefaultCameraService.kt:import</ID>
+    <ID>ImportOrdering:DefaultLiveKeyService.kt:import</ID>
+    <ID>ImportOrdering:DesktopCompanion.kt:import</ID>
+    <ID>ImportOrdering:DesktopCompanionSettingsTest.kt:import</ID>
+    <ID>ImportOrdering:DesktopCompanionTest.kt:import</ID>
+    <ID>ImportOrdering:DiskImagesApi.kt:import</ID>
+    <ID>ImportOrdering:E2eHarness.kt:import</ID>
+    <ID>ImportOrdering:EdgeFakes.kt:import</ID>
+    <ID>ImportOrdering:EditorFakes.kt:import</ID>
+    <ID>ImportOrdering:EndToEndTest.kt:import</ID>
+    <ID>ImportOrdering:FakeRouter.kt:import</ID>
+    <ID>ImportOrdering:FileDeviceStore.kt:import</ID>
+    <ID>ImportOrdering:FileJsonDocumentStore.kt:import</ID>
+    <ID>ImportOrdering:FileServerIdentityStore.kt:import</ID>
+    <ID>ImportOrdering:FileStoresTest.kt:import</ID>
+    <ID>ImportOrdering:FollowAppServiceTest.kt:import</ID>
+    <ID>ImportOrdering:FollowApps.kt:import</ID>
+    <ID>ImportOrdering:FrontmostAppTest.kt:import</ID>
+    <ID>ImportOrdering:HelperInputInjectorTest.kt:import</ID>
+    <ID>ImportOrdering:HelperProcess.kt:import</ID>
+    <ID>ImportOrdering:HelperProcessTest.kt:import</ID>
+    <ID>ImportOrdering:ImageLoader.kt:import</ID>
+    <ID>ImportOrdering:ImageResolver.kt:import</ID>
+    <ID>ImportOrdering:ImageResolverTest.kt:import</ID>
+    <ID>ImportOrdering:ImageSourceTest.kt:import</ID>
+    <ID>ImportOrdering:ImagesApi.kt:import</ID>
+    <ID>ImportOrdering:InputCommandsTest.kt:import</ID>
+    <ID>ImportOrdering:InstanceLock.kt:import</ID>
+    <ID>ImportOrdering:JmDnsDiscovery.kt:import</ID>
+    <ID>ImportOrdering:JmDnsDiscoveryTest.kt:import</ID>
+    <ID>ImportOrdering:KeyPresses.kt:import</ID>
+    <ID>ImportOrdering:KeyPressesTest.kt:import</ID>
+    <ID>ImportOrdering:KeyStateSessionsTest.kt:import</ID>
+    <ID>ImportOrdering:LevelsAndSlidersTest.kt:import</ID>
+    <ID>ImportOrdering:LiveConfigTest.kt:import</ID>
+    <ID>ImportOrdering:LiveKeyServiceTest.kt:import</ID>
+    <ID>ImportOrdering:LiveOverrides.kt:import</ID>
+    <ID>ImportOrdering:LiveSourcesTest.kt:import</ID>
+    <ID>ImportOrdering:LoginItemsTest.kt:import</ID>
+    <ID>ImportOrdering:MacSystemExtensionActivator.kt:import</ID>
+    <ID>ImportOrdering:MacSystemExtensionActivatorTest.kt:import</ID>
+    <ID>ImportOrdering:MachineSettingsTest.kt:import</ID>
+    <ID>ImportOrdering:Main.kt:import</ID>
+    <ID>ImportOrdering:MeetingCommandsTest.kt:import</ID>
+    <ID>ImportOrdering:MigrationNotes.kt:import</ID>
+    <ID>ImportOrdering:MigrationNotesTest.kt:import</ID>
+    <ID>ImportOrdering:MjpegServerLoopback.kt:import</ID>
+    <ID>ImportOrdering:MjpegServerTest.kt:import</ID>
+    <ID>ImportOrdering:MultiSteps.kt:import</ID>
+    <ID>ImportOrdering:MultiStepsTest.kt:import</ID>
+    <ID>ImportOrdering:OsClipboardReader.kt:import</ID>
+    <ID>ImportOrdering:OsClipboardReaderTest.kt:import</ID>
+    <ID>ImportOrdering:PairingSecrets.kt:import</ID>
+    <ID>ImportOrdering:PairingService.kt:import</ID>
+    <ID>ImportOrdering:PairingServiceTest.kt:import</ID>
+    <ID>ImportOrdering:Phase3SeamsTest.kt:import</ID>
+    <ID>ImportOrdering:Phase4SeamsTest.kt:import</ID>
+    <ID>ImportOrdering:Phase5SeamsTest.kt:import</ID>
+    <ID>ImportOrdering:Phase6SeamsTest.kt:import</ID>
+    <ID>ImportOrdering:Phase7SeamsTest.kt:import</ID>
+    <ID>ImportOrdering:Png.kt:import</ID>
+    <ID>ImportOrdering:PngAndCommandsTest.kt:import</ID>
+    <ID>ImportOrdering:PowerShellErrorsTest.kt:import</ID>
+    <ID>ImportOrdering:PreservingUnknownKeysTest.kt:import</ID>
+    <ID>ImportOrdering:PrivateFiles.kt:import</ID>
+    <ID>ImportOrdering:ProcessActionRunner.kt:import</ID>
+    <ID>ImportOrdering:ProcessActionRunnerTest.kt:import</ID>
+    <ID>ImportOrdering:ProcessCaptureRunnerTest.kt:import</ID>
+    <ID>ImportOrdering:ProfileConfig.kt:import</ID>
+    <ID>ImportOrdering:ProfileConfigTest.kt:import</ID>
+    <ID>ImportOrdering:ProfileEditorService.kt:import</ID>
+    <ID>ImportOrdering:ProfileEditorServiceTest.kt:import</ID>
+    <ID>ImportOrdering:ProfileEdits.kt:import</ID>
+    <ID>ImportOrdering:ProfileEditsTest.kt:import</ID>
+    <ID>ImportOrdering:RawJson.kt:import</ID>
+    <ID>ImportOrdering:ReferenceActionCatalogTest.kt:import</ID>
+    <ID>ImportOrdering:ReferenceCommandBuilderTest.kt:import</ID>
+    <ID>ImportOrdering:RelayActionsTest.kt:import</ID>
+    <ID>ImportOrdering:RelayApi.kt:import</ID>
+    <ID>ImportOrdering:RelayEndToEndTest.kt:import</ID>
+    <ID>ImportOrdering:RelayEndpoint.kt:import</ID>
+    <ID>ImportOrdering:RelayEndpointTest.kt:import</ID>
+    <ID>ImportOrdering:RelayFakes.kt:import</ID>
+    <ID>ImportOrdering:RelayPathsTest.kt:import</ID>
+    <ID>ImportOrdering:RelayReceiver.kt:import</ID>
+    <ID>ImportOrdering:RelayReceiverTest.kt:import</ID>
+    <ID>ImportOrdering:RelaySender.kt:import</ID>
+    <ID>ImportOrdering:RelayServerTest.kt:import</ID>
+    <ID>ImportOrdering:RelayTestSupport.kt:import</ID>
+    <ID>ImportOrdering:RemoteInputCompanionTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteInputEndToEndTest.kt:import</ID>
+    <ID>ImportOrdering:RemoteInputSessionsTest.kt:import</ID>
+    <ID>ImportOrdering:ServerCameraTest.kt:import</ID>
+    <ID>ImportOrdering:SettingsActiveDeckTest.kt:import</ID>
+    <ID>ImportOrdering:SettingsClipboardHistoryStore.kt:import</ID>
+    <ID>ImportOrdering:SettingsClipboardHistoryStoreTest.kt:import</ID>
+    <ID>ImportOrdering:SettingsFakes.kt:import</ID>
+    <ID>ImportOrdering:SliderController.kt:import</ID>
+    <ID>ImportOrdering:SnippetEditsTest.kt:import</ID>
+    <ID>ImportOrdering:SocketCameraExtensionLink.kt:import</ID>
+    <ID>ImportOrdering:StarterActionCatalog.kt:import</ID>
+    <ID>ImportOrdering:StarterActionCatalogTest.kt:import</ID>
+    <ID>ImportOrdering:StoreSettingsApi.kt:import</ID>
+    <ID>ImportOrdering:StoreSettingsApiTest.kt:import</ID>
+    <ID>ImportOrdering:StripComposerTest.kt:import</ID>
+    <ID>ImportOrdering:StripConfigTest.kt:import</ID>
+    <ID>ImportOrdering:StripFakes.kt:import</ID>
+    <ID>ImportOrdering:StripFollowEditsTest.kt:import</ID>
+    <ID>ImportOrdering:StripServerTest.kt:import</ID>
+    <ID>ImportOrdering:StripService.kt:import</ID>
+    <ID>ImportOrdering:StripServiceTest.kt:import</ID>
+    <ID>ImportOrdering:SystemAppDiscovery.kt:import</ID>
+    <ID>ImportOrdering:SystemCameraTest.kt:import</ID>
+    <ID>ImportOrdering:SystemEdgesTest.kt:import</ID>
+    <ID>ImportOrdering:SystemLevelControl.kt:import</ID>
+    <ID>ImportOrdering:SystemLiveSources.kt:import</ID>
+    <ID>ImportOrdering:Toggles.kt:import</ID>
+    <ID>ImportOrdering:TogglesTest.kt:import</ID>
+    <ID>ImportOrdering:WindowsDiscoveryTest.kt:import</ID>
+    <ID>ImportOrdering:WindowsEdgesTest.kt:import</ID>
+    <ID>ImportOrdering:WindowsFirewallTest.kt:import</ID>
+    <ID>ImportOrdering:WindowsLoginItem.kt:import</ID>
+    <ID>ImportOrdering:WindowsProcess.kt:import</ID>
+    <ID>ImportOrdering:WindowsRunners.kt:import</ID>
+    <ID>ImportOrdering:WindowsRunnersTest.kt:import</ID>
+    <ID>LargeClass:DeckSessions.kt:DeckSessions : SessionHandler</ID>
+    <ID>LongMethod:DeckSessions.kt:DeckSessions$private fun handlePress</ID>
+    <ID>LongMethod:DesktopCompanion.kt:DesktopCompanion$private suspend fun startLocked: ServerStatus</ID>
+    <ID>LongMethod:HttpUrls.kt:Ipv6$@Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "ReturnCount", "LoopWithTooManyJumpStatements") fun parse: IntArray?</ID>
+    <ID>LongMethod:MachineSettings.kt:fun validateSettings: SettingsResult</ID>
+    <ID>LongMethod:ProfileConfig.kt:fun validateProfileConfig: ConfigResult</ID>
+    <ID>LongMethod:ProfileConfig.kt:private fun validateKey: ConfigKey?</ID>
+    <ID>LoopWithTooManyJumpStatements:ActionValidator.kt:ActionValidator.Walk$for</ID>
+    <ID>LoopWithTooManyJumpStatements:AppDiscovery.kt:AppDiscovery$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CameraRelayFramingTest.kt:CameraRelayFramingTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ClipboardHistoryService.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:E2eHarness.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:HelperProcess.kt:HelperProcess.ChildEvents$while</ID>
+    <ID>LoopWithTooManyJumpStatements:HttpUrls.kt:Ipv6$while</ID>
+    <ID>LoopWithTooManyJumpStatements:InstanceNameProbe.kt:MulticastInstanceNameProbe$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MeetingCommands.kt:MeetingCommands$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ProfileConfig.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SocketCameraExtensionLink.kt:SocketCameraExtensionLink$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SystemLevelControl.kt:LevelScripts$for</ID>
+    <ID>MagicNumber:ActionParamsCheck.kt:0x20</ID>
+    <ID>MagicNumber:ActionParamsCheck.kt:0x7f</ID>
+    <ID>MagicNumber:ActionValidator.kt:0x20</ID>
+    <ID>MagicNumber:ActionValidator.kt:0x7f</ID>
+    <ID>MagicNumber:ActionValidator.kt:StructuralActionValidator$32</ID>
+    <ID>MagicNumber:AppDefaults.kt:4</ID>
+    <ID>MagicNumber:AppDiscovery.kt:AppDiscovery$0x10ffff</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayDecoder$0xFF</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayDecoder$16</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayDecoder$24</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayDecoder$3</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayDecoder$8</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayFrame$16</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayFraming$0.5</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayFraming$16</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayFraming$24</ID>
+    <ID>MagicNumber:CameraRelayFraming.kt:CameraRelayFraming$8</ID>
+    <ID>MagicNumber:ClientMessageValidator.kt:1e15</ID>
+    <ID>MagicNumber:ClientMessageValidator.kt:32</ID>
+    <ID>MagicNumber:CoalescingKeyStateHub.kt:CoalescingKeyStateHub$1_000L</ID>
+    <ID>MagicNumber:DeckSessions.kt:DeckSessions$64</ID>
+    <ID>MagicNumber:DeckSwitcher.kt:DeckSwitcher$64</ID>
+    <ID>MagicNumber:DeckTransfer.kt:1024</ID>
+    <ID>MagicNumber:HotkeyKeys.kt:HotkeyKeys$16</ID>
+    <ID>MagicNumber:HotkeyNames.kt:24</ID>
+    <ID>MagicNumber:HttpUrls.kt:HttpUrls$0x20</ID>
+    <ID>MagicNumber:HttpUrls.kt:HttpUrls$0x7e</ID>
+    <ID>MagicNumber:HttpUrls.kt:HttpUrls$0xff</ID>
+    <ID>MagicNumber:InputCommands.kt:InputCommands$24</ID>
+    <ID>MagicNumber:InputCommands.kt:InputCommands$3</ID>
+    <ID>MagicNumber:InputCommands.kt:InputCommands$4</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$0x3f</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$0x80</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$0xff</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$16</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$4</ID>
+    <ID>MagicNumber:InstanceNameProbe.kt:MdnsAnswers$8</ID>
+    <ID>MagicNumber:LineProcess.kt:LineWatcher$1000.0</ID>
+    <ID>MagicNumber:LiveOverrides.kt:100</ID>
+    <ID>MagicNumber:LiveOverrides.kt:1_000L</ID>
+    <ID>MagicNumber:LiveOverrides.kt:60L</ID>
+    <ID>MagicNumber:MachineSettings.kt:1e15</ID>
+    <ID>MagicNumber:Main.kt:3</ID>
+    <ID>MagicNumber:MdnsEdges.kt:MdnsQuery$0xff</ID>
+    <ID>MagicNumber:MdnsEdges.kt:MdnsQuery$8</ID>
+    <ID>MagicNumber:MjpegServerHttp.kt:3</ID>
+    <ID>MagicNumber:MjpegServerHttp.kt:8</ID>
+    <ID>MagicNumber:MjpegServerLoopback.kt:LoopbackMjpegServer$200</ID>
+    <ID>MagicNumber:MjpegServerLoopback.kt:LoopbackMjpegServer$403</ID>
+    <ID>MagicNumber:MjpegServerLoopback.kt:LoopbackMjpegServer$404</ID>
+    <ID>MagicNumber:MjpegServerLoopback.kt:LoopbackMjpegServer$405</ID>
+    <ID>MagicNumber:MjpegServerLoopback.kt:LoopbackMjpegServer$503</ID>
+    <ID>MagicNumber:MultiSteps.kt:MultiSteps$1000</ID>
+    <ID>MagicNumber:PairingService.kt:PairingBackoff$30</ID>
+    <ID>MagicNumber:Png.kt:0xff</ID>
+    <ID>MagicNumber:Png.kt:12</ID>
+    <ID>MagicNumber:Png.kt:16</ID>
+    <ID>MagicNumber:Png.kt:20</ID>
+    <ID>MagicNumber:Png.kt:24</ID>
+    <ID>MagicNumber:Png.kt:3</ID>
+    <ID>MagicNumber:Png.kt:4</ID>
+    <ID>MagicNumber:Png.kt:8</ID>
+    <ID>MagicNumber:PowerShellErrors.kt:PowerShellErrors$16</ID>
+    <ID>MagicNumber:ProfileConfig.kt:64</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$0x11D</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$0x537</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$0x5412</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$10</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$16</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$25</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$3</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$36</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$4</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$5</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$55</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$6</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$7</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$8</ID>
+    <ID>MagicNumber:QrCodes.kt:QrCodes$9</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$0x1F25</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$11</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$12</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$14</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$15</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$18</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$2</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$3</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$4</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$5</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$6</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$7</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$8</ID>
+    <ID>MagicNumber:QrCodes.kt:QrGrid$9</ID>
+    <ID>MagicNumber:RelayPaths.kt:0x80</ID>
+    <ID>MagicNumber:RelayPaths.kt:0x800</ID>
+    <ID>MagicNumber:RelayPaths.kt:3</ID>
+    <ID>MagicNumber:RelayPaths.kt:4</ID>
+    <ID>MagicNumber:RelayPaths.kt:8</ID>
+    <ID>MagicNumber:SnippetExpansion.kt:SnippetExpansion$0x08</ID>
+    <ID>MagicNumber:SnippetExpansion.kt:SnippetExpansion$0x0b</ID>
+    <ID>MagicNumber:SnippetExpansion.kt:SnippetExpansion$0x7f</ID>
+    <ID>MagicNumber:SystemLevelControl.kt:LevelScripts$1.0001</ID>
+    <ID>MagicNumber:SystemLevelControl.kt:LevelScripts$100</ID>
+    <ID>MagicNumber:SystemLiveSources.kt:MacNowPlayingReader.Companion$200</ID>
+    <ID>MagicNumber:SystemLiveSources.kt:MacNowPlayingReader.Companion$299</ID>
+    <ID>MaxLineLength:ActionCatalog.kt:MultiStepLimits</ID>
+    <ID>MaxLineLength:ActionDescriptions.kt:ActionDescriptions$private fun baseName: String</ID>
+    <ID>MaxLineLength:ActionDescriptions.kt:ActionDescriptions$private fun relayTarget: String?</ID>
+    <ID>MaxLineLength:ActionParamsCheck.kt:ActionParamsCheck$private fun multiLine: Boolean</ID>
+    <ID>MaxLineLength:ActionParamsCheck.kt:ActionParamsCheck$private fun singleLine: Boolean</ID>
+    <ID>MaxLineLength:ActionParamsCheck.kt:internal</ID>
+    <ID>MaxLineLength:ActionPreparationTest.kt:ActionPreparationTest$json("""{"mac":{"type":"multi","delayMs":0,"actions":[{"type":"hotkey","keys":["cmd","a"]},{"type":"text","text":"Thanks, 2026-01-02"}]}}""")</ID>
+    <ID>MaxLineLength:ActionPreparationTest.kt:ActionPreparationTest$val multi = json("""{"mac":{"type":"multi","delayMs":0,"actions":[{"type":"hotkey","keys":["cmd","a"]},{"type":"snippet","snippet":"sig"}]}}""")</ID>
+    <ID>MaxLineLength:ActionPreparer.kt:ActionPreparer.Run$if (context.platform == Platform.Mac) Action.PlatformVariant(mac = prepared.action) else Action.PlatformVariant(windows = prepared.action)</ID>
+    <ID>MaxLineLength:ActionPreparerTest.kt:ActionPreparerTest$Action.Multi(listOf(Action.Hotkey(listOf("cmd", "a")), Action.Text("Thanks, 2026-01-02"), Action.Delay(10), Action.Text("clip")), 50)</ID>
+    <ID>MaxLineLength:ActionPreparerTest.kt:ActionPreparerTest$assertEquals(Action.Text("&gt; from-history-reader"), ready(ActionPreparer.prepare(Action.Snippet("quote"), context(clipboard = history))))</ID>
+    <ID>MaxLineLength:ActionPreparerTest.kt:ActionPreparerTest$assertEquals(Action.Text("&gt; injected"), ready(ActionPreparer.prepare(Action.Snippet("quote"), context(readClipboard = { "injected" }))))</ID>
+    <ID>MaxLineLength:ActionPreparerTest.kt:ActionPreparerTest$assertEquals(Action.Text(long), ready(ActionPreparer.prepare(Action.PasteClip(1), context(clipboard = FakeHistory(listOf("new", long))))))</ID>
+    <ID>MaxLineLength:ActionPreparerTest.kt:ActionPreparerTest$private suspend fun expand</ID>
+    <ID>MaxLineLength:ActionValidator.kt:ActionValidator.Walk$if (delayMs == null || delayMs !in 0..MAX_MULTI_DELAY_MS) return fail(path, "multi.delayMs must be an integer 0..$MAX_MULTI_DELAY_MS")</ID>
+    <ID>MaxLineLength:ActionValidator.kt:ActionValidator.Walk$if (total &gt; MAX_MULTI_TOTAL_DELAY_MS) return fail(path, "multi pauses add up to $total ms; at most $MAX_MULTI_TOTAL_DELAY_MS ms")</ID>
+    <ID>MaxLineLength:ActionValidator.kt:ActionValidator.Walk$if (url == null || url.length &gt; MAX_URL_LENGTH) return fail(path, "openUrl.url must be a string of at most $MAX_URL_LENGTH chars")</ID>
+    <ID>MaxLineLength:ActionValidator.kt:StructuralActionValidator$private</ID>
+    <ID>MaxLineLength:ActionValidatorTest.kt:ActionValidatorTest$"""{"type":"multi","actions":[{"type":"text","text":"a"},{"type":"delay","ms":5},{"mac":{"type":"openApp","app":"Safari"}}],"delayMs":0}"""</ID>
+    <ID>MaxLineLength:ActionValidatorTest.kt:ActionValidatorTest$assertEquals(Action.Multi(listOf(Action.Text("x")), 50), valid("""{"type":"multi","actions":[{"type":"text","text":"x"}],"delayMs":50.0}"""))</ID>
+    <ID>MaxLineLength:ActionValidatorTest.kt:ActionValidatorTest$fun nest: String</ID>
+    <ID>MaxLineLength:AppDefaults.kt:AppDefault("music", AppMatcher(names = listOf("Music", "iTunes"), bundleIds = listOf("com.apple.Music", "com.apple.iTunes")), mediaButtons("Music"))</ID>
+    <ID>MaxLineLength:AppDefaults.kt:AppDefault("spotify", AppMatcher(names = listOf("Spotify"), bundleIds = listOf("com.spotify.client"), exes = listOf("spotify")), mediaButtons("Spotify"))</ID>
+    <ID>MaxLineLength:AppDefaults.kt:bundleIds = listOf("com.apple.MobileSMS", "com.tinyspeck.slackmacgap", "com.hnc.Discord", "net.whatsapp.WhatsApp", "ru.keepcoder.Telegram")</ID>
+    <ID>MaxLineLength:AppDefaults.kt:private fun button</ID>
+    <ID>MaxLineLength:AppDefaultsTest.kt:AppDefaultsTest$Json.parseToJsonElement("""{"mac":{"type":"media","command":"playPause","app":"Spotify"},"windows":{"type":"media","command":"playPause"}}""")</ID>
+    <ID>MaxLineLength:AppDefaultsTest.kt:AppDefaultsTest$assertEquals("browser", group(FrontmostAppInfo("Google Chrome", exe = "chrome", path = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")))</ID>
+    <ID>MaxLineLength:AppDefaultsTest.kt:AppDefaultsTest$is StripScrubberConfig -&gt; assertTrue(item.icon != null &amp;&amp; isIconName(item.icon!!), "${entry.group}/${item.id} has an icon")</ID>
+    <ID>MaxLineLength:AppDefaultsTest.kt:AppDefaultsTest$put("items", JsonArray(item.items.map { e -&gt; buildJsonObject { put("label", e.label); e.glyph?.let { put("glyph", it) }; put("action", e.action) } }))</ID>
+    <ID>MaxLineLength:AppDefaultsTest.kt:AppDefaultsTest$val config = validateStripConfig(JsonObject(mapOf("items" to asConfig(entry.items))), entry.group, errors, ReferenceActionValidator)</ID>
+    <ID>MaxLineLength:AppDiscovery.kt:AppDiscovery$fun</ID>
+    <ID>MaxLineLength:AppDiscovery.kt:AppDiscovery$if (inner.isDirectory &amp;&amp; inner.name.endsWith(".app") &amp;&amp; !inner.name.startsWith(".")) found += join("/", full, inner.name)</ID>
+    <ID>MaxLineLength:AppDiscovery.kt:AppDiscovery$listOf("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", join("/", homeDir, "Applications"))</ID>
+    <ID>MaxLineLength:AppDiscovery.kt:AppDiscovery$listOfNotNull(programData, appData).filter { it.isNotEmpty() }.map { join("\\", it, "Microsoft", "Windows", "Start Menu", "Programs") }</ID>
+    <ID>MaxLineLength:AppDiscovery.kt:AppDiscovery$permits.withPermit { Triple(path, cleanName(baseName(path).removeSuffix(".app")), macDisplayName(path, fs, plistToJson)) }</ID>
+    <ID>MaxLineLength:AppDiscoveryTest.kt:AppDiscoveryTest$listOf("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "/Users/me/Applications")</ID>
+    <ID>MaxLineLength:AppDiscoveryTest.kt:AppDiscoveryTest$val apps = AppDiscovery.discoverMacApps(FakeFs(mapOf("/Applications/A.app/" to null)), home, { null }, listOf("/Applications", "/Applications", "/Nope"))</ID>
+    <ID>MaxLineLength:AwtClipboard.kt:AwtClipboard$if (contents.isDataFlavorSupported(DataFlavor.stringFlavor)) contents.getTransferData(DataFlavor.stringFlavor) as? String else null</ID>
+    <ID>MaxLineLength:AwtClipboard.kt:AwtClipboard$is ClipContent.Image -&gt; decodePng(content.png)?.let(::ImageSelection) ?: return@withContext ClipboardWrite.Failed("The picture could not be read.")</ID>
+    <ID>MaxLineLength:AwtClipboard.kt:AwtClipboard$val text = if (contents.isDataFlavorSupported(DataFlavor.stringFlavor)) contents.getTransferData(DataFlavor.stringFlavor) as? String else null</ID>
+    <ID>MaxLineLength:BroadcastOrderTest.kt:BroadcastOrderTest$"""{"name":"T","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"k","slot":0,"label":"$label","action":{"type":"text","text":"x"}}]},{"id":"apps","name":"Apps","keys":[]}]}"""</ID>
+    <ID>MaxLineLength:CameraExtensionLinkTest.kt:CameraExtensionLinkTest$assertTrue(logger.infos.any { it.contains("connected to the MobiDeck camera extension (127.0.0.1:$port)") }, logger.infos.toString())</ID>
+    <ID>MaxLineLength:CameraFakes.kt:FakeCameraExtension$fun</ID>
+    <ID>MaxLineLength:CameraRelayFraming.kt:CameraRelayDecoder$frames += CameraRelayFrame(buffered[start].toInt() and 0xFF, buffered.copyOfRange(start + CameraRelayFraming.HEADER_BYTES, frameEnd))</ID>
+    <ID>MaxLineLength:CameraRelayFraming.kt:CameraRelayFraming$if (payloadBytes &gt; MAX_PAYLOAD_BYTES) throw CameraRelayFramingException("Relay payload of $payloadBytes bytes exceeds $MAX_PAYLOAD_BYTES")</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$CameraRelayFrame(it.jsonObject.getValue("type").jsonPrimitive.int, hex(it.jsonObject.getValue("payload").jsonPrimitive.content))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertContentEquals(bytes(0x01, 0, 0, 0, 3, 0xff, 0xd8, 0xff), CameraRelayFraming.encode(CameraRelayFrameType.JPEG, bytes(0xff, 0xd8, 0xff)))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertContentEquals(frame, expected.fold(ByteArray(0)) { acc, f -&gt; acc + CameraRelayFraming.encode(f.type, f.payload) }, name)</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertContentEquals(hex(byName.getValue("control-source-null.json").getValue("frame").jsonPrimitive.content), CameraRelayFraming.source(null))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertContentEquals(hex(byName.getValue("control-source.json").getValue("frame").jsonPrimitive.content), CameraRelayFraming.source("Pixel 9"))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertEquals(CameraDemand(false, 7680, 16, 30), CameraRelayFraming.parseDemand(json("""{"want":false,"width":99999,"height":1,"fps":120}"""), none))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertEquals(CameraDemand(o.getValue("want").jsonPrimitive.boolean, o.getValue("width").jsonPrimitive.int, o.getValue("height").jsonPrimitive.int, o.getValue("fps").jsonPrimitive.int), parsed, name)</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertEquals(CameraDemand(true, 1280, 720, 30), CameraRelayFraming.parseDemand(json("""{"want":true,"width":"big","fps":29.6}"""), none))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$assertEquals(CameraDemand(true, 1920, 1080, 24), CameraRelayFraming.parseDemand(json("""{"want":true,"width":1920,"height":1080,"fps":24}"""), none))</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$files.filter { it.name.endsWith(".json") }.sorted().toList().map { it.name to Json.parseToJsonElement(it.readText()).jsonObject }</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$header[1] = (tooBig ushr 24).toByte()</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$if (expected != null) assertEquals(expected, frames, "$name step $step") else assertEquals(1, frames.size, "$name step $step")</ID>
+    <ID>MaxLineLength:CameraRelayFramingTest.kt:CameraRelayFramingTest$val stream = CameraRelayFraming.encode(CameraRelayFrameType.DEMAND, json("""{"want":true}""")) + CameraRelayFraming.encode(0x7f, ByteArray(0))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$"keep-awake"</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$"toggle-focus"</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogBuild.Built(NewKey(idBase = "live-${slugify(label, "live")}", label = label, icon = icon, action = action, live = live(context)))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("mute", ActionCategoryId.Sound, "Mute", "mute", "Mute", ActionForm.None, BOTH, build = fixed("sound", "mute", action("media", "command" to "mute"), "Mute"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("next-track", ActionCategoryId.Media, "Next track", "next", "Next", ActionForm.Media, BOTH, build = media("next", "next", "Next"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("open-path", ActionCategoryId.Custom, "Open file or folder…", "folder", "Open", ActionForm.Path, BOTH, build = ::buildPath)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("open-website", ActionCategoryId.Custom, "Open website…", "globe", "Website", ActionForm.Url, BOTH, build = ::buildUrl)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("play-pause", ActionCategoryId.Media, "Play/Pause", "play-pause", "Play/Pause", ActionForm.Media, BOTH, build = media("playPause", "play-pause", "Play/Pause"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("previous-track", ActionCategoryId.Media, "Previous track", "previous", "Previous", ActionForm.Media, BOTH, build = media("previous", "previous", "Previous"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("shell-command", ActionCategoryId.Advanced, "Run shell command…", "terminal", "Command", ActionForm.Shell, BOTH, build = ::buildShell)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("shortcut", ActionCategoryId.Custom, "Keyboard shortcut…", "keyboard", "Shortcut", ActionForm.Shortcut, BOTH, build = ::buildShortcut)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("volume-down", ActionCategoryId.Sound, "Volume down", "volume-down", "Vol -", ActionForm.None, BOTH, build = fixed("sound", "volume-down", action("media", "command" to "volumeDown"), "Vol -"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$CatalogEntry("volume-up", ActionCategoryId.Sound, "Volume up", "volume-up", "Vol +", ActionForm.None, BOTH, build = fixed("sound", "volume-up", action("media", "command" to "volumeUp"), "Vol +"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$build = system("search", { if (it.platform == Platform.Windows) "Search" else "Spotlight" }, hotkey("cmd", "space"), hotkey("ctrl", "escape"))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$hints = mapOf(Platform.Mac to "Screen off")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$hints = mapOf(Platform.Mac to "Screen on")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (command.length &gt; ActionValidator.MAX_SHELL_LENGTH) return fail("Commands can be at most ${ActionValidator.MAX_SHELL_LENGTH} characters.")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (n == null || n &gt; ActionValidator.MAX_CLIP_INDEX + 1) return fail("Choose a clipboard item from 1 to ${ActionValidator.MAX_CLIP_INDEX + 1}.")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (path.length &gt; ActionValidator.MAX_APP_LENGTH) return fail("That path is too long (at most ${ActionValidator.MAX_APP_LENGTH} characters on Windows).")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (picked.isDirectory &amp;&amp; APP_DIR.containsMatchIn(path)) return key("app", label, "app", null, variant(mac = action("openApp", "app" to path)))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (raw.length &gt; ActionValidator.MAX_URL_LENGTH) return fail("Web addresses can be at most ${ActionValidator.MAX_URL_LENGTH} characters.")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$if (text.length &gt; ActionValidator.MAX_TEXT_LENGTH) return fail("The text can be at most ${ActionValidator.MAX_TEXT_LENGTH} characters.")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$private</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$private fun system</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$private val MEETING_APP_NAMES = mapOf(MeetingApp.Zoom to "Zoom", MeetingApp.Teams to "Microsoft Teams", MeetingApp.Meet to "Google Meet")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$return key("open", label, "path", icon, variant(mac = action("shell", "command" to "/usr/bin/open -- ${ShortcutText.shellQuote(path)}")))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$return key("shell", labelOr(params, baseName(firstWord)), "command", "terminal", onlyOn(context.platform, action("shell", "command" to command)))</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$val action = if (app == null) action("meeting", "command" to command.wire) else action("meeting", "command" to command.wire, "app" to app.wire)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$val action = if (player == null) action("media", "command" to command) else action("media", "command" to command, "app" to player)</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$val id = params.snippet?.takeIf { it.isNotEmpty() } ?: return fail("Choose a snippet first (add one under Snippets if the list is empty).")</ID>
+    <ID>MaxLineLength:CatalogEntries.kt:CatalogEntries$val toName = peer.name.map { if (it.code &lt; 0x20 || it.code == 0x7f) ' ' else it }.joinToString("").trim().take(MAX_TARGET_NAME).ifEmpty { "Computer" }</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:dev.youdroid.mobideck.protocol.relay.RelayCodec.decode(parsed.type, parsed.json, dev.youdroid.mobideck.protocol.relay.RelayRole.Computer)</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:if</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:if (TYPE_TEXT_FORBIDDEN.containsMatchIn(text)) return bad("\"text\" must not contain control characters other than \\n and \\t", "typeText")</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:if (message.length &lt;= ProtocolLimits.MAX_RESULT_MESSAGE_LENGTH) message else message.take(ProtocolLimits.MAX_RESULT_MESSAGE_LENGTH - 1) + "…"</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:return ParseResult.Bad(ErrorCodes.UNSUPPORTED_VERSION, "Protocol version ${formatNumber(v)} is not supported (server speaks 1)", type)</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:setOf("press", "getImage", "slide", "selectProfile", "pointer", "scroll", "click", "typeText", "typeKey", "cameraStatus") + RELAY_MESSAGE_TYPES</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:val</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:val facing = data["facing"].string()?.takeIf { it in CAMERA_FACINGS } ?: return bad("\"facing\" must be one of ${CAMERA_FACINGS.joinToString(", ")}", "cameraStatus")</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:val features = parseFeatureList(data["features"]) ?: return bad("\"features\" must be an array of at most ${ProtocolLimits.MAX_FEATURES} names", type)</ID>
+    <ID>MaxLineLength:ClientMessageValidator.kt:val id = data["id"].string()?.takeIf { it.isNotEmpty() &amp;&amp; it.length &lt;= MAX_ID_LENGTH } ?: return bad("\"id\" must be a non-empty string", "slide")</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$"selectProfile" to "profiles"</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$assertEquals(ClientMessage.Press("obs-record", "r-42", "tap"), ok(obj("type" to "press", "keyId" to "obs-record", "requestId" to "r-42")))</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$assertEquals(ClientMessage.TypeKey("a", listOf("cmd", "shift")), ok(obj("type" to "typeKey", "key" to "a", "modifiers" to listOf("cmd", "shift"))))</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$assertEquals(ParseResult.Relay("peers", Json.parseToJsonElement("""{"type":"peers","x":1}""") as JsonObject), parseClientMessage("""{"type":"peers","x":1}"""))</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$assertEquals(gesture, assertIs&lt;ClientMessage.Press&gt;(ok(obj("type" to "press", "keyId" to "k", "requestId" to "r", "gesture" to gesture))).gesture)</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$expectBad(obj("type" to "pair", "v" to 1, "deviceId" to deviceId, "deviceName" to "P", "code" to "123456", "features" to JsonObject(emptyMap())), "pair")</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$for</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$for (bad in listOf(null, hash.uppercase(), hash.drop(1), 42, "${hash}0")) expectBad(obj("type" to "getImage", "hash" to bad), "getImage")</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$for (text in listOf("", "x".repeat(257), "a\u0000b", "esc\u001b[31m", "\r", "\u007f", 5)) expectBad(obj("type" to "typeText", "text" to text), "typeText")</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$for (type in listOf("selectProfile", "pointer", "scroll", "click", "typeText", "typeKey")) assertTrue(type in AUTHENTICATED_TYPES, type)</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$is List&lt;*&gt; -&gt; put(k, JsonArray(v.map { item -&gt; if (item is Number) JsonPrimitive(item) else JsonPrimitive(item as String) }))</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$val pair = assertIs&lt;ParseResult.Bad&gt;(parseClientMessage(obj("type" to "pair", "v" to 0, "deviceId" to deviceId, "deviceName" to "P", "code" to "123456")))</ID>
+    <ID>MaxLineLength:ClientMessageValidatorTest.kt:ClientMessageValidatorTest$val raw = """{"type":"hello","v":1,"deviceId":"$deviceId","deviceName":"Pixel","token":"tok","features":["keyState","keyState","folders","bad name",3,"${"x".repeat(33)}"]}"""</ID>
+    <ID>MaxLineLength:ClipboardFakes.kt:FakeClipboard$return if (text.length &gt; maxTextChars) ClipboardSnapshot(changeCount = count, tooLong = true) else ClipboardSnapshot(changeCount = count, text = text)</ID>
+    <ID>MaxLineLength:ClipboardHistoryServiceTest.kt:ClipboardHistoryServiceTest$(parseConfigText("""{"name":"P","columns":4,"rows":1,"pages":[{"id":"main","name":"Main","keys":[$keys]}]}""") as ConfigResult.Ok).config</ID>
+    <ID>MaxLineLength:ClipboardSessionsTest.kt:ClipboardSessionsTest$client.send("""{"type":"pair","v":1,"deviceId":"${UUID.randomUUID()}","deviceName":"Pixel 9","code":"${pairing.code}","features":$features}""")</ID>
+    <ID>MaxLineLength:ClipboardSessionsTest.kt:ClipboardSessionsTest$execution = ActionExecution(ReferenceCommandBuilder(), runner, Platform.Mac, now = { LocalDateTime.of(2026, 5, 6, 7, 8) }, clipboard = store)</ID>
+    <ID>MaxLineLength:ClipboardSessionsTest.kt:ClipboardSessionsTest$server = DeckServer(ServerConfig(port = java.net.ServerSocket(0).use { it.localPort }, home = Files.createTempDirectory("mobideck-clip"), host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:CoalescingKeyStateHub.kt:CoalescingKeyStateHub$val messages = entries.chunked(KeyStateHub.MAX_KEY_STATES_PER_MESSAGE).map { ServerMessage.KeyState(keys = it.map(WireKeyState::toJson)) }</ID>
+    <ID>MaxLineLength:CollectFiles.kt:if (files.isEmpty()) return CollectResult.Failed(if (warnings.isNotEmpty()) "None of those files can be sent." else "Nothing to send.", warnings)</ID>
+    <ID>MaxLineLength:CollectFilesTest.kt:CollectFilesTest$assertEquals(CollectResult.Failed("None of those files can be sent.", listOf("Skipped \"missing.txt\": it no longer exists.")), result)</ID>
+    <ID>MaxLineLength:CollectFilesTest.kt:CollectFilesTest$runCatching { Files.setPosixFilePermissions(root.resolve("Folder/secret.txt"), PosixFilePermissions.fromString("rw-------")) }</ID>
+    <ID>MaxLineLength:CompanionDecksTest.kt:CompanionDecksTest$client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}","features":["profiles"]}""")</ID>
+    <ID>MaxLineLength:CompanionDecksTest.kt:CompanionDecksTest$edges = CompanionEdges(FakeCommandBuilder(), RecordingActionRunner(), FakeDiscovery(), platform = Platform.Mac, imageLoader = images)</ID>
+    <ID>MaxLineLength:CompanionDecksTest.kt:CompanionDecksTest$val export = assertIs&lt;dev.youdroid.mobideck.desktop.server.profiles.ExportOutcome.Exported&gt;(companion.profiles.exportDeck("default")).export</ID>
+    <ID>MaxLineLength:CompanionDecksTest.kt:CompanionDecksTest$val key = layout.profile["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray.map { it.jsonObject }.single { it.str("label") == "Safari" }</ID>
+    <ID>MaxLineLength:CompanionDecksTest.kt:CompanionDecksTest$val preview = assertIs&lt;dev.youdroid.mobideck.desktop.server.profiles.ImportPreviewOutcome.Ready&gt;(companion.profiles.previewImport(export.text)).preview</ID>
+    <ID>MaxLineLength:CompanionLiveKeysTest.kt:CompanionLiveKeysTest$"keyState" -&gt; message["keys"]!!.jsonArray.firstOrNull { it.jsonObject["id"]!!.jsonPrimitive.content == "focus" }?.let { lit = it }</ID>
+    <ID>MaxLineLength:CompanionLiveKeysTest.kt:CompanionLiveKeysTest$assertEquals(listOf("\"text\""), runner.runs.single().single().args, "the toggle's on action ran through the companion's runner: ${runner.runs}")</ID>
+    <ID>MaxLineLength:CompanionLiveKeysTest.kt:CompanionLiveKeysTest$client.nextOf("keyState")["keys"]!!.let { keys -&gt; (keys as kotlinx.serialization.json.JsonArray).forEach { k -&gt; (k as JsonObject).let { seen[it["id"]!!.jsonPrimitive.content] = it } } }</ID>
+    <ID>MaxLineLength:CompanionLiveKeysTest.kt:CompanionLiveKeysTest$client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}","features":["keyState"]}""")</ID>
+    <ID>MaxLineLength:CompanionWebcamTest.kt:CompanionWebcamTest$client.send("""{"type":"pair","v":1,"deviceId":"3f1c2a9e-8b7d-4c6e-9f00-1a2b3c4d5e6f","deviceName":"Pixel","code":"$code","features":["camera"]}""")</ID>
+    <ID>MaxLineLength:CompanionWebcamTest.kt:CompanionWebcamTest$edges = CompanionEdges(FakeCommandBuilder(), RecordingActionRunner(), FakeDiscovery(), platform = Platform.Mac, logger = logger, camera = camera)</ID>
+    <ID>MaxLineLength:CompanionWebcamTest.kt:CompanionWebcamTest$edges = CompanionEdges(FakeCommandBuilder(), RecordingActionRunner(), FakeDiscovery(), platform = Platform.Mac, logger = logger, camera = edges)</ID>
+    <ID>MaxLineLength:CompanionWebcamTest.kt:CompanionWebcamTest$val edges = CameraEdges(ports = CameraPorts(extension = 17719, mjpeg = 17720), mjpeg = { _, port -&gt; throw BindException("Address already in use: $port") })</ID>
+    <ID>MaxLineLength:DeckBundle.kt:"scrubber" -&gt; (item["items"] as? JsonArray)?.forEachIndexed { e, entry -&gt; walk((entry as? JsonObject)?.get("action"), "$base[$i].items[$e].action") }</ID>
+    <ID>MaxLineLength:DeckBundle.kt:next["apps"] = JsonObject(apps.mapValues { (match, list) -&gt; rewriteItems(list, "touchStrip.apps[${appInPath(match)}]") ?: list })</ID>
+    <ID>MaxLineLength:DeckBundleTest.kt:DeckBundleTest$"""{"pages":[{"keys":[{"id":"a","image":"x.png"},{"id":"b"}]}],"touchStrip":{"items":[{"image":"y.png"}],"apps":{"Safari":[{"image":"z.png"}]}}}"""</ID>
+    <ID>MaxLineLength:DeckBundleTest.kt:DeckBundleTest$assertEquals("""{"pages":[{"keys":[{"id":"a"},{"id":"b"}]}],"touchStrip":{"items":[{}],"apps":{"Safari":[{}]}}}""", rewritten.toString())</ID>
+    <ID>MaxLineLength:DeckFileAccessTest.kt:DeckFileAccessTest$ProfileEditorService({ store }, ReferenceActionValidator, Platform.Mac, io = StandardTestDispatcher(testScheduler), fileOpener = opener)</ID>
+    <ID>MaxLineLength:DeckFileAccessTest.kt:DeckFileAccessTest$assertSame(DeckFileLocks.forStore(FileProfileStore(profilePath)), DeckFileLocks.forStore(FileProfileStore(home.resolve("./profile.json"))))</ID>
+    <ID>MaxLineLength:DeckLibrary.kt:DeckLibrary$return</ID>
+    <ID>MaxLineLength:DeckLibrary.kt:trimmed.length &gt; ProfileLimits.MAX_PROFILE_NAME -&gt; StoreResult.Failed("The name is longer than ${ProfileLimits.MAX_PROFILE_NAME} characters.")</ID>
+    <ID>MaxLineLength:DeckLibraryTest.kt:DeckLibraryTest$Files.writeString(dir.resolve(PROFILE_FILE), Json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.JsonObject(json + ("futureKey" to kotlinx.serialization.json.JsonPrimitive(7)))))</ID>
+    <ID>MaxLineLength:DeckLibraryTest.kt:DeckLibraryTest$assertEquals("Main deck", Json.parseToJsonElement(Files.readString(dir.resolve(PROFILE_FILE))).jsonObject["name"]!!.jsonPrimitive.content)</ID>
+    <ID>MaxLineLength:DeckManager.kt:DeckManager$is DeckExportResult.Ok -&gt; ExportOutcome.Exported(DeckExport(result.text, deckFileName(entry.name), result.images, result.warnings))</ID>
+    <ID>MaxLineLength:DeckManager.kt:DeckManager$profiles = library.list().map { ProfileSummary(it.id, it.name, it.id == active, it.id == DEFAULT_PROFILE_ID, it.valid, it.error) }</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$apps</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$assertEquals("""{"remoteInput":{"enabled":true,"pointerSpeed":1},"future":{"x":1}}""", (store.read() as JsonDocument.Present).json.toString())</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$assertEquals("coding", SettingsActiveDeck(InMemorySettingsStore(JsonDocument.Present(Json.parseToJsonElement("""{"activeProfile":"coding"}""").jsonObject))).get())</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$assertEquals("images/$pngHash.png", saved["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray[0].jsonObject["image"]!!.jsonPrimitive.content)</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$assertIs&lt;ProfileOutcome.Failed&gt;(s.manager.commitImport(preview.token, acceptRisky = false), "risky actions need explicit confirmation")</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$assertTrue(preview.risky.any { it.path == "pages[1].keys[0].action.mac" &amp;&amp; it.kind == RiskyAction.Kind.OpenApp }, preview.risky.toString())</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$deck["profile"]!!.jsonObject["touchStrip"]!!.jsonObject["apps"]!!.jsonObject["Safari"]!!.jsonArray[0].jsonObject["image"]!!.jsonPrimitive.content</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$val deck = """{"format":"mobideck-deck","version":1,"profile":{"name":"Tiny","columns":1,"rows":1,"pages":[{"id":"p","name":"P","keys":[]}]},"images":{}}"""</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$val profile = Json.parseToJsonElement(dev.youdroid.mobideck.desktop.server.companion.DesktopCompanion.bundledExampleProfile()).jsonObject</ID>
+    <ID>MaxLineLength:DeckManagerTest.kt:DeckManagerTest$val store = InMemorySettingsStore(JsonDocument.Present(Json.parseToJsonElement("""{"remoteInput":{"enabled":true,"pointerSpeed":1},"future":{"x":1}}""").jsonObject))</ID>
+    <ID>MaxLineLength:DeckServerGuardsTest.kt:DeckServerGuardsTest$DeckServer(ServerConfig(port = freePort(), home = home, host = "127.0.0.1"), holdOpen, pingPeriodMs = pingPeriodMs, pingTimeoutMs = pingTimeoutMs)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$clipboardHistory?.hold(dev.youdroid.mobideck.desktop.server.clipboard.ClipboardHistoryService.HOLD_PHONES, mutableConnected.value.isNotEmpty())</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, "Too many wrong codes. A new code is shown on the computer.", CloseCodes.TOO_MANY_ATTEMPTS)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$fail(session, ErrorCodes.TOO_MANY_ATTEMPTS, "Too many wrong codes. Try again in $seconds seconds.", CloseCodes.TOO_MANY_ATTEMPTS)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (!relayEnabled()) featureDisabled(session, parsed.type, ServerFeatureNames.RELAY) else handleRelayMessage(session, parsed.type, relayed.message)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (message is ClientMessage.Hello || message is ClientMessage.Pair) return sendError(session, ErrorCodes.BAD_MESSAGE, "Already authenticated")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (session.device == null &amp;&amp; !session.closing) fail(session, ErrorCodes.NOT_AUTHENTICATED, "Handshake timed out", CloseCodes.NOT_AUTHENTICATED)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (session.device == null) return fail(session, ErrorCodes.BAD_MESSAGE, "Binary frames are not supported", CloseCodes.NOT_AUTHENTICATED)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (session.lastRateLimitedErrorAt != Long.MIN_VALUE &amp;&amp; now - session.lastRateLimitedErrorAt &lt; RATE_LIMITED_ERROR_INTERVAL_MS) return</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$if (session.relayLink != null || !relayEnabled() || device == null || session.closing || RelayWire.FEATURE !in session.clientFeatures) return</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$is Frame.Text -&gt; if (frame.data.size &gt; SessionHandler.TEXT_FRAME_BYTES) closeTooLarge(session) else onText(session, frame.readText(), this)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$logger.warn("Pairing attempt from \"${message.deviceName}\" refused: pairing is paused for $seconds s after repeated wrong codes")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$logger.warn("Wrong pairing code from \"${message.deviceName}\" (${outcome.attemptsLeft} attempts left before the code rotates)")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$return fail(session, ErrorCodes.PAIRING_REQUIRED, "This phone is not paired with this computer. Pair again with the code.", CloseCodes.PAIRING_REQUIRED)</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$return sendError(session, ErrorCodes.RATE_LIMITED, "More than ${ProtocolLimits.MAX_IMAGE_REQUESTS_PER_SECOND} image requests per second")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$sendError(session, ErrorCodes.UNKNOWN_KEY, "No key \"${keyId.take(64)}\" in the current ${if (isStripId) "strip" else "profile"}")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$val bytes = deck.images.byHash[hash] ?: keyStates?.imageBytes(hash) ?: strip?.imageBytes(hash) ?: return sendError(session, ErrorCodes.UNKNOWN_IMAGE, "No image $hash in the current profile")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions$val link = session.relayLink ?: return sendError(session, ErrorCodes.FEATURE_DISABLED, "\"$type\" needs \"relay\" in the phone's hello features")</ID>
+    <ID>MaxLineLength:DeckSessions.kt:DeckSessions.SessionRelayLink$private inner</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$Json.parseToJsonElement("""{"type":"pressResult","requestId":"r-2","keyId":"win-only","ok":false,"message":"Not available on this computer"}""")</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$assertEquals("Hello", layout["profile"]!!.jsonObject["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray[0].jsonObject.str("label"))</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$assertEquals("Renamed", layout["profile"]!!.jsonObject["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray[0].jsonObject.str("label"))</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$for</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$if (side == null) BuildResult.Unavailable("Not available on this computer") else BuildResult.Ok(listOf(Command("run", listOf(side.toString()))))</ID>
+    <ID>MaxLineLength:DeckSessionsTest.kt:DeckSessionsTest$server = DeckServer(ServerConfig(port = freePort(), home = Files.createTempDirectory("mobideck-sessions"), host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:DeckSwitcher.kt:DeckSwitcher$if (!isProfileId(id) || !library.has(id)) return SelectOutcome.Failed(SelectOutcome.Code.UnknownProfile, "There is no deck \"${id.take(64)}\" on this computer.")</ID>
+    <ID>MaxLineLength:DeckSwitcher.kt:DeckSwitcher$is ConfigResult.Invalid -&gt; return SelectOutcome.Failed(SelectOutcome.Code.Failed, "The deck \"$id\" has errors and can't be shown:\n${formatErrors(loaded.errors)}")</ID>
+    <ID>MaxLineLength:DeckTransfer.kt:ImportSummary(bundle.config.name, bundle.config.pages.size, bundle.config.pages.sumOf { it.keys.size }, bundle.images.size, bundle.risky)</ID>
+    <ID>MaxLineLength:DeckTransfer.kt:is BundleResult.Invalid -&gt; PreviewResult.Failed("This is not a valid MobiDeck deck file:\n${formatErrors(parsed.errors.take(MAX_ERRORS_SHOWN))}")</ID>
+    <ID>MaxLineLength:DeckTransfer.kt:return DeckExportResult.Failed("The deck file would be larger than ${DeckLimits.MAX_FILE_BYTES / (1024 * 1024)} MiB; use fewer or smaller key images.")</ID>
+    <ID>MaxLineLength:DefaultLiveKeyService.kt:DefaultLiveKeyService$?:</ID>
+    <ID>MaxLineLength:DefaultLiveKeyService.kt:DefaultLiveKeyService$LiveSourceId.Battery -&gt; sources.battery?.let { reader -&gt; suspend { batteryOverride(id, reader.read()) } } ?: { notAvailable(id) }</ID>
+    <ID>MaxLineLength:DefaultLiveKeyService.kt:DefaultLiveKeyService$synchronized(lock) { if (gen == generation) later(LiveKeyService.TOGGLE_RECHECK_MS) { scope.launch { refreshBuiltin(builtin, gen) } } }</ID>
+    <ID>MaxLineLength:DefaultLiveKeyService.kt:DefaultLiveKeyService$val readable = toggleEntries.mapNotNull { (it.toggle as? ToggleConfig.Builtin)?.builtin }.distinct().filter { sources.toggles[it]?.read != null }</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:CompanionEdges$/** Phase 5 (CAMERA-IO builds it in `systemEdges`, CAMERA-CORE uses it): extension link + MJPEG server; null = no `camera` feature (not macOS). */</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$if (persisted != null &amp;&amp; persisted != DEFAULT_PROFILE_ID) logger.warn("The active deck \"$persisted\" no longer exists; showing profile.json.")</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$private</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$private suspend</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$private val mutableAccessibilityBlocks = MutableSharedFlow&lt;Unit&gt;(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$reportConfigProblem("Ignoring invalid edit to profile.json (keeping the last good profile):\n${formatErrors(result.errors)}")</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$reportConfigProblem("settings.json is invalid; using defaults (clipboard history and remote input off):\n${formatErrors(loaded.errors)}")</ID>
+    <ID>MaxLineLength:DesktopCompanion.kt:DesktopCompanion$scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { edges.accessibilityBlocked.collect { accessibilityBlockedNow() } }</ID>
+    <ID>MaxLineLength:DesktopCompanionSettingsTest.kt:DesktopCompanionSettingsTest$edges = CompanionEdges(FakeCommandBuilder(), RecordingActionRunner(), FakeDiscovery(), inputInjector = input, platform = Platform.Mac)</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$"""{"name":"Mine","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"k","slot":0,"label":"$label","action":{"type":"text","text":"x"}}]}]}"""</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$assertEquals("Two", layout["profile"]!!.jsonObject["pages"]!!.jsonArray[0].jsonObject["keys"]!!.jsonArray[0].jsonObject.str("label"))</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$assertEquals(KeyFailureNotice("k", "not allowed", companion.recentFailures.value.first().atMillis, accessibilityBlocked = true), companion.recentFailures.value.first())</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$edges = CompanionEdges(FakeCommandBuilder(), runner, discovery, inputInjector = input, platform = Platform.Mac, accessibilityBlocked = blocked)</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$store.upsert(DeviceRecord("00000000-0000-4000-8000-000000000001", "Old", "a".repeat(64), "2025-01-01T00:00:00.000Z", "2025-01-01T00:00:00.000Z"))</ID>
+    <ID>MaxLineLength:DesktopCompanionTest.kt:DesktopCompanionTest$store.upsert(DeviceRecord("00000000-0000-4000-8000-000000000002", "New", "b".repeat(64), "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"))</ID>
+    <ID>MaxLineLength:DiscoveryRulesTest.kt:DiscoveryRulesTest$assertEquals(listOf("10.0.0.5"), DiscoveryRules.advertisedIPv4Addresses(listOf(v4("en5", "169.254.10.2"), v4("en0", "10.0.0.5"))).map { it.address })</ID>
+    <ID>MaxLineLength:DiscoveryRulesTest.kt:DiscoveryRulesTest$assertNotEquals(InetAddress.getLocalHost().hostName, DiscoveryRules.mdnsHostName(identity.serverId), "never claims the computer's own host name")</ID>
+    <ID>MaxLineLength:DiscoveryRulesTest.kt:DiscoveryRulesTest$assertTrue("Local Network" in DiscoveryRules.describeAdvertiseError(IOException("send EHOSTUNREACH 224.0.0.251:5353"), Platform.Mac))</ID>
+    <ID>MaxLineLength:DiscoveryRulesTest.kt:DiscoveryRulesTest$listOf(v4("en0", "192.168.1.20"), v4("en7", "10.0.0.5", prefix = 8), v4("en8", "192.168.1.21"), v4("en9", "10.1.2.3", prefix = 8))</ID>
+    <ID>MaxLineLength:DiscoveryRulesTest.kt:DiscoveryRulesTest$private</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"""{"on":{"type":"openUrl","url":"https://example.com/on"},"off":{"type":"openUrl","url":"https://example.com/off"},"onLabel":"Lamp on"}"""</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"extdemand" -&gt; fakeExtension?.sendDemand(line.substringAfter(' ', "")).let { if (fakeExtension == null) "no fake extension" else "sent" }</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"paused" -&gt; ((companion.pairingPausedUntil.value ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0).let { "${(it + 999) / 1000} s" }</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"send" -&gt; companion.relay.sendPaths(parts.drop(1).map { Paths.get(it) }, dev.youdroid.mobideck.desktop.server.relay.RelayTarget.Other).toString()</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"sendclip" -&gt; companion.relay.sendClipboard(dev.youdroid.mobideck.desktop.server.relay.RelayTarget.of(parts.getOrNull(1) ?: "other")).toString()</ID>
+    <ID>MaxLineLength:E2eHarness.kt:"transfers" -&gt; companion.relay.transfers.value.joinToString("\n") { "${it.id} ${it.direction} ${it.name} ${it.done}/${it.total} ${it.state} ${it.status}" }.ifEmpty { "none" }</ID>
+    <ID>MaxLineLength:E2eHarness.kt:HarnessCameraFlags.Companion$val ports = CameraPorts(extension = port("--camera-port", DEFAULT_EXTENSION_PORT), mjpeg = port("--webcam-port", DEFAULT_MJPEG_PORT))</ID>
+    <ID>MaxLineLength:E2eHarness.kt:LoggingInputInjector$override suspend fun pointer</ID>
+    <ID>MaxLineLength:E2eHarness.kt:LoggingInputInjector$override suspend fun scroll</ID>
+    <ID>MaxLineLength:E2eHarness.kt:LoggingInputInjector$override suspend fun typeText</ID>
+    <ID>MaxLineLength:E2eHarness.kt:camera = dev.youdroid.mobideck.desktop.server.camera.systemCameraEdges(dev.youdroid.mobideck.desktop.server.actions.Platform.Mac, logger, cameraFlags.ports)</ID>
+    <ID>MaxLineLength:E2eHarness.kt:dev.youdroid.mobideck.desktop.server.storage.ClipboardHistorySettings(enabled = parts[1] == "on", maxItems = parts.getOrNull(2)?.toInt() ?: 8)</ID>
+    <ID>MaxLineLength:E2eHarness.kt:if (Paths.get(home).toAbsolutePath().normalize() == Paths.get(System.getProperty("user.home"), ".mobideck")) fail("refusing the real ~/.mobideck")</ID>
+    <ID>MaxLineLength:EditGuard.kt:const val KEY_CHANGED_MESSAGE = "That key's action changed while this was open, so nothing was saved. Open it again to edit the current steps."</ID>
+    <ID>MaxLineLength:EditorFakes.kt:FakeDeckEditorApi$private</ID>
+    <ID>MaxLineLength:EndToEndTest.kt:EndToEndTest$"""{"name":"E2E","columns":2,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"hi","slot":0,"label":"Hi","action":{"type":"text","text":"hi"}}]}]}"""</ID>
+    <ID>MaxLineLength:FakeRouter.kt:FakeRouter$check(welcome["features"]!!.jsonArray.any { it.jsonPrimitive.content == RelayWire.FEATURE }) { "the computer does not advertise relay" }</ID>
+    <ID>MaxLineLength:FakeRouter.kt:FakeRouter$open(c, """{"type":"hello","v":1,"deviceId":"$PHONE_ID","deviceName":"Router phone","token":"${c.token}","features":["relay","keyState"]}""")</ID>
+    <ID>MaxLineLength:FakeRouter.kt:FakeRouter$open(computer, """{"type":"pair","v":1,"deviceId":"$PHONE_ID","deviceName":"Router phone","code":"$code","features":["relay","keyState"]}""")</ID>
+    <ID>MaxLineLength:FakeRouter.kt:FakeRouter$return sendTo(from.serverId, Json.parseToJsonElement("""{"type":"xferCancel","id":"$id","reason":"PEER_GONE"}""").jsonObject)</ID>
+    <ID>MaxLineLength:FileDeviceStore.kt:FileDeviceStore$return DevicesFile(data, devices.mapNotNull { element -&gt; (element as? JsonObject)?.let { obj -&gt; recordOf(obj)?.let { StoredRecord(it, obj) } } })</ID>
+    <ID>MaxLineLength:FileDeviceStore.kt:FileDeviceStore.Companion$return DeviceRecord(fields.getValue("deviceId"), fields.getValue("deviceName"), fields.getValue("tokenHash"), fields.getValue("pairedAt"), fields.getValue("lastSeenAt"))</ID>
+    <ID>MaxLineLength:FileOpener.kt:SystemFileOpener$return if (process.exitValue() == 0) OpenFileResult.Opened else OpenFileResult.Failed("Cannot open ${path.fileName} (no app opens .json files?).")</ID>
+    <ID>MaxLineLength:FileStoresTest.kt:FileStoresTest$"""{"version":1,"futureTopLevel":true,"devices":[{"deviceId":"a","deviceName":"A","tokenHash":"h","pairedAt":"p","lastSeenAt":"l","futureField":7},{"deviceId":"broken"},42]}"""</ID>
+    <ID>MaxLineLength:FileStoresTest.kt:FileStoresTest$assertEquals(first, FileServerIdentityStore(home, computerName = { "Ahmad's MacBook" }, newId = { error("must not regenerate") }).load())</ID>
+    <ID>MaxLineLength:FileStoresTest.kt:FileStoresTest$private fun record</ID>
+    <ID>MaxLineLength:FileStoresTest.kt:FileStoresTest$val store = FileServerIdentityStore(home, computerName = { " Ahmad's MacBook " }, newId = { "0b6e3c1d-2f4a-4e5b-8c7d-9e0f1a2b3c4d" })</ID>
+    <ID>MaxLineLength:FollowAppServiceTest.kt:FollowAppServiceTest$assertEquals(listOf("followApps.apps[1].match"), errors("""{"apps":[{"match":"Safari","page":"p"},{"match":"SAFARI","page":"p"}]}"""))</ID>
+    <ID>MaxLineLength:FollowAppServiceTest.kt:FollowAppServiceTest$private val mapped = """{"apps":[{"match":"safari","page":"browser"},{"match":"com.microsoft.vscode","page":"code"},{"match":"chrome.exe","page":"tools"}]"""</ID>
+    <ID>MaxLineLength:FollowAppServiceTest.kt:FollowAppServiceTest$val result = validateProfileConfig(Json.parseToJsonElement("""{"name":"P","columns":1,"rows":1,"pages":[{"id":"p","name":"P","keys":[]}],"followApps":$block}"""))</ID>
+    <ID>MaxLineLength:FrontmostAppTest.kt:FrontmostAppTest$assertEquals(FrontmostAppInfo("Safari"), FrontmostScripts.parseFrontmostLine("""{"name":"Safari","bundleId":"","path":"","pid":1.5}"""))</ID>
+    <ID>MaxLineLength:FrontmostAppTest.kt:FrontmostAppTest$assertEquals(FrontmostAppInfo("Safari", "com.apple.Safari", "/Applications/Safari.app", pid = 11), FrontmostScripts.parseFrontmostLine(safari))</ID>
+    <ID>MaxLineLength:FrontmostAppTest.kt:FrontmostAppTest$assertTrue("ConvertTo-Json" in FrontmostScripts.WINDOWS_FRONTMOST_SCRIPT &amp;&amp; HelperScripts.POWERSHELL_PARENT_GONE in FrontmostScripts.WINDOWS_FRONTMOST_SCRIPT)</ID>
+    <ID>MaxLineLength:FrontmostAppTest.kt:FrontmostAppTest$val watcher = LineWatcher(Command("x", emptyList()), spawner, onLine = { lines += it }, warn = { warnings += it }, name = "Test", restartMs = 5, timer = timer)</ID>
+    <ID>MaxLineLength:HelperInputInjector.kt:HelperInputBackend$override suspend</ID>
+    <ID>MaxLineLength:HelperInputInjectorTest.kt:HelperInputInjectorTest$assertEquals(listOf("m 3 4", "b l d", "b l u", "k 9 1048576", "t ${Base64.getEncoder().encodeToString("ok".toByteArray())}"), fake.lines)</ID>
+    <ID>MaxLineLength:HotkeyNames.kt:addAll(listOf("enter", "tab", "space", "escape", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown"))</ID>
+    <ID>MaxLineLength:ImageCommands.kt:Command(OSASCRIPT, listOf("-l", "JavaScript", "-e", MAC_APP_ICON_JXA), mapOf("MD_APP" to source.app, "MD_OUT" to raw.toString()))</ID>
+    <ID>MaxLineLength:ImageCommands.kt:listOf(Command(SIPS, listOf("-s", "format", "png", "-Z", MAX_IMAGE_SIDE.toString(), source.path, "--out", output.toString())))</ID>
+    <ID>MaxLineLength:ImageResolver.kt:ImageResolver$is ImageOutcome.Failed -&gt; logger.warn("Key \"${want.keyId}\": could not load ${want.describe()} (${outcome.reason}); it is shown without an image.")</ID>
+    <ID>MaxLineLength:ImageResolverTest.kt:ImageResolverTest$assertFailsWith&lt;ImageLoadException&gt; { ProcessImageLoader(Platform.Unsupported, { _, _ -&gt; ProcessOutcome.Succeeded }).load(ImageSource.App("x")) }</ID>
+    <ID>MaxLineLength:ImageResolverTest.kt:ImageResolverTest$val many = (0 until 6).joinToString(",") { """{"id":"k$it","slot":$it,"label":"","image":"app:App$it","action":{"type":"text","text":"x"}}""" }</ID>
+    <ID>MaxLineLength:InputCommands.kt:InputCommands$val flags = if (isMac) macModifierFlags(command.modifiers).toString() else windowsModifierKeys(command.modifiers).joinToString(",").ifEmpty { "-" }</ID>
+    <ID>MaxLineLength:InputCommandsTest.kt:InputCommandsTest$assertEquals(HelperScripts.WINDOWS_INPUT_HELPER_PS, PowerShell.scriptOf(dev.youdroid.mobideck.desktop.server.actions.Command(spec.file, spec.args)))</ID>
+    <ID>MaxLineLength:InputCommandsTest.kt:InputCommandsTest$if (Regex("^f2[1-4]$").matches(name)) assertNull(InputCommands.macKeyCode(name)) else assertNotNull(InputCommands.macKeyCode(name), "mac $name")</ID>
+    <ID>MaxLineLength:JmDnsDiscoveryTest.kt:JmDnsDiscoveryTest$assertEquals(mapOf("v" to "1", "id" to identity.serverId, "name" to "Studio Mac"), responders.registered.single().second.txt, "TXT name stays unsuffixed")</ID>
+    <ID>MaxLineLength:KeyIcons.kt:"hotkey" -&gt; hotkeyIcon((action["keys"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -&gt; p.isString }?.content })</ID>
+    <ID>MaxLineLength:KeyPresses.kt:?:</ID>
+    <ID>MaxLineLength:KeyStateHubTest.kt:KeyStateHubTest$assertEquals(WireKeyState("k", value = 1.0, badge = 0, icon = "mic-off"), WireKeyState("k", value = 7.0, badge = -3, icon = "mic-off").normalised())</ID>
+    <ID>MaxLineLength:KeyStateHubTest.kt:KeyStateHubTest$assertEquals(listOf(ServerMessages.keyState(listOf(WireKeyState("k1", badge = 2)), replace = true)), hub.snapshotMessages(setOf("k1")))</ID>
+    <ID>MaxLineLength:KeyStateHubTest.kt:KeyStateHubTest$private</ID>
+    <ID>MaxLineLength:KeyStateHubTest.kt:KeyStateHubTest$val state = WireKeyState("k", caption = "c".repeat(24), icon = "Not An Icon", image = "short", value = Double.NaN, badge = 1_000_000).normalised()</ID>
+    <ID>MaxLineLength:KeyStateSessionsTest.kt:KeyStateSessionsTest$hub.set(listOf(KeyStateUpdate(WireKeyState("cpu", caption = "42%", value = 0.42)), KeyStateUpdate(WireKeyState("not-a-key", label = "x"))))</ID>
+    <ID>MaxLineLength:KeyStateSessionsTest.kt:KeyStateSessionsTest$server = DeckServer(ServerConfig(port = java.net.ServerSocket(0).use { it.localPort }, home = Files.createTempDirectory("mobideck-keystate"), host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:LevelsAndSlidersTest.kt:LevelsAndSlidersTest$assertEquals(mapOf(SliderId.Volume to 0.42, SliderId.Brightness to 0.87), LevelScripts.parseLevelsLine("""{"volume":0.42,"brightness":0.87}"""))</ID>
+    <ID>MaxLineLength:LevelsAndSlidersTest.kt:LevelsAndSlidersTest$if (c.args.any { "DisplayServicesSetBrightness" in it }) ExecutionResult(ok = false, message = "DisplayServices unavailable") else ExecutionResult(ok = true)</ID>
+    <ID>MaxLineLength:LevelsAndSlidersTest.kt:LevelsAndSlidersTest$val control = SystemLevelControl(Platform.Mac, Recording { ExecutionResult(ok = false, message = "nope") }, spawner = FakeLineSpawner())</ID>
+    <ID>MaxLineLength:LevelsAndSlidersTest.kt:LevelsAndSlidersTest.Setup$private</ID>
+    <ID>MaxLineLength:LiveConfig.kt:ToggleConfig$Builtin : ToggleConfig</ID>
+    <ID>MaxLineLength:LiveConfig.kt:ToggleConfig.Custom$data</ID>
+    <ID>MaxLineLength:LiveConfig.kt:if (builtin == null) errors += ValidationError("$path.builtin", "must be one of ${ToggleBuiltinId.entries.joinToString(", ") { it.wire }}")</ID>
+    <ID>MaxLineLength:LiveConfig.kt:if (format == null) err("format", "must be one of ${ClockFormat.entries.joinToString(", ") { it.wire }}") else live = live.copy(format = format)</ID>
+    <ID>MaxLineLength:LiveConfig.kt:if (icon == null || !isIconName(icon)) errors += ValidationError("$path.onIcon", "must be one of the icon names (PROTOCOL.md v1.3 table)") else onIcon = icon</ID>
+    <ID>MaxLineLength:LiveConfigTest.kt:LiveConfigTest$assertEquals(LiveKeyConfig(LiveSourceId.NowPlaying, artwork = false), validateLiveConfig(json("""{"source":"nowPlaying","artwork":false}"""), "live", errors))</ID>
+    <ID>MaxLineLength:LiveConfigTest.kt:LiveConfigTest$assertEquals(LiveKeyConfig(LiveSourceId.UnreadMail, app = "Outlook"), validateLiveConfig(json("""{"source":"unreadMail","app":"Outlook"}"""), "live", errors))</ID>
+    <ID>MaxLineLength:LiveConfigTest.kt:LiveConfigTest$assertEquals(ToggleConfig.Builtin(builtin), validateToggleConfig(json("""{"builtin":"${builtin.wire}"}"""), "toggle", errors, StructuralActionValidator))</ID>
+    <ID>MaxLineLength:LiveConfigTest.kt:LiveConfigTest$assertNull(validateToggleConfig(json("""{"builtin":"mute","onLabel":"${"x".repeat(25)}"}"""), "t", errors, StructuralActionValidator))</ID>
+    <ID>MaxLineLength:LiveConfigTest.kt:LiveConfigTest$val ok = validateToggleConfig(json("""{"on":{"type":"text","text":"on"},"off":{"type":"text","text":"off"},"onLabel":"ON"}"""), "t", mutableListOf(), StructuralActionValidator)</ID>
+    <ID>MaxLineLength:LiveKeyService.kt:NoLiveKeys$override suspend fun pressToggle</ID>
+    <ID>MaxLineLength:LiveKeyServiceTest.kt:LiveKeyServiceTest$service.setProfile(profile("""{"id":"bat","live":{"source":"battery"}}""", """{"id":"plain","action":{"type":"text","text":"x"}}"""))</ID>
+    <ID>MaxLineLength:LiveKeyServiceTest.kt:LiveKeyServiceTest$service.setProfile(profile("""{"id":"clock","live":{"source":"clock"}}""", """{"id":"secs","live":{"source":"clock","seconds":true}}"""))</ID>
+    <ID>MaxLineLength:LiveKeyServiceTest.kt:LiveKeyServiceTest$val config = profile("""{"id":"m1","toggle":{"builtin":"mute","onLabel":"Muted","onIcon":"mute"}}""", """{"id":"m2","toggle":{"builtin":"mute"}}""")</ID>
+    <ID>MaxLineLength:LiveOverrides.kt:NowPlayingSource$val caption = if (track.playing) track.artist.ifEmpty { track.app } else "Paused" + if (track.artist.isNotEmpty()) " · ${track.artist}" else ""</ID>
+    <ID>MaxLineLength:LiveOverrides.kt:private</ID>
+    <ID>MaxLineLength:LiveOverrides.kt:private val MAC_MAIL_APPS = mapOf("mail" to "Mail", "apple mail" to "Mail", "outlook" to "Microsoft Outlook", "microsoft outlook" to "Microsoft Outlook")</ID>
+    <ID>MaxLineLength:LiveOverrides.kt:val time = if (format == ClockFormat.H12) "${if (h % 12 == 0) 12 else h % 12}:$tail ${if (h &lt; 12) "AM" else "PM"}" else "${two(h)}:$tail"</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$assertEquals(WireKeyState("b", caption = "84%", value = 0.84, icon = "battery"), batteryOverride("b", BatteryReading(0.84, pluggedIn = false, charging = false)).state)</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$assertEquals(WireKeyState("m", caption = "50% · 8.0 GB", value = 0.5), memoryOverride("m", MemoryReading(total = 16 * gib, used = 8 * gib)).state)</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$assertEquals(setOf(ToggleBuiltinId.Mute, ToggleBuiltinId.MeetingMute, ToggleBuiltinId.MeetingCamera, ToggleBuiltinId.MeetingHand), windows.toggles.keys)</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$assertNull(parseNowPlaying("""{"app":"Spotify","playing":true,"title":"S","artist":"B","artworkUrl":"http://evil.example/x"}""")?.artworkUrl)</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$fun</ID>
+    <ID>MaxLineLength:LiveSourcesTest.kt:LiveSourcesTest$parseNowPlaying("""{"app":"Spotify","playing":true,"title":"Song","artist":"Band","artworkUrl":"https://i.scdn.co/image/ab67"}""")</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$SmAppServiceLoginItem(helper, "${ReleaseChannel.Stable.loginItemLabel}.plist", launchAgent(ReleaseChannel.Stable), legacyMainApp = true)</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertEquals(LoginItemStatus.Unavailable("Start at login works in the installed app, not in a development run."), api.settings.value.loginItem)</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.beta.login.fallback.plist"), agentFile(ReleaseChannel.Beta))</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertEquals(home.resolve("Library/LaunchAgents/dev.youdroid.mobideck.companion.login.fallback.plist"), agentFile(ReleaseChannel.Stable))</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertIs&lt;LaunchAgentLoginItem&gt;(macLoginItem(home, ReleaseChannel.Beta, bundle("NoHelper", helper = false, agentPlist = true), osVersion = "26.0"))</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertIs&lt;LaunchAgentLoginItem&gt;(macLoginItem(home, ReleaseChannel.Beta, bundle("NoPlist", helper = true, agentPlist = false), osVersion = "26.0"))</ID>
+    <ID>MaxLineLength:LoginItemsTest.kt:LoginItemsTest$assertTrue("&lt;string&gt;${channel.fallbackLoginItemLabel}&lt;/string&gt;" in launchAgentPlist(channel.fallbackLoginItemLabel, "/Applications/x.app"))</ID>
+    <ID>MaxLineLength:MacEdgesTest.kt:MacEdgesTest$assertEquals("/Applications/MobiDeck Beta.app", LaunchAgentLoginItem.appBundleOf("/Applications/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta"))</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivator.kt:SystemExtensionReplies$"missing-entitlement"</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivator.kt:SystemExtensionReplies$const val NO_ANSWER = "The camera extension helper did not answer. Try again; if it keeps failing, the OBS route below works without it."</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivatorTest.kt:MacSystemExtensionActivatorTest$Paths.get("/Applications/MobiDeck Beta.app/Contents/Library/SystemExtensions/dev.youdroid.mobideck.camera.extension.systemextension")</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivatorTest.kt:MacSystemExtensionActivatorTest$assertEquals(SystemExtensionStatus.Failed("Something odd"), status("{\"state\":\"failed\",\"code\":\"error\",\"detail\":\"Something odd\"}"))</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivatorTest.kt:MacSystemExtensionActivatorTest$assertEquals(SystemExtensionStatus.Failed("macOS did not answer in time. Try again."), status("{\"state\":\"failed\",\"code\":\"timeout\"}"))</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivatorTest.kt:MacSystemExtensionActivatorTest$assertEquals(SystemExtensionStatus.Unsupported("This build of MobiDeck Beta has no camera extension inside."), noExtension.status.value)</ID>
+    <ID>MaxLineLength:MacSystemExtensionActivatorTest.kt:MacSystemExtensionActivatorTest$private</ID>
+    <ID>MaxLineLength:MachineSettings.kt:MachineSettings$put("relay", buildJsonObject { put("receiveFiles", r.receiveFiles); put("receiveClipboard", r.receiveClipboard); r.downloadDir?.let { put("downloadDir", it) } })</ID>
+    <ID>MaxLineLength:MachineSettings.kt:MachineSettings$put("remoteInput", buildJsonObject { put("enabled", remoteInput.enabled); put("pointerSpeed", remoteInput.pointerSpeed.asJsonNumber()) })</ID>
+    <ID>MaxLineLength:MachineSettings.kt:errors += ValidationError("clipboardHistory.maxItems", "must be an integer ${SettingsLimits.MIN_CLIPBOARD_ITEMS}..${SettingsLimits.MAX_CLIPBOARD_ITEMS}")</ID>
+    <ID>MaxLineLength:MachineSettings.kt:errors += ValidationError("relay.downloadDir", "must be an absolute folder path of at most ${SettingsLimits.MAX_DOWNLOAD_DIR_LENGTH} chars")</ID>
+    <ID>MaxLineLength:MachineSettings.kt:errors += ValidationError("remoteInput.pointerSpeed", "must be a number ${SettingsLimits.MIN_POINTER_SPEED.formatLimit()}..${SettingsLimits.MAX_POINTER_SPEED.formatLimit()}")</ID>
+    <ID>MaxLineLength:MachineSettings.kt:if</ID>
+    <ID>MaxLineLength:MachineSettings.kt:if (sectionKeys != null &amp;&amp; originalSection != null &amp;&amp; value is JsonObject) preservingUnknownKeys(originalSection, value, sectionKeys) else value</ID>
+    <ID>MaxLineLength:MachineSettings.kt:private</ID>
+    <ID>MaxLineLength:MachineSettings.kt:value.booleanValue()?.let { clipboard = clipboard.copy(enabled = it) } ?: run { errors += ValidationError("clipboardHistory.enabled", "must be true or false") }</ID>
+    <ID>MaxLineLength:MachineSettings.kt:value.booleanValue()?.let { parsed = parsed.copy(receiveClipboard = it) } ?: run { errors += ValidationError("relay.receiveClipboard", "must be true or false") }</ID>
+    <ID>MaxLineLength:MachineSettings.kt:value.booleanValue()?.let { parsed = parsed.copy(receiveFiles = it) } ?: run { errors += ValidationError("relay.receiveFiles", "must be true or false") }</ID>
+    <ID>MaxLineLength:MachineSettings.kt:value.booleanValue()?.let { remote = remote.copy(enabled = it) } ?: run { errors += ValidationError("remoteInput.enabled", "must be true or false") }</ID>
+    <ID>MaxLineLength:MachineSettingsTest.kt:MachineSettingsTest$parse("""{"relay":{"receiveFiles":false,"autoOpen":true},"remoteInput":{"enabled":true,"acceleration":2},"clipboardHistory":"odd"}""").jsonObject</ID>
+    <ID>MaxLineLength:MachineSettingsTest.kt:MachineSettingsTest$val store = InMemorySettingsStore(JsonDocument.Present(parse("""{"futureFeature":{"on":true},"remoteInput":{"enabled":true}}""").jsonObject))</ID>
+    <ID>MaxLineLength:MachineSettingsTest.kt:MachineSettingsTest$validateSettings(parse("""{"clipboardHistory":{"enabled":true,"maxItems":20},"remoteInput":{"enabled":true,"pointerSpeed":2.5},"activeProfile":"code"}"""))</ID>
+    <ID>MaxLineLength:Main.kt:is ServerStatus.Running -&gt; println("MobiDeck server \"${status.serverName}\" listening on ${config.host}:${status.port} (data: ${config.home})")</ID>
+    <ID>MaxLineLength:Main.kt:launch { companion.pairedDevices.drop(1).collect { list -&gt; println("Paired phones: ${list.joinToString { "${it.deviceName}${if (it.connected) " (connected)" else ""}" }.ifEmpty { "none" }}") } }</ID>
+    <ID>MaxLineLength:MainTest.kt:MainTest$assertEquals(Paths.get("/tmp/md"), ServerConfig.defaultHome(env = { if (it == "MOBIDECK_HOME") "/tmp/md" else null }, userHome = "/Users/x"))</ID>
+    <ID>MaxLineLength:MainTest.kt:MainTest$for</ID>
+    <ID>MaxLineLength:MdnsAnswersTest.kt:MdnsAnswersTest$owner + byteArrayOf(0, 12, 0, 1, (ttl shr 24).toByte(), (ttl shr 16).toByte(), (ttl shr 8).toByte(), ttl.toByte(), 0, target.size.toByte()) + target</ID>
+    <ID>MaxLineLength:MeetingCommands.kt:MeetingCommands$lines += listOf("if (not mdDone) and mdRunning(\"$name\") then", "mdFront(\"$name\")", keystroke, "set mdDone to true", "end if")</ID>
+    <ID>MaxLineLength:MeetingCommands.kt:MeetingCommands$private</ID>
+    <ID>MaxLineLength:MigrationNotes.kt:(document?.json?.get("devices") as? JsonArray)?.count { ((it as? JsonObject)?.get("deviceId") as? JsonPrimitive)?.content?.isNotBlank() == true } ?: 0</ID>
+    <ID>MaxLineLength:MigrationNotes.kt:val markers = listOf(FileServerIdentityStore.FILE_NAME, FileDeviceStore.FILE_NAME, FileSettingsStore.FILE_NAME, FileProfileStore.FILE_NAME)</ID>
+    <ID>MaxLineLength:MigrationNotesTest.kt:MigrationNotesTest$Json.parseToJsonElement("""{"version":1,"firstRunAt":"2023-11-14T22:13:20Z","electronNote":"pending","electronPhones":2,"electronDecks":2}""")</ID>
+    <ID>MaxLineLength:MigrationNotesTest.kt:MigrationNotesTest$assertEquals(Json.parseToJsonElement("""{"electronNote":"seen","electronPhones":1,"electronDecks":-4,"future":{"x":1}}"""), record())</ID>
+    <ID>MaxLineLength:MigrationNotesTest.kt:MigrationNotesTest$write("devices.json", """{"version":1,"devices":[{"deviceId":"a","deviceName":"Pixel"},{"deviceId":"b"},{"deviceId":""},{"bad":true},3]}""")</ID>
+    <ID>MaxLineLength:MjpegServerLoopback.kt:DeadlineInputStream$private</ID>
+    <ID>MaxLineLength:MjpegServerLoopback.kt:LoopbackMjpegServer$if (head &amp;&amp; viewers.size &lt; maxViewers) out.writeResponse(200, STREAM_HEADERS) else out.writePlain(503, "At most $maxViewers viewers at once.", head, RETRY_AFTER)</ID>
+    <ID>MaxLineLength:MjpegServerLoopback.kt:LoopbackMjpegServerStarter$LoopbackMjpegServer(feed, placeholder(), logger, port, clock, ticker, maxViewers, maxQueuedBytes, ioDispatcher, headTimeoutMs, maxPendingHeads)</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$for</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$private</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$runCatching { socket.getOutputStream().apply { write(ByteArray(MjpegHttp.MAX_REQUEST_HEAD_BYTES + 10) { 'a'.code.toByte() }); flush() } }</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$s.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: localhost\r\n\r\n".encodeToByteArray()); flush() }</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$socket.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: 127.0.0.1:${small.port}\r\n\r\n".encodeToByteArray()); flush() }</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$val quick = LoopbackMjpegServerStarter({ PLACEHOLDER }, logger, clock = { t }, ticker = ManualTicker(), headTimeoutMs = 600).start(feed, 0)</ID>
+    <ID>MaxLineLength:MjpegServerTest.kt:MjpegServerTest$val small = LoopbackMjpegServerStarter({ PLACEHOLDER }, logger, clock = { t }, ticker = ManualTicker(), maxQueuedBytes = 64L * 1024).start(feed, 0)</ID>
+    <ID>MaxLineLength:MultiStep.kt:MultiStep$is Action.PlatformVariant -&gt; action.side(platform)?.let { stepsOf(it, platform) } ?: KeySteps(emptyList(), ActionValidator.DEFAULT_MULTI_DELAY_MS)</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$if (steps.all { it.string("type") == "delay" }) return StepsBuild.Refused("Add at least one step that does something (not only pauses).")</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$is ActionValidation.Invalid -&gt; StepsBuild.Refused(validation.errors.joinToString("; ") { it.message }.ifEmpty { "Those steps are not valid." })</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$private</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$return StepsBuild.Refused("All pauses together come to $seconds s; at most ${ActionValidator.MAX_MULTI_TOTAL_DELAY_MS / 1000} s.")</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$val kept = current.getOrNull(request.index) ?: return StepsBuild.Refused("$number no longer exists. Reopen the steps and try again.")</ID>
+    <ID>MaxLineLength:MultiSteps.kt:MultiSteps$val total = if (single) 0 else delayMs * (steps.size - 1) + steps.sumOf { if (it.string("type") == "delay") it.number("ms")?.toInt() ?: 0 else 0 }</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$assertEquals("multi", (built(listOf(StepRequest.Keep(0), StepRequest.Keep(1)), 0, listOf(inner, paste))["type"] as kotlinx.serialization.json.JsonPrimitive).content)</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$assertEquals(ActionSummary("Meeting: mute", "zoom", "mic-off"), describe("""{"type":"meeting","command":"toggleMute","app":"zoom"}"""))</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$assertEquals(ActionSummary("Open website", "example.com", "globe"), describe("""{"type":"openUrl","url":"https://www.example.com/a?b"}"""))</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$assertEquals(StepDescription.Described(StepView.Action(ActionSummary("Mute", null, "mute"))), catalog.describeStep(entry("mute"), Context()))</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$assertEquals(json("""{"mac":$paste}"""), mergeForPlatform(variant, json("""{"mac":$paste}"""), Platform.Mac), "a new variant replaces the old one")</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$listOf(StepRequest.Keep(1), StepRequest.Delay(250), entry("open-website", ActionParams(url = "example.com")), StepRequest.App(calc.path), StepRequest.Keep(0))</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$val message = assertIs&lt;StepDescription.Refused&gt;(MultiSteps.describeStep(StepRequest.App(calc.path), { _, _ -&gt; fail() }, unsupported)).message</ID>
+    <ID>MaxLineLength:MultiStepsTest.kt:MultiStepsTest$val twoDeep = JsonObject(mapOf("type" to Json.parseToJsonElement("\"multi\""), "delayMs" to Json.parseToJsonElement("0"), "actions" to kotlinx.serialization.json.JsonArray(listOf(inner))))</ID>
+    <ID>MaxLineLength:OsClipboardReader.kt:OsClipboardScripts$if (text != null &amp;&amp; text.length &gt; ClipboardHistoryRules.MAX_CLIP_TEXT) return ClipboardSnapshot(changeCount = changeCount, tooLong = true)</ID>
+    <ID>MaxLineLength:OsClipboardReaderTest.kt:OsClipboardReaderTest$assertEquals(ClipboardSnapshot(changeCount = 3, concealed = true), parseClipboardOutput("{\"changeCount\":3,\"concealed\":true,\"text\":\"leak\"}"))</ID>
+    <ID>MaxLineLength:PairingServiceTest.kt:PairingServiceTest$assertEquals("Pixel 10", assertNotNull(service.authenticate(device, "", outcome.token)).deviceName, "an empty name keeps the stored one")</ID>
+    <ID>MaxLineLength:PairingServiceTest.kt:PairingServiceTest$for (i in 1 until MAX_FAILED_ATTEMPTS) assertEquals(PairOutcome.BadCode(MAX_FAILED_ATTEMPTS - i), service.pair(device, "P", "999999"))</ID>
+    <ID>MaxLineLength:Phase3SeamsTest.kt:Phase3SeamsTest$hub.set(listOf(KeyStateUpdate(WireKeyState("cpu", caption = "12%")), KeyStateUpdate(WireKeyState("art", image = "h"), byteArrayOf(1))))</ID>
+    <ID>MaxLineLength:Phase5SeamsTest.kt:Phase5SeamsTest$Files.readString(java.nio.file.Paths.get(System.getProperty("mobideck.fixtures") ?: "../../protocol/fixtures").resolve("server-to-client/camera-demand.json"))</ID>
+    <ID>MaxLineLength:Phase5SeamsTest.kt:Phase5SeamsTest$assertEquals(CameraPorts(), CameraPorts.fromEnv { if (it == "MOBIDECK_CAMERA_PORT" || it == "MOBIDECK_WEBCAM_HTTP_PORT") bad else null }, bad)</ID>
+    <ID>MaxLineLength:Phase5SeamsTest.kt:Phase5SeamsTest$assertEquals(CameraPorts(7731, 7732), CameraPorts.fromEnv { mapOf("MOBIDECK_CAMERA_PORT" to "7731", "MOBIDECK_WEBCAM_HTTP_PORT" to " 7732 ")[it] })</ID>
+    <ID>MaxLineLength:Phase5SeamsTest.kt:Phase5SeamsTest$for</ID>
+    <ID>MaxLineLength:Phase5SeamsTest.kt:Phase5SeamsTest$val bytes = CameraRelayFraming.hello() + CameraRelayFraming.source("Pixel") + CameraRelayFraming.encode(CameraRelayFrameType.JPEG, jpeg)</ID>
+    <ID>MaxLineLength:Phase6SeamsTest.kt:Phase6SeamsTest$assertEquals(Triple("MobiDeck Beta", "dev.youdroid.mobideck.companion.beta", 7711), ReleaseChannel.Beta.let { Triple(it.appName, it.bundleId, it.defaultPort) })</ID>
+    <ID>MaxLineLength:Phase6SeamsTest.kt:Phase6SeamsTest$assertEquals(Triple("MobiDeck", "dev.youdroid.mobideck.companion", 7710), ReleaseChannel.Stable.let { Triple(it.appName, it.bundleId, it.defaultPort) })</ID>
+    <ID>MaxLineLength:Phase7SeamsTest.kt:Phase7SeamsTest$assertEquals(FileInstanceLock.forApp("x", temp).path, FileInstanceLock.forPlatform("x", Platform.Windows, { null }, temp).path, "no LOCALAPPDATA → temp")</ID>
+    <ID>MaxLineLength:Phase7SeamsTest.kt:Phase7SeamsTest$assertEquals(listOf("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA", "-EncodedCommand"), command.args.dropLast(1))</ID>
+    <ID>MaxLineLength:Phase7SeamsTest.kt:Phase7SeamsTest$assertFailsWith&lt;IllegalArgumentException&gt; { PowerShell.command(PowerShellScript.constant("big", "x".repeat(PowerShell.MAX_SCRIPT_CHARS + 1))) }</ID>
+    <ID>MaxLineLength:Phase7SeamsTest.kt:Phase7SeamsTest$val echo = SystemWindowsProcess.run(ProcessRequest(Command("/bin/sh", listOf("-c", "printf %s \"\$MD_V\"; cat; echo err &gt;&amp;2; exit 3"), mapOf("MD_V" to "v ")), stdin = "in"))</ID>
+    <ID>MaxLineLength:PowerShellErrorsTest.kt:PowerShellErrorsTest$"&lt;Obj S=\"progress\" RefId=\"0\"&gt;&lt;TN RefId=\"0\"&gt;&lt;T&gt;System.Management.Automation.PSCustomObject&lt;/T&gt;&lt;/TN&gt;&lt;MS&gt;&lt;I64 N=\"SourceId\"&gt;1&lt;/I64&gt;&lt;/MS&gt;&lt;/Obj&gt;"</ID>
+    <ID>MaxLineLength:PowerShellErrorsTest.kt:PowerShellErrorsTest$"Get-Item : Cannot find path 'C:\\nope' because it does not exist.\r\nAt line:1 char:1\r\n+ Get-Item C:\\nope &amp; &lt;x&gt; _x000D_ \u00e9\r\n"</ID>
+    <ID>MaxLineLength:ProcessActionRunner.kt:ActionFailures$else -&gt; stderr.trim().lineSequence().firstOrNull()?.takeIf { it.isNotEmpty() }?.let { "Action failed: ${it.trimEnd('\r')}" } ?: "Action failed"</ID>
+    <ID>MaxLineLength:ProcessActionRunner.kt:ActionFailures$return "macOS blocked the keystroke. Allow the app that started MobiDeck (your terminal) in $SETTINGS, then quit and reopen that app."</ID>
+    <ID>MaxLineLength:ProcessActionRunnerTest.kt:ProcessActionRunnerTest$assertEquals(ActionFailures.accessibilityHint(), ActionFailures.describe(ProcessOutcome.Failed("… not allowed to send keystrokes. (1002)")))</ID>
+    <ID>MaxLineLength:ProcessActionRunnerTest.kt:ProcessActionRunnerTest$assertEquals(ExecutionResult(ok = false, message = ActionFailures.accessibilityHint("Terminal"), accessibilityBlocked = true), result)</ID>
+    <ID>MaxLineLength:ProcessActionRunnerTest.kt:ProcessActionRunnerTest$assertEquals(ProcessOutcome.Succeeded, launcher.launch(Command("/bin/sh", listOf("-c", "test \"\$MD_X\" = 'a b'"), mapOf("MD_X" to "a b")), 5_000))</ID>
+    <ID>MaxLineLength:ProcessActionRunnerTest.kt:ProcessActionRunnerTest$val result = DryRunActionRunner(lines::add).run(listOf(Command("/usr/bin/osascript", listOf("-e", "x"), mapOf("MD_TEXT" to "secret"))))</ID>
+    <ID>MaxLineLength:ProcessFrontmostApp.kt:FrontmostScripts$val pid = (data["pid"] as? JsonPrimitive)?.takeIf { !it.isString }?.let { p -&gt; p.longOrNull ?: p.content.toDoubleOrNull()?.takeIf { it % 1.0 == 0.0 }?.toLong() }</ID>
+    <ID>MaxLineLength:ProcessFrontmostApp.kt:fun</ID>
+    <ID>MaxLineLength:ProfileConfig.kt:if (app.isEmpty() || app.length &gt; MAX_IMAGE_APP) return "\"$APP_IMAGE_PREFIX\" must be followed by an application name of 1..$MAX_IMAGE_APP chars"</ID>
+    <ID>MaxLineLength:ProfileConfig.kt:if (label == null || label.length &gt; ProfileLimits.MAX_LABEL) err("label", "must be a string of at most ${ProfileLimits.MAX_LABEL} chars (may be \"\")")</ID>
+    <ID>MaxLineLength:ProfileConfig.kt:if (page !in hiddenIds) err(path, "must be the id of a hidden page of this profile (add \"hidden\": true to page \"${page.take(64)}\")")</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$assertEquals("copy", icon("""{"type":"multi","actions":[{"type":"hotkey","keys":["cmd","c"]},{"type":"delay","ms":5},{"type":"hotkey","keys":["ctrl","c"]}]}"""))</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$assertEquals(KeyDto(id = "k1", slot = 0, label = "One", icon = "text", glyph = "⏺", background = "#C9303A", foreground = "#ffffff"), wire.pages[0].keys[0])</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$assertEquals(emptyList(), errorsFor(mutate { it.pages() += mapOf("id" to "two", "name" to "Two", "keys" to listOf(mapOf("id" to "other", "slot" to 0, "label" to "", "action" to leaf()))) }))</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$assertEquals(emptyList(), errorsFor(mutate { p -&gt; p.key(0, 0)["action"] = json("""{"type":"snippet","snippet":"sig"}"""); p["snippets"] = json("""[{"id":"sig","name":"S","text":"x"}]""") }))</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$expectError("pages[1].keys[0].id") { it.pages() += mapOf("id" to "two", "name" to "Two", "keys" to listOf(mapOf("id" to "k1", "slot" to 0, "label" to "", "action" to leaf()))) }</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$for</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$fun nest: JsonElement</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$val bad = listOf&lt;Any&gt;(42, true, JsonObject(emptyMap()), JsonArray(emptyList()), "", " ", "a\nb", "app:", "app: ", "app:${"x".repeat(257)}", "/${"x".repeat(1024)}")</ID>
+    <ID>MaxLineLength:ProfileConfigTest.kt:ProfileConfigTest$val layout = Json.parseToJsonElement(RemoteProtocol.encode(ServerMessage.Layout(toWireProfile(config, profileId = "default")))).jsonObject.getValue("profile").jsonObject</ID>
+    <ID>MaxLineLength:ProfileEditorService.kt:ProfileEditorService$if (!Files.exists(path)) return@withContext OpenFileResult.Failed("${path.fileName} does not exist yet. Start the server once to create it.")</ID>
+    <ID>MaxLineLength:ProfileEditorService.kt:ProfileEditorService$is ConfigResult.Invalid -&gt; DeckDocument.Unavailable("profile.json has errors; fix them first:\n${formatErrors(result.errors)}", path)</ID>
+    <ID>MaxLineLength:ProfileEditorService.kt:ProfileEditorService$return if (base == null) unavailable() else EditResult.Conflict(if (base.deckId != id) DECK_SWITCHED_MESSAGE else CONFLICT_MESSAGE)</ID>
+    <ID>MaxLineLength:ProfileEditorServiceTest.kt:ProfileEditorServiceTest$val decks = mapOf("default" to InMemoryProfileStore(JsonDocument.Present(sample)), "copy" to InMemoryProfileStore(JsonDocument.Present(sample)))</ID>
+    <ID>MaxLineLength:ProfileEditorServiceTest.kt:ProfileEditorServiceTest$val editor = ProfileEditorService({ decks.getValue(active) }, ReferenceActionValidator, Platform.Mac, {}, StandardTestDispatcher(testScheduler), { active })</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$(SnippetExpansion.parseTemplate(text) as? SnippetExpansion.Template.Invalid)?.let { return Draft.Failed("Check the placeholders: ${it.message}.") }</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (controls.size &gt; StripLimits.MAX_CONTROLS) return Draft.Failed("The strip has room for at most ${StripLimits.MAX_CONTROLS} controls.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (label.length &gt; ProfileLimits.MAX_LABEL) return Draft.Failed("Labels can be at most ${ProfileLimits.MAX_LABEL} characters.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (match.isEmpty() || match.length &gt; FollowLimits.MAX_MATCH || CONTROL_CHARS.containsMatchIn(match)) return Draft.Failed("Pick an app from the list.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (name.isEmpty() || name.length &gt; SnippetLimits.MAX_NAME) return Draft.Failed("Snippet names must be 1–${SnippetLimits.MAX_NAME} characters.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (snippets.size &gt;= SnippetLimits.MAX_SNIPPETS) return Draft.Failed("A profile can have at most ${SnippetLimits.MAX_SNIPPETS} snippets.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$if (trimmed.length &gt; ProfileLimits.MAX_LABEL) return Draft.Failed("Labels can be at most ${ProfileLimits.MAX_LABEL} characters.")</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$keysOf(placed.page) += linkedMapOf&lt;String, Any?&gt;("id" to JsonPrimitive(id), "slot" to JsonPrimitive(placed.slot)).apply { putAll(keyFields(edit.key)) }</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$private</ID>
+    <ID>MaxLineLength:ProfileEdits.kt:ProfileEdits.Transforms$private fun allKeyIds: MutableSet&lt;String&gt;</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$"""{"id":"p$i","name":"P$i","keys":[${(0..3).joinToString(",") { s -&gt; """{"id":"k$i-$s","slot":$s,"label":"","action":{"type":"openUrl","url":"https://x.example"}}""" }}]}"""</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$assertEquals(json("""{"id":"my-tools","name":"My Tools","hidden":true,"keys":[{"id":"my-tools-back","slot":0,"label":"Back","back":true}]}"""), out.pages()[1])</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$assertEquals(json("""{"id":"notes","slot":1,"label":"Mute","icon":"mute","action":{"type":"media","command":"mute"}}"""), app.keys(0)[1])</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$assertEquals(json("""{"id":"play","slot":0,"label":"Mute","background":"#112233","x_key":"keep","icon":"mute","action":{"type":"media","command":"mute"}}"""), out.keys(0)[0])</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$assertEquals(json("""{"mac":{"type":"media","command":"next"},"windows":{"type":"openApp","app":"notepad"}}"""), tap.keys(0)[1]["action"])</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$json("""{"id":"notes","slot":1,"label":"Safari","action":{"mac":{"type":"openApp","app":"/Applications/Safari.app"},"windows":{"type":"openApp","app":"notepad"}}}""")</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$json("""{"id":"play","slot":0,"label":"Safari","background":"#112233","x_key":"keep","action":{"mac":{"type":"openApp","app":"/Applications/Safari.app"}}}""")</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$listOf(JsonObject(json("""{"id":"system-screenshot","slot":2,"label":"Screenshot","icon":"screenshot","image":null}""") + ("action" to snipKey.action!!)))</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$listOf(json("""{"id":"app-safari","slot":3,"label":"Safari","action":{"mac":{"type":"openApp","app":"/Applications/Safari.app"}}}"""))</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$val moved = full.withKeys(1) { listOf(json("""{"id":"lonely","slot":0,"label":"L","action":{"type":"openUrl","url":"https://l.example"}}""")) }</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$val p = JsonObject(base + ("followApps" to json("""{"apps":[{"match":"Safari","page":"empty"},{"match":"Notes","page":"main"}],"defaultPage":"empty","x":1}""")))</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$val p = base.withKeys(1) { listOf(json("""{"id":"app-safari","slot":0,"label":"x","action":{"type":"openUrl","url":"https://x.example"}}""")) }</ID>
+    <ID>MaxLineLength:ProfileEditsTest.kt:ProfileEditsTest$val p = base.withKeys(1) { listOf(json("""{"id":"other","slot":0,"label":"O","action":{"type":"openUrl","url":"https://o.example"}}""")) }</ID>
+    <ID>MaxLineLength:ProfilesFakes.kt:FakeProfilesApi$/** In-memory [ProfilesApi]: a list of decks with the basic rules (default can't be removed, select switches). Open, so a test can override one command. */</ID>
+    <ID>MaxLineLength:ProfilesFakes.kt:FakeProfilesApi$ExportOutcome.Exported(DeckExport("{\"format\":\"mobideck-deck\",\"version\":1}", "$id.mobideck", images = 0, warnings = emptyList()))</ID>
+    <ID>MaxLineLength:ProfilesFakes.kt:FakeProfilesApi$override val profiles = MutableStateFlow(ProfilesState(active = decks.firstOrNull { it.active }?.id ?: DEFAULT_PROFILE_ID, profiles = decks))</ID>
+    <ID>MaxLineLength:ProfilesFakes.kt:FakeProfilesApi.Companion$fun preview</ID>
+    <ID>MaxLineLength:QrCodes.kt:QrCode$fun</ID>
+    <ID>MaxLineLength:QrCodesTest.kt:QrCodesTest$val coords = listOf(8 to 0, 8 to 1, 8 to 2, 8 to 3, 8 to 4, 8 to 5, 8 to 7, 8 to 8, 7 to 8, 5 to 8, 4 to 8, 3 to 8, 2 to 8, 1 to 8, 0 to 8)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalog.kt:ReferenceActionCatalog$if (context.platform !in entry.platforms) return CatalogBuild.Refused("“${entry.name}” is not available on ${platformName(context.platform)}.")</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$"shortcut" -&gt; ActionParams(keys = if (platform == Platform.Mac) listOf("cmd", "shift", "k") else listOf("ctrl", "shift", "k")) to emptyList()</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$NewKey("live-song", "Song", "music", action = json("""{"type":"media","command":"playPause"}"""), live = json("""{"source":"nowPlaying"}"""))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$NewKey("shell-obs-cli", "obs-cli", "terminal", json("""{"mac":{"type":"shell","command":"/usr/local/bin/obs-cli scene switch"}}"""))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals("meetingMute", (built("meeting-mute", context = Context(Platform.Windows)).toggle?.get("builtin") as JsonPrimitive).content)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals("rundll32.exe 'user32.dll,LockWorkStation'", dev.youdroid.mobideck.desktop.server.windows.PowerShell.scriptOf(commands[0]))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(JsonObject(mapOf("mac" to JsonObject(mapOf("type" to JsonPrimitive("shell"), "command" to JsonPrimitive(expected))))), mac.action)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(NewKey("media-play-pause", "Play/Pause", "play-pause", json("""{"type":"media","command":"playPause"}""")), built("play-pause"))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(NewKey("meeting-zoom-hand", "Zoom Hand", "hand", json("""{"type":"meeting","command":"raiseHand","app":"zoom"}""")), built("meeting-zoom-hand"))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(NewKey("toggle-keep-awake", "Keep awake", "coffee", toggle = json("""{"builtin":"keepAwake","onLabel":"Awake"}""")), built("keep-awake"))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(json("""{"mac":{"type":"hotkey","keys":["cmd","shift","4"]},"windows":{"type":"openApp","app":"ms-screenclip:"}}"""), key.action)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(json("""{"source":"unreadMail","app":"Outlook"}"""), built("live-unread-mail", context = Context(Platform.Windows)).live)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertEquals(listOf("emoji", "keep-awake", "live-now-playing", "screenshot-full", "sleep-display", "toggle-focus", "toggle-mic", "wake-display"), macOnly)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$assertFalse(Regex("password|keystroke", RegexOption.IGNORE_CASE).containsMatchIn(CatalogEntries.MAC_WAKE_DISPLAY), "wake never types anything")</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$for</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$listOf("Media", "Sound", "System", "Custom", "Advanced", "Live &amp; toggles", "Meetings", "Clipboard &amp; snippets", "Other computers")</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$mapOf("sleep-display" to CatalogEntries.MAC_SLEEP_DISPLAY, "wake-display" to CatalogEntries.MAC_WAKE_DISPLAY)</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$val app = built("open-path", ActionParams(path = "/Applications/Foo Bar.app"), Context(Platform.Mac, listOf(PickedPath("/Applications/Foo Bar.app", true))))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$val folder = built("open-path", ActionParams(path = "/Users/me/Projects"), Context(Platform.Mac, listOf(PickedPath("/Users/me/Projects", true))))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$val page = JsonObject(mapOf("id" to JsonPrimitive("p"), "name" to JsonPrimitive("P"), "keys" to kotlinx.serialization.json.JsonArray(listOf(JsonObject(fields)))))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$val profile = json("""{"name":"T","columns":1,"rows":1,"pages":[{"id":"p","name":"P","keys":[]}],"snippets":[{"id":"sig","name":"Sig","text":"hi"}]}""")</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest$val win = built("open-path", ActionParams(path = "C:\\Users\\me\\Music"), Context(Platform.Windows, listOf(PickedPath("C:\\Users\\me\\Music", true))))</ID>
+    <ID>MaxLineLength:ReferenceActionCatalogTest.kt:ReferenceActionCatalogTest.Context$private</ID>
+    <ID>MaxLineLength:ReferenceCommandBuilderTest.kt:ReferenceCommandBuilderTest$Action.Delay(50)</ID>
+    <ID>MaxLineLength:ReferenceCommandBuilderTest.kt:ReferenceCommandBuilderTest$assertTrue("tell application \"System Events\" to keystroke \"[\" using {command down}" in only(build(Action.Hotkey(listOf("cmd", "[")))).args)</ID>
+    <ID>MaxLineLength:ReferenceCommandBuilderTest.kt:ReferenceCommandBuilderTest$assertTrue(carried.any { payload in it || escapeSendKeysText(payload) in it }, "$platform $action: payload should travel in env/argv")</ID>
+    <ID>MaxLineLength:ReferenceCommandBuilderTest.kt:ReferenceCommandBuilderTest$assertTrue(unavailable(builder.build(invalid, Platform.Mac)).startsWith("Invalid action: hotkey must contain exactly one non-modifier key"))</ID>
+    <ID>MaxLineLength:ReferenceCommandBuilderTest.kt:ReferenceCommandBuilderTest$private fun unavailable: String</ID>
+    <ID>MaxLineLength:RelayActionsTest.kt:RelayActionsTest$assertEquals(RelayAction.SendClipboard(RelayTarget.Computer(peer)), relayActionFor(json("""{"type":"sendClipboard","to":"${peer.uppercase()}"}"""), Platform.Mac))</ID>
+    <ID>MaxLineLength:RelayActionsTest.kt:RelayActionsTest$assertEquals(RelayAction.SendClipboard(RelayTarget.Computer(peer)), relayActionFor(json("""{"windows":{"type":"sendClipboard","to":"$peer"}}"""), Platform.Windows))</ID>
+    <ID>MaxLineLength:RelayActionsTest.kt:RelayActionsTest$assertEquals(RelayAction.SendFiles(RelayTarget.Other, "X"), relayActionFor(json("""{"type":"sendFiles","to":"other","toName":"X"}"""), Platform.Mac))</ID>
+    <ID>MaxLineLength:RelayEndToEndTest.kt:RelayEndToEndTest$"""{"name":"E2E","columns":1,"rows":1,"pages":[{"id":"p","name":"P","keys":[{"id":"send-clip","slot":0,"label":"Send","action":{"type":"sendClipboard","to":"other"}}]}]}"""</ID>
+    <ID>MaxLineLength:RelayEndToEndTest.kt:RelayEndToEndTest$stores = CompanionStores(InMemoryServerIdentityStore(ServerIdentity(serverId, serverName)), files.devices, files.settings, files.profile, files.decksHome)</ID>
+    <ID>MaxLineLength:RelayEndToEndTest.kt:RelayEndToEndTest$val accepts = synchronized(router.log) { router.log.filter { it.second["type"]!!.jsonPrimitive.content == "xferAccept" }.map { it.second } }</ID>
+    <ID>MaxLineLength:RelayEndToEndTest.kt:RelayEndToEndTest.Computer$private</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$ClipContent.Unsupported -&gt; return no(RelayWire.UNSUPPORTED, "Only text can be sent from the clipboard here; images need the MobiDeck app.")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$ReceiverState.Failed, ReceiverState.Cancelled -&gt; link.send(RelayMessage.XferCancel(offer.id, existing.reason ?: RelayWire.ERROR))</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$if (loaded.errors.isNotEmpty()) return@exclusively SettingsResult.Failed("settings.json has errors; fix it first:\n${formatErrors(loaded.errors)}")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$is RelayMessage.XferDone.Failed -&gt; logger.warn("Sending to ${sender.to.name} failed: ${describeReason(message.reason)}.")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$is RelayMessage.XferDone.Saved -&gt; logger.info("${if (sender.purpose == XferPurpose.Clipboard) "The clipboard" else "Files"} arrived on ${sender.to.name}.")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$override suspend fun sendClipboard: RelayOutcome</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$override suspend fun sendPaths: RelayOutcome</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$return no(RelayWire.TOO_LARGE, if (kind == ClipKind.Text) "The copied text is larger than 16 MB." else "The copied image is larger than 64 MB.")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$settings.downloadDir?.let { if (!isValidDownloadDir(it)) return SettingsResult.Failed("That is not a folder MobiDeck can save to.") }</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$val</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$val path = withContext(serial) { revealPath(transferId) } ?: return RevealResult.Failed("There is nothing to show for this transfer.")</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint$val sender = senders[message.id]?.transfer ?: return@post run { link.send(RelayMessage.XferCancel(message.id, RelayWire.ERROR)) }</ID>
+    <ID>MaxLineLength:RelayEndpoint.kt:RelayEndpoint.Companion$if (purpose == XferPurpose.Clipboard) return if (paths.firstOrNull() == RelayWire.CLIP_IMAGE_NAME) "Clipboard (image)" else "Clipboard (text)"</ID>
+    <ID>MaxLineLength:RelayEndpointTest.kt:RelayEndpointTest$assertEquals(RelayOutcome.Failed("Sending files needs the MobiDeck app on this computer."), cli.relay.runAction(RelayAction.SendFiles(RelayTarget.Other), cli.link))</ID>
+    <ID>MaxLineLength:RelayEndpointTest.kt:RelayEndpointTest$assertEquals(RelayOutcome.Ok("Choose what to send to B on the computer"), app.relay.runAction(RelayAction.SendFiles(RelayTarget.Other), app.link))</ID>
+    <ID>MaxLineLength:RelayEndpointTest.kt:RelayEndpointTest$assertTrue("not connected" in failed(s.relay.runAction(RelayAction.SendClipboard(RelayTarget.of("d0000000-0000-4000-8000-00000000000d")), s.link)))</ID>
+    <ID>MaxLineLength:RelayEndpointTest.kt:RelayEndpointTest$s.relay.onMessage(s.link, RelayMessage.XferOfferIn(tid, b, XferPurpose.Clipboard, listOf(XferFile("clipboard.txt", 2)), 2, ClipKind.Text))</ID>
+    <ID>MaxLineLength:RelayEndpointTest.kt:RelayEndpointTest$val relay = RelayEndpoint(Platform.Mac, InMemorySettingsStore(), TempDownloadsFolder(dir), NoClipboard, scope = scope, serial = serial, timers = timers)</ID>
+    <ID>MaxLineLength:RelayPaths.kt:if (files.size &gt; RelayWire.MAX_TRANSFER_FILES) return OfferCheck.Refused(RelayWire.TOO_LARGE, "more than ${RelayWire.MAX_TRANSFER_FILES} files")</ID>
+    <ID>MaxLineLength:RelayPaths.kt:if (utf8Length(component) &gt; RelayWire.MAX_PATH_COMPONENT_BYTES) return "path component over ${RelayWire.MAX_PATH_COMPONENT_BYTES} bytes"</ID>
+    <ID>MaxLineLength:RelayReceiver.kt:RelayReceiver$if (data.size &lt; PNG_SIGNATURE.size || !data.copyOfRange(0, PNG_SIGNATURE.size).contentEquals(PNG_SIGNATURE)) return RelayWire.UNSUPPORTED</ID>
+    <ID>MaxLineLength:RelayReceiver.kt:if (clipboard == null) return no(RelayWire.UNSUPPORTED, "this computer can't put ${if (image) "images" else "text"} on its clipboard")</ID>
+    <ID>MaxLineLength:RelayReceiver.kt:if (file.path != (if (image) RelayWire.CLIP_IMAGE_NAME else RelayWire.CLIP_TEXT_NAME)) return no(RelayWire.BAD_PATH, "unexpected clipboard file name")</ID>
+    <ID>MaxLineLength:RelayReceiver.kt:if (file.size &gt; (if (image) RelayWire.MAX_CLIP_IMAGE_BYTES else RelayWire.MAX_CLIP_TEXT_BYTES)) return no(RelayWire.TOO_LARGE, "clipboard data too large")</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$RelayMessage.XferOfferIn(id, from, purpose, files.map { XferFile(it.first, it.second.size.toLong()) }, files.sumOf { it.second.size.toLong() }, clip)</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$Setup</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$assertEquals(listOf(MiB.toLong(), 2L * MiB, (a.size + b.size).toLong()), s.link.ofType&lt;RelayMessage.XferProgress&gt;().map { it.received }, "at least every MiB, and at the end")</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$fun textClip</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$private</ID>
+    <ID>MaxLineLength:RelayReceiverTest.kt:RelayReceiverTest$receiver.onChunk(link, RelayChunk.of(id, index.toLong(), offset.toLong(), file.copyOfRange(offset, minOf(file.size, offset + size))))</ID>
+    <ID>MaxLineLength:RelaySenderTest.kt:RelaySenderTest$private fun RecordingPhoneRelayLink.sentBytes: Long</ID>
+    <ID>MaxLineLength:RelaySenderTest.kt:RelaySenderTest$val sender = RelaySender(id, peer, XferPurpose.Files, listOf(fileSource(NioRelayFs, file, "a.bin", content.size.toLong())), env(), link)</ID>
+    <ID>MaxLineLength:RelayServerTest.kt:RelayServerTest$Json.parseToJsonElement("""{"type":"pressResult","requestId":"r1","keyId":"clip","ok":true,"message":"Sending the clipboard to Other PC"}""")</ID>
+    <ID>MaxLineLength:RelayServerTest.kt:RelayServerTest$RelayEndpoint(Platform.Mac, InMemorySettingsStore(), TempDownloadsFolder(dir.resolve("dl")), clipboard).also { it.open(self.serverId) }</ID>
+    <ID>MaxLineLength:RelayServerTest.kt:RelayServerTest$client.send("""{"type":"xferOffer","id":"$xfer","from":{"id":"$peerId","name":"Other PC"},"purpose":"files","files":[{"path":"hi.txt","size":2}],"total":2}""")</ID>
+    <ID>MaxLineLength:RelayServerTest.kt:RelayServerTest$server = DeckServer(ServerConfig(port = java.net.ServerSocket(0).use { it.localPort }, home = dir, host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:RelaySessions.kt:NoRelaySessions$override suspend fun runAction: RelayOutcome</ID>
+    <ID>MaxLineLength:RemoteInputCompanionTest.kt:RemoteInputCompanionTest$"""{"name":"T","columns":1,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"k","slot":0,"label":"K","action":{"type":"text","text":"x"}}]}]}"""</ID>
+    <ID>MaxLineLength:RemoteInputSessionsTest.kt:RemoteInputSessionsTest$assertEquals(listOf("pointer 1.0 2.0", "scroll 0.0 -3.0", "click right click", "typeText hi", "typeKey a cmd"), input.events.toList())</ID>
+    <ID>MaxLineLength:RemoteInputSessionsTest.kt:RemoteInputSessionsTest$server = DeckServer(ServerConfig(port = java.net.ServerSocket(0).use { it.localPort }, home = home, host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:ResponsibleAppAndStepsTest.kt:ResponsibleAppAndStepsTest$assertEquals("Android Studio", ResponsibleApp.find("/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java", 500, lookup))</ID>
+    <ID>MaxLineLength:ResponsibleAppAndStepsTest.kt:ResponsibleAppAndStepsTest$assertEquals("Terminal", ResponsibleApp.appNameFromExecutable("/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"))</ID>
+    <ID>MaxLineLength:ResponsibleAppAndStepsTest.kt:ResponsibleAppAndStepsTest$assertEquals(Action.PlatformVariant(mac = paste), MultiStep.mergeForPlatform(variant, Action.PlatformVariant(mac = paste), Platform.Mac))</ID>
+    <ID>MaxLineLength:ResponsibleAppAndStepsTest.kt:ResponsibleAppAndStepsTest$assertEquals(Action.PlatformVariant(mac = paste, windows = Action.Text("x")), MultiStep.mergeForPlatform(variant, paste, Platform.Mac))</ID>
+    <ID>MaxLineLength:ResponsibleAppAndStepsTest.kt:ResponsibleAppAndStepsTest$assertNull(ResponsibleApp.find("/usr/bin/java", 500, table(mapOf(500L to ProcessInfo(400, "/bin/zsh"), 400L to ProcessInfo(1, "/usr/sbin/sshd")))))</ID>
+    <ID>MaxLineLength:ServerCameraTest.kt:ServerCameraTest$"""{"name":"Cam","columns":1,"rows":1,"pages":[{"id":"main","name":"Main","keys":[{"id":"k","slot":0,"label":"K","action":{"type":"text","text":"k"}}]}]}"""</ID>
+    <ID>MaxLineLength:ServerCameraTest.kt:ServerCameraTest$client.send("""{"type":"pair","v":1,"deviceId":"$deviceId","deviceName":"$deviceName","code":"${pairing.code}","features":$features}""")</ID>
+    <ID>MaxLineLength:ServerCameraTest.kt:ServerCameraTest$listOf(a, b).map { phone -&gt; launch(kotlinx.coroutines.Dispatchers.IO) { phone.send("""{"type":"cameraStatus","streaming":true,"facing":"back"}""") } }.forEach { it.join() }</ID>
+    <ID>MaxLineLength:ServerCameraTest.kt:ServerCameraTest$server = DeckServer(ServerConfig(port = java.net.ServerSocket(0).use { it.localPort }, home = dir, host = "127.0.0.1"), sessions)</ID>
+    <ID>MaxLineLength:SettingsActiveDeckTest.kt:SettingsActiveDeckTest$val</ID>
+    <ID>MaxLineLength:SettingsApi.kt:DesktopSettings$/** Phase 6 LOGIN-SWITCH: the login item's finer state for the Settings row ([startAtLogin] is true for Enabled and RequiresApproval). */</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStore.kt:SettingsClipboardHistoryStore$if (loaded.errors.isNotEmpty()) return SettingsResult.Failed("settings.json has errors; fix it first:\n${formatErrors(loaded.errors)}")</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStore.kt:SettingsClipboardHistoryStore$return SettingsResult.Failed("Keep between ${SettingsLimits.MIN_CLIPBOARD_ITEMS} and ${SettingsLimits.MAX_CLIPBOARD_ITEMS} copies.")</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStore.kt:SettingsClipboardHistoryStore$val problem = loaded.errors.takeIf { it.isNotEmpty() }?.let { "settings.json is invalid; clipboard history stays off:\n${formatErrors(it)}" }</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStoreTest.kt:SettingsClipboardHistoryStoreTest$json("""{"clipboardHistory":{"enabled":false,"maxItems":8,"future":1},"remoteInput":{"enabled":true,"pointerSpeed":2},"relay":{"receiveFiles":false,"receiveClipboard":true},"activeProfile":"code","newer":{"x":[1]}}""")</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStoreTest.kt:SettingsClipboardHistoryStoreTest$json("""{"clipboardHistory":{"enabled":true,"maxItems":3,"future":1},"remoteInput":{"enabled":true,"pointerSpeed":2},"relay":{"receiveFiles":false,"receiveClipboard":true},"activeProfile":"code","newer":{"x":[1]}}""")</ID>
+    <ID>MaxLineLength:SettingsClipboardHistoryStoreTest.kt:SettingsClipboardHistoryStoreTest$val result = assertIs&lt;SettingsResult.Failed&gt;(SettingsClipboardHistoryStore(failing, clip, Dispatchers.Unconfined).saveSettings(ClipboardHistorySettings(enabled = true)))</ID>
+    <ID>MaxLineLength:SettingsFakes.kt:FakeSettingsApi$save { it.copy(startAtLogin = enabled, loginItem = loginItemOnSave?.takeIf { enabled } ?: if (enabled) LoginItemStatus.Enabled else LoginItemStatus.Disabled) }</ID>
+    <ID>MaxLineLength:SettingsFakes.kt:FakeSettingsApi$settings.value = settings.value.copy(loginItem = next, startAtLogin = next == LoginItemStatus.Enabled || next == LoginItemStatus.RequiresApproval)</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$"""{"name":"P","columns":3,"rows":2,"pages":[{"id":"main","name":"Main","keys":[{"id":"k","slot":0,"label":"K","action":{"type":"text","text":"x"}}]}]$extra}"""</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$assertEquals("A profile can have at most 100 snippets.", refused(JsonObject(base() + ("snippets" to full)), ProfileEdit.SetSnippet(null, "One more", "x")))</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$assertEquals(json("""{"id":"clip-1","slot":0,"label":"Clip 1","icon":"clipboard","action":{"type":"pasteClip","index":0}}"""), keys[0])</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$assertEquals(listOf("clip-1-2", "clip-2-2"), page["keys"]!!.jsonArray.map { (it.jsonObject["id"] as kotlinx.serialization.json.JsonPrimitive).content })</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$assertEquals(listOf(SnippetConfig("a", "A", "x {date}")), validateSnippets(json("""[{"id":"a","name":"A","text":"x {date}"}]"""), "s", errors))</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$assertIs&lt;ConfigResult.Ok&gt;(validateProfileConfig(base(""","snippets":[{"id":"s","name":"S","text":"Hi {clipboard}","note":"mine"}]""")))</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$json("""[{"id":"email-sign-off","name":"Email sign-off","text":"Best,\nAhmad {date}"},{"id":"email-sign-off-2","name":"Email sign-off","text":"Again"}]""")</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$private fun refused: String</ID>
+    <ID>MaxLineLength:SnippetEditsTest.kt:SnippetEditsTest$val p = ok(base(""","snippets":[{"id":"s","name":"Old","text":"old","note":"mine"}]"""), ProfileEdit.SetSnippet("s", "New", "new {time}"))</ID>
+    <ID>MaxLineLength:SnippetExpansion.kt:SnippetExpansion$suspend</ID>
+    <ID>MaxLineLength:SnippetLibrary.kt:(SnippetExpansion.parseTemplate(text) as? SnippetExpansion.Template.Invalid)?.let { errors += ValidationError("$at.text", it.message) }</ID>
+    <ID>MaxLineLength:SnippetLibrary.kt:SnippetConfig(snippet.string("id") ?: return@mapNotNull null, snippet.string("name") ?: return@mapNotNull null, snippet.string("text") ?: return@mapNotNull null)</ID>
+    <ID>MaxLineLength:StarterActionCatalog.kt:StarterActionCatalog$val single = steps.singleOrNull() as? StepRequest.Entry ?: return StepsBuild.Refused("Multi-step actions need the full action catalogue.")</ID>
+    <ID>MaxLineLength:StarterActionCatalogTest.kt:StarterActionCatalogTest$assertEquals(NewKey("sound-mute", "Mute", "mute", Json.parseToJsonElement("""{"type":"media","command":"mute"}""") as JsonObject), built("mute"))</ID>
+    <ID>MaxLineLength:StoragePorts.kt:DeviceRecord$override fun toString: String</ID>
+    <ID>MaxLineLength:StoreSettingsApi.kt:StoreSettingsApi$if (loaded.errors.isNotEmpty()) return SettingsResult.Failed("settings.json has errors; fix it first:\n${formatErrors(loaded.errors)}")</ID>
+    <ID>MaxLineLength:StoreSettingsApi.kt:StoreSettingsApi$mutableSettings.value = mutableSettings.value.copy(remoteInputEnabled = next.remoteInput.enabled, pointerSpeed = next.remoteInput.pointerSpeed, problem = null)</ID>
+    <ID>MaxLineLength:StoreSettingsApi.kt:StoreSettingsApi$private fun publishLoginItem</ID>
+    <ID>MaxLineLength:StoreSettingsApi.kt:StoreSettingsApi$problem = loaded.errors.takeIf { it.isNotEmpty() }?.let { "settings.json is invalid; showing the defaults:\n${formatErrors(it)}" }</ID>
+    <ID>MaxLineLength:StoreSettingsApiTest.kt:StoreSettingsApiTest$assertEquals(json("""{"future":true,"clipboardHistory":{"enabled":false,"maxItems":8},"remoteInput":{"x":1,"enabled":true,"pointerSpeed":4}}"""), (store.document as JsonDocument.Present).json)</ID>
+    <ID>MaxLineLength:StoreSettingsApiTest.kt:StoreSettingsApiTest$val api = StoreSettingsApi(InMemorySettingsStore(), Platform.Mac, FakeAccessibilityPermission(trusted = null), io = StandardTestDispatcher(testScheduler))</ID>
+    <ID>MaxLineLength:StoreSettingsApiTest.kt:StoreSettingsApiTest$val unavailable = StoreSettingsApi(InMemorySettingsStore(), Platform.Mac, loginItem = UnavailableLoginItem("Not here."), io = StandardTestDispatcher(testScheduler))</ID>
+    <ID>MaxLineLength:StripComposer.kt:val EMPTY_STRIP: ServerMessage.Strip = ServerMessages.strip(app = null, escape = null, items = emptyList(), controls = emptyList(), functionKeys = false)</ID>
+    <ID>MaxLineLength:StripComposer.kt:val wire = if (item is StripBuiltinRef) toWire(builtinItem(item.id), null, input, bindings, taken) else toWire(item, region.scope, input, bindings, taken)</ID>
+    <ID>MaxLineLength:StripComposerTest.kt:StripComposerTest$assertEquals(StripBinding.Action(json("""{"type":"text","text":"${EMOJI[0]}"}""") as JsonObject, EMOJI[0]), bindings["strip:emoji/1"])</ID>
+    <ID>MaxLineLength:StripComposerTest.kt:StripComposerTest$assertEquals(json("""{"kind":"button","id":"strip:obs","label":"OBS","glyph":"⏺","image":"$hash","background":"#112233"}"""), message.items[0])</ID>
+    <ID>MaxLineLength:StripComposerTest.kt:StripComposerTest$return validateStripConfig(Json.parseToJsonElement(json), "touchStrip", errors, ReferenceActionValidator) ?: error(errors.toString())</ID>
+    <ID>MaxLineLength:StripComposerTest.kt:StripComposerTest$val apps = listOf(null, FrontmostAppInfo("Safari"), FrontmostAppInfo("Android Studio"), FrontmostAppInfo("Notes"), FrontmostAppInfo("Music"))</ID>
+    <ID>MaxLineLength:StripConfig.kt:err("$path.apps", "must be an object of at most ${StripLimits.MAX_APPS} entries: { \"&lt;app name, bundle id or exe&gt;\": [items…] }")</ID>
+    <ID>MaxLineLength:StripConfig.kt:id in RESERVED_ITEM_IDS -&gt; err("id", "\"$id\" is reserved for a built-in; use the string \"$id\" to place the built-in, or pick another id")</ID>
+    <ID>MaxLineLength:StripConfig.kt:if (backgroundRaw != null &amp;&amp; backgroundRaw.stringValue()?.let(COLOR::matches) != true) err("background", "must be a #RRGGBB hex colour")</ID>
+    <ID>MaxLineLength:StripConfig.kt:if (entryFace != null &amp;&amp; action != null) entries += StripScrubberEntryConfig(entryFace.label, entryFace.icon, entryFace.glyph, action)</ID>
+    <ID>MaxLineLength:StripConfig.kt:if (iconRaw != null &amp;&amp; (icon == null || !isIconName(icon))) err("icon", "must be one of the icon names in PROTOCOL.md v1.3 (e.g. \"back\", \"reload\")")</ID>
+    <ID>MaxLineLength:StripConfig.kt:private</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$"""{"items":[{"id":"s","kind":"scrubber","label":"S","action":{"type":"text","text":"a"},"items":[{"glyph":"a","action":{"type":"text","text":"a"}}]}]}"""</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$Triple("bad action", """{"items":[{"id":"x","label":"X","action":{"type":"hotkey","keys":["hyper"]}}]}""", "touchStrip.items[0].action")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$Triple("bad app item", """{"apps":{"Safari":[${back.replace("\"icon\":\"back\"", "\"icon\":\"nope\"")}]}}""", "touchStrip.apps[\"Safari\"][0].icon")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$Triple("long label", """{"items":[${back.replace("\"label\":\"Back\"", "\"label\":\"${"x".repeat(25)}\"")}]}""", "touchStrip.items[0].label")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$Triple("scrubber entry without action", """{"items":[{"id":"s","kind":"scrubber","label":"S","items":[{"glyph":"a"}]}]}""", "touchStrip.items[0].items[0].action")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$Triple("too many controls", """{"controls":["brightness","volume","mute","playPause","previous","next","next"]}""", "touchStrip.controls")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$val (config, errors) = validate("""{"items":[{"id":"x","kind":null,"label":null,"icon":"text","action":{"type":"text","text":"x"}}]}""")</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$val broken = assertIs&lt;ConfigResult.Invalid&gt;(validateProfileConfig(Json.parseToJsonElement("""$profile,"touchStrip":{"controls":["x"]}}""")))</ID>
+    <ID>MaxLineLength:StripConfigTest.kt:StripConfigTest$val withStrip = assertIs&lt;ConfigResult.Ok&gt;(validateProfileConfig(Json.parseToJsonElement("""$profile,"touchStrip":{"escape":false,"later":1}}""")))</ID>
+    <ID>MaxLineLength:StripFollowEditsTest.kt:StripFollowEditsTest$assertEquals("Pick an app from the list.", refused(edit(base, ProfileEdit.SetFollowApp("main", "x".repeat(FollowLimits.MAX_MATCH + 1)))))</ID>
+    <ID>MaxLineLength:StripFollowEditsTest.kt:StripFollowEditsTest$json("""{"items":["emoji"],"apps":{"Safari":["emoji"]},"x_strip":1,"controls":["next","brightness"],"enabled":false,"escape":false}""")</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$assertEquals(Json.parseToJsonElement("""{"type":"showPage","pageId":"main","reason":"app","app":"Notes"}"""), nextOf(client, "showPage"))</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$assertEquals(Json.parseToJsonElement("""{"type":"strip","app":null,"escape":null,"items":[],"controls":[],"functionKeys":false}"""), nextOf(client, "strip"))</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$client.send("""{"type":"pair","v":1,"deviceId":"$device","deviceName":"Pixel 9","code":"${companion.pairingCode.value}","features":["folders","followApp"]}""")</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$fun</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$imageLoader = ImageLoader { source -&gt; if (source.id.contains("Safari.app")) icon else throw IllegalStateException("no icon") }</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$start(profileJson("""{"apps":{"Safari":[{"id":"reader","label":"Reader","icon":"file","action":{"type":"hotkey","keys":["cmd","shift","r"]}}]}}"""))</ID>
+    <ID>MaxLineLength:StripServerTest.kt:StripServerTest$start(profileJson("""{"items":[{"id":"web","label":"Web","image":"app:/Applications/Safari.app","action":{"type":"text","text":"w"}}]}"""))</ID>
+    <ID>MaxLineLength:StripServiceTest.kt:StripServiceTest$loadAppIcon = { path -&gt; iconLoads += path; if (path.endsWith("NoIcon.app")) null else AppIcon(path.hashCode().toString(16).padStart(64, '0'), path.toByteArray()) }</ID>
+    <ID>MaxLineLength:SystemCameraTest.kt:SystemCameraTest$assertTrue("--mobideckframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${LoopbackMjpegServerStarter.bundledPlaceholder().size}" in text, text)</ID>
+    <ID>MaxLineLength:SystemCameraTest.kt:SystemCameraTest$socket.getOutputStream().apply { write("GET /webcam.mjpg HTTP/1.1\r\nHost: localhost\r\n\r\n".encodeToByteArray()); flush() }</ID>
+    <ID>MaxLineLength:SystemEdges.kt:liveSources = dev.youdroid.mobideck.desktop.server.live.systemLiveSources(platform, dev.youdroid.mobideck.desktop.server.live.ToggleActions.of(ReferenceCommandBuilder(), runner, platform), dev.youdroid.mobideck.desktop.server.images.ProcessImageLoader(platform))</ID>
+    <ID>MaxLineLength:SystemLevelControl.kt:LevelScripts$fun macSetBrightnessCommand: Command</ID>
+    <ID>MaxLineLength:SystemLevelControl.kt:SystemLevelControl$runOrThrow(if (id == SliderId.Volume) LevelScripts.windowsSetVolumeCommand(target) else LevelScripts.windowsSetBrightnessCommand(target))</ID>
+    <ID>MaxLineLength:SystemLiveSources.kt:LiveScripts$val stream = requireNotNull(LiveScripts::class.java.getResourceAsStream("/mobideck/scripts/$name")) { "missing live script resource $name" }</ID>
+    <ID>MaxLineLength:SystemLiveSources.kt:MacNowPlayingReader$track.app == "Music" -&gt; toPng { path -&gt; run.run(osascript(LiveScripts.MAC_MUSIC_ARTWORK, mapOf("MD_OUT" to path.toString()))).code == 0 }</ID>
+    <ID>MaxLineLength:Toggles.kt:actions.runCommands(listOf(osascript(MAC_SET_INPUT_VOLUME, mapOf("MD_VALUE" to target.toString())))).also { volumeRead.invalidate() }</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(MeetingState(muted = false, cameraOn = true, handRaised = true), parseZoomMeetingMenu("""["Mute Audio","Stop Video","Lower Hand"]"""))</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(MeetingState(muted = true, cameraOn = false, handRaised = false), parseZoomMeetingMenu("""["Unmute Audio","Start Video","Raise Hand"]"""))</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(PressOutcome.OK, actions.runAction(JsonObject(mapOf("type" to JsonPrimitive("media"), "command" to JsonPrimitive("mute")))))</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(VolumeSettings(outputMuted = false, inputVolume = 75), parseVolumeSettings("output volume:44, input volume:75, alert volume:100, output muted:false"))</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(VolumeSettings(outputMuted = true), parseVolumeSettings("output volume:44, input volume:missing value, alert volume:100, output muted:true"))</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$assertEquals(mapOf("type" to "meeting", "command" to "toggleMute"), actions.actions.single().mapValues { (it.value as JsonPrimitive).content })</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$val</ID>
+    <ID>MaxLineLength:TogglesTest.kt:TogglesTest$val blocked = systemToggleBackends(Platform.Mac, FakeOutputRunner { OutputResult(0, "") }, RecordingToggleActions(), home, readText = { throw IOException("EPERM") })</ID>
+    <ID>MaxLineLength:WindowsClipboardReader.kt:WindowsClipboardReader$fun</ID>
+    <ID>MaxLineLength:WindowsClipboardReader.kt:WindowsClipboardReader$fun command: Command</ID>
+    <ID>MaxLineLength:WindowsEdgesTest.kt:WindowsEdgesTest$assertEquals(WindowsScripts.INPUT_HELPER.source, PowerShell.scriptOf(dev.youdroid.mobideck.desktop.server.actions.Command(spec.file, spec.args)))</ID>
+    <ID>MaxLineLength:WindowsEdgesTest.kt:WindowsEdgesTest$assertEquals(listOf(WindowsScripts.APP_ICON.source, WindowsScripts.IMAGE_FILE.source), requests.map { PowerShell.scriptOf(it.command) })</ID>
+    <ID>MaxLineLength:WindowsEdgesTest.kt:WindowsEdgesTest$process.answer(WindowsScripts.CLIPBOARD, ProcessResult.failed(1), ProcessResult.succeeded("garbage"), ProcessResult(exitCode = null, timedOut = true))</ID>
+    <ID>MaxLineLength:WindowsEdgesTest.kt:WindowsEdgesTest$val edges = windowsEdges(false, logger, scope, process = process, helpers = failing, lines = lines, transferClipboard = { NoClipboard })</ID>
+    <ID>MaxLineLength:WindowsFakes.kt:FakeRegistry$"query" -&gt; get(key, name)?.let { ProcessResult.succeeded("\r\n$key\r\n $name ${it.type} ${it.data}\r\n\r\n") } ?: missing</ID>
+    <ID>MaxLineLength:WindowsFirewall.kt:WindowsFirewall.Companion$else</ID>
+    <ID>MaxLineLength:WindowsFirewall.kt:WindowsFirewall.Companion$return path.takeIf { fileName.equals("${channel.appName}.exe", ignoreCase = true) &amp;&amp; WINDOWS_ABSOLUTE.containsMatchIn(path) &amp;&amp; '"' !in path }</ID>
+    <ID>MaxLineLength:WindowsFirewallTest.kt:WindowsFirewallTest$assertEquals("""\\server\apps\MobiDeck Beta.exe""", WindowsFirewall.packagedProgram("""\\server\apps\MobiDeck Beta.exe""", ReleaseChannel.Beta))</ID>
+    <ID>MaxLineLength:WindowsFirewallTest.kt:WindowsFirewallTest$assertEquals(FirewallChange.Failed("Could not add the firewall rule: Windows took too long to change the firewall"), firewall.allow(rule))</ID>
+    <ID>MaxLineLength:WindowsFirewallTest.kt:WindowsFirewallTest$private fun status</ID>
+    <ID>MaxLineLength:WindowsRunnersTest.kt:WindowsRunnersTest$assertEquals(Command("powershell.exe", PowerShell.FLAGS + listOf("-EncodedCommand", PowerShell.encode("x"))), PowerShell.command(PowerShellScript.constant("x", "x")))</ID>
+    <ID>MaxLineLength:WindowsRunnersTest.kt:WindowsRunnersTest$val sta = PowerShellRunner().run(PowerShellScript.constant("apartment", "[Console]::Out.Write([Threading.Thread]::CurrentThread.ApartmentState)"), sta = true)</ID>
+    <ID>MaxLineLength:WindowsScripts.kt:WindowsScripts$return PowerShellScript.constant("windows-media-key-$virtualKey", "(New-Object -ComObject WScript.Shell).SendKeys([char]$virtualKey)")</ID>
+    <ID>MaxLineLength:WindowsScriptsTest.kt:WindowsScriptsTest$assertEquals("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait(\$env:MD_KEYS)", WindowsScripts.SEND_KEYS.source)</ID>
+    <ID>MaxLineLength:WindowsScriptsTest.kt:WindowsScriptsTest$file.readLines().any { line -&gt; "\"-Command\"" in line &amp;&amp; !line.trimStart().startsWith("//") &amp;&amp; !line.trimStart().startsWith("*") }</ID>
+    <ID>MayBeConstant:LineProcess.kt:HelperScripts$/** PowerShell: stop when the process named by MD_PARENT_PID is gone. */ val POWERSHELL_PARENT_GONE = "(-not (Get-Process -Id ([int]\$env:MD_PARENT_PID) -ErrorAction SilentlyContinue))"</ID>
+    <ID>NestedBlockDepth:QrCodes.kt:QrGrid$fun penaltyScore: Int</ID>
+    <ID>PropertyName:RelayTestSupport.kt:MiB</ID>
+    <ID>ReturnCount:ActionValidator.kt:StructuralActionValidator$private fun check: JsonObject?</ID>
+    <ID>ReturnCount:CollectFiles.kt:fun walk</ID>
+    <ID>ReturnCount:DeckSessions.kt:DeckSessions$private fun handlePress</ID>
+    <ID>ReturnCount:DeckSessions.kt:DeckSessions$private fun onText</ID>
+    <ID>ReturnCount:HotkeyNames.kt:fun splitHotkey: Result&lt;SplitHotkey&gt;</ID>
+    <ID>ReturnCount:KeyIcons.kt:fun keyIcon: String?</ID>
+    <ID>ReturnCount:ProfileEdits.kt:ProfileEdits.Transforms$private fun placeNewKey: Placement</ID>
+    <ID>ReturnCount:ProfileEdits.kt:ProfileEdits.Transforms$private fun setSnippet: Draft</ID>
+    <ID>ReturnCount:RelayEndpoint.kt:RelayEndpoint$private suspend fun handleOffer</ID>
+    <ID>ReturnCount:RelayEndpoint.kt:RelayEndpoint$private suspend fun sendClipboardNow: RelayOutcome</ID>
+    <ID>ReturnCount:RelayPaths.kt:fun pathProblem: String?</ID>
+    <ID>ReturnCount:RelayReceiver.kt:fun checkIncomingOffer: OfferCheck</ID>
+    <ID>ReturnCount:RelaySender.kt:RelaySender$private suspend fun runPump</ID>
+    <ID>ReturnCount:ResponsibleApp.kt:ResponsibleApp$fun find: String?</ID>
+    <ID>ReturnCount:StripConfig.kt:private fun validateItem: StripItemConfig?</ID>
+    <ID>SpacingAroundColon:DeckManagerTest.kt:DeckManagerTest$:</ID>
+    <ID>SpacingAroundColon:ImageResolverTest.kt:ImageResolverTest$:</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:DeckSessions.kt:DeckSessions.Session$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:DeckSwitcher.kt:DeckSwitcher$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:FakeRouter.kt:FakeRouter.Computer$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:HelperInputInjector.kt:HelperInputInjector$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:LayoutPublisher.kt:LayoutPublisher$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:ProfileEdits.kt:ProfileEdits$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RelayFakes.kt:FakeRelayApi$ </ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:StripFakes.kt:FakeFrontmostApp$ </ID>
+    <ID>SpacingBetweenDeclarationsWithComments:DeckSessions.kt:DeckSessions.Session$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:LineProcess.kt:LineWatcher$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:PairingService.kt:PairingService$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:RelayFakes.kt:FakeRelayApi$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:SettingsFakes.kt:FakeLoginItem$/**</ID>
+    <ID>SpacingBetweenDeclarationsWithComments:SettingsFakes.kt:FakeSettingsApi$/**</ID>
+    <ID>SwallowedException:ImageLoader.kt:ProcessImageLoader$e: IOException</ID>
+    <ID>ThrowsCount:MjpegServerHttp.kt:internal fun readRequestHead: HttpRequestHead</ID>
+    <ID>ThrowsCount:OsClipboardReader.kt:ProcessCaptureRunner$override fun run: String</ID>
+    <ID>ThrowsCount:WindowsRunners.kt:WindowsCaptureRunner$override fun run: String</ID>
+    <ID>TooGenericExceptionCaught:CollectFiles.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DeckSwitcher.kt:DeckSwitcher$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DeckTransfer.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DefaultLiveKeyService.kt:DefaultLiveKeyService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DesktopCompanion.kt:DesktopCompanion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImageResolver.kt:ImageResolver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:KeyPresses.kt:ActionExecution$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LayoutPublisher.kt:LayoutPublisher$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RelayEndpoint.kt:RelayEndpoint$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RelayReceiver.kt:RelayReceiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RelayReceiver.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RelaySender.kt:RelaySender$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SliderController.kt:SliderController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Toggles.kt:SharedRead$e: Throwable</ID>
+    <ID>TooManyFunctions:AppDiscovery.kt:AppDiscovery</ID>
+    <ID>TooManyFunctions:CatalogEntries.kt:CatalogEntries</ID>
+    <ID>TooManyFunctions:ClientMessageValidator.kt:dev.youdroid.mobideck.desktop.server.session.ClientMessageValidator.kt</ID>
+    <ID>TooManyFunctions:DeckLibrary.kt:DeckLibrary</ID>
+    <ID>TooManyFunctions:DeckManager.kt:DeckManager : ProfilesApi</ID>
+    <ID>TooManyFunctions:DeckSessions.kt:DeckSessions : SessionHandler</ID>
+    <ID>TooManyFunctions:DefaultCameraService.kt:DefaultCameraService : CameraService</ID>
+    <ID>TooManyFunctions:DefaultLiveKeyService.kt:DefaultLiveKeyService : LiveKeyService</ID>
+    <ID>TooManyFunctions:DesktopCompanion.kt:DesktopCompanion : CompanionApi</ID>
+    <ID>TooManyFunctions:HelperInputInjector.kt:HelperInputInjector : InputInjector</ID>
+    <ID>TooManyFunctions:LiveOverrides.kt:dev.youdroid.mobideck.desktop.server.live.LiveOverrides.kt</ID>
+    <ID>TooManyFunctions:ProfileEdits.kt:ProfileEdits$Transforms</ID>
+    <ID>TooManyFunctions:QrCodes.kt:QrCodes</ID>
+    <ID>TooManyFunctions:QrCodes.kt:QrGrid</ID>
+    <ID>TooManyFunctions:RawJson.kt:dev.youdroid.mobideck.desktop.server.editor.RawJson.kt</ID>
+    <ID>TooManyFunctions:RelayEndpoint.kt:RelayEndpoint : RelaySessionsRelayApi</ID>
+    <ID>TooManyFunctions:RelayFs.kt:NioRelayFs : RelayFs</ID>
+    <ID>TooManyFunctions:RelayFs.kt:RelayFs</ID>
+    <ID>TooManyFunctions:RelayPaths.kt:dev.youdroid.mobideck.desktop.server.relay.RelayPaths.kt</ID>
+    <ID>TooManyFunctions:RelayReceiver.kt:RelayReceiver</ID>
+    <ID>TooManyFunctions:RelaySender.kt:RelaySender</ID>
+    <ID>TooManyFunctions:StoreSettingsApi.kt:StoreSettingsApi : SettingsApi</ID>
+    <ID>TooManyFunctions:StripService.kt:StripService : StripApi</ID>
+    <ID>TopLevelPropertyNaming:AppDefaults.kt:/** Unknown apps (and no app at all): media buttons, like the Touch Bar's default strip. */ val FALLBACK_ITEMS: List&lt;StripItemConfig&gt; = mediaButtons()</ID>
+    <ID>TopLevelPropertyNaming:AppDefaults.kt:val APP_DEFAULTS: List&lt;AppDefault&gt; = listOf( AppDefault( "browser", AppMatcher( names = listOf("Safari", "Google Chrome", "Chrome", "Firefox", "Arc", "Microsoft Edge", "Brave Browser"), bundleIds = listOf( "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "org.mozilla.firefox", "company.thebrowser.Browser", "com.microsoft.edgemac", "com.brave.Browser", ), exes = listOf("chrome", "firefox", "msedge", "brave", "arc"), ), BROWSER_ITEMS, ), AppDefault( "finder", AppMatcher(names = listOf("Finder"), bundleIds = listOf("com.apple.finder")), listOf( button("back", "Back", "back", hk(listOf("cmd", "["), null)), button("forward", "Forward", "forward", hk(listOf("cmd", "]"), null)), button("quick-look", "Quick Look", "search", hk(listOf("space"), null)), button("new-folder", "New Folder", "folder", hk(listOf("cmd", "shift", "n"), null)), ), ), AppDefault( "explorer", AppMatcher(exes = listOf("explorer")), listOf( button("back", "Back", "back", hk(null, listOf("alt", "left"))), button("forward", "Forward", "forward", hk(null, listOf("alt", "right"))), button("up", "Up", "folder", hk(null, listOf("alt", "up"))), button("new-folder", "New Folder", "folder", hk(null, listOf("ctrl", "shift", "n"))), ), ), AppDefault( "terminal", AppMatcher(names = listOf("Terminal"), bundleIds = listOf("com.apple.Terminal"), exes = listOf("windowsterminal")), listOf( button("new-tab", "New Tab", "new-tab", hk(listOf("cmd", "t"), listOf("ctrl", "shift", "t"))), button("clear", "Clear", "clear", hk(listOf("cmd", "k"), listOf("ctrl", "l"))), button("split", "Split", "split", hk(listOf("cmd", "d"), listOf("alt", "shift", "d"))), ), ), AppDefault( "iterm", AppMatcher(names = listOf("iTerm2", "iTerm"), bundleIds = listOf("com.googlecode.iterm2")), listOf( button("new-tab", "New Tab", "new-tab", hk(listOf("cmd", "t"), null)), button("clear", "Clear", "clear", hk(listOf("cmd", "k"), null)), button("split", "Split", "split", hk(listOf("cmd", "d"), null)), ), ), AppDefault( "vscode", AppMatcher( names = listOf("Code", "Visual Studio Code", "Cursor", "VSCodium"), bundleIds = listOf("com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.todesktop.230313mzl4w4u92", "com.vscodium"), exes = listOf("code", "cursor", "vscodium"), ), listOf( button("run", "Run", "run", hk(listOf("ctrl", "f5"), listOf("ctrl", "f5"))), button("debug", "Debug", "debug", hk(listOf("f5"), listOf("f5"))), IDE_FIND, IDE_COMMENT, button("go-to-file", "Go to File", "file", hk(listOf("cmd", "p"), listOf("ctrl", "p"))), ), ), AppDefault( "jetbrains", AppMatcher( names = listOf( "Android Studio", "IntelliJ IDEA", "WebStorm", "PyCharm", "GoLand", "CLion", "Rider", "PhpStorm", "RubyMine", "RustRover", "DataGrip", "Fleet", ), bundleIds = listOf("com.google.android.studio", "com.google.android.studio-EAP"), bundlePrefixes = listOf("com.jetbrains."), exes = listOf( "studio64", "idea64", "webstorm64", "pycharm64", "goland64", "clion64", "rider64", "phpstorm64", "rubymine64", "rustrover64", "datagrip64", ), ), listOf( button("run", "Run", "run", hk(listOf("ctrl", "r"), listOf("shift", "f10"))), button("debug", "Debug", "debug", hk(listOf("ctrl", "d"), listOf("shift", "f9"))), IDE_FIND, IDE_COMMENT, button("go-to-file", "Go to File", "file", hk(listOf("cmd", "shift", "o"), listOf("ctrl", "shift", "n"))), ), ), AppDefault( "messaging", AppMatcher( names = listOf("Messages", "Slack", "Discord", "WhatsApp", "Telegram"), bundleIds = listOf("com.apple.MobileSMS", "com.tinyspeck.slackmacgap", "com.hnc.Discord", "net.whatsapp.WhatsApp", "ru.keepcoder.Telegram"), exes = listOf("slack", "discord", "whatsapp", "telegram"), ), listOf(EMOJI_ITEM), ), AppDefault("music", AppMatcher(names = listOf("Music", "iTunes"), bundleIds = listOf("com.apple.Music", "com.apple.iTunes")), mediaButtons("Music")), AppDefault("spotify", AppMatcher(names = listOf("Spotify"), bundleIds = listOf("com.spotify.client"), exes = listOf("spotify")), mediaButtons("Spotify")), AppDefault( "notes", AppMatcher(names = listOf("Notes"), bundleIds = listOf("com.apple.Notes")), listOf( button("bold", "Bold", "bold", hk(listOf("cmd", "b"), null)), button("italic", "Italic", "italic", hk(listOf("cmd", "i"), null)), button("underline", "Underline", "underline", hk(listOf("cmd", "u"), null)), button("checklist", "Checklist", "checklist", hk(listOf("cmd", "shift", "l"), null)), EMOJI_ITEM, ), ), AppDefault( "textedit", AppMatcher(names = listOf("TextEdit"), bundleIds = listOf("com.apple.TextEdit")), listOf( button("bold", "Bold", "bold", hk(listOf("cmd", "b"), null)), button("italic", "Italic", "italic", hk(listOf("cmd", "i"), null)), button("underline", "Underline", "underline", hk(listOf("cmd", "u"), null)), EMOJI_ITEM, ), ), )</ID>
+    <ID>TopLevelPropertyNaming:ClientMessageValidator.kt:/** Client message types only valid after authentication (→ NOT_AUTHENTICATED before). */ val AUTHENTICATED_TYPES: Set&lt;String&gt; = setOf("press", "getImage", "slide", "selectProfile", "pointer", "scroll", "click", "typeText", "typeKey", "cameraStatus") + RELAY_MESSAGE_TYPES</ID>
+    <ID>TopLevelPropertyNaming:ClientMessageValidator.kt:/** v1.4: the server feature each client message type needs (absent = always allowed). */ val FEATURE_FOR_MESSAGE: Map&lt;String, String&gt; = mapOf( "selectProfile" to "profiles", "pointer" to "pointer", "scroll" to "pointer", "click" to "pointer", "typeText" to "keyboard", "typeKey" to "keyboard", "cameraStatus" to "camera", ) + RELAY_MESSAGE_TYPES.associateWith { "relay" }</ID>
+    <ID>TopLevelPropertyNaming:ClientMessageValidator.kt:/** v1.6 relay messages: parsed by the relay service (phase 4); here only their type is known. */ val RELAY_MESSAGE_TYPES: Set&lt;String&gt; = setOf("peers", "clipRequest", "xferOffer", "xferAccept", "xferProgress", "xferEnd", "xferDone", "xferCancel")</ID>
+    <ID>TopLevelPropertyNaming:HotkeyNames.kt:/** All key names accepted in profile.json and in `typeKey`, lowercase. */ val KEY_NAMES: Set&lt;String&gt; = buildSet { addAll(('a'..'z').map(Char::toString)) addAll(('0'..'9').map(Char::toString)) addAll(listOf("[", "]", "/")) addAll((1..24).map { "f$it" }) addAll(listOf("enter", "tab", "space", "escape", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown")) }</ID>
+    <ID>TopLevelPropertyNaming:HotkeyNames.kt:val MODIFIER_NAMES: Set&lt;String&gt; = setOf("cmd", "ctrl", "alt", "shift", "win")</ID>
+    <ID>TopLevelPropertyNaming:ImageCommands.kt:/** * JXA: resolve an app name with NSWorkspace (or take the given .app path), ask for its icon and write * it as PNG. Reads MD_APP / MD_OUT through NSProcessInfo so non-ASCII names survive. */ val MAC_APP_ICON_JXA = """ObjC.import('AppKit'); function run() { var env = ${'$'}.NSProcessInfo.processInfo.environment; var app = ObjC.unwrap(env.objectForKey('MD_APP')); var out = ObjC.unwrap(env.objectForKey('MD_OUT')); var ws = ${'$'}.NSWorkspace.sharedWorkspace; var path = app; if (app.charAt(0) !== '/') { path = ObjC.unwrap(ws.fullPathForApplication(app)); if (!path) throw new Error('Application not found: ' + app); } if (!${'$'}.NSFileManager.defaultManager.fileExistsAtPath(path)) throw new Error('Application not found: ' + app); // Resolve symlinks (/Applications/Safari.app → Cryptex) so the icon has no alias badge. var icon = ws.iconForFile(${'$'}(path).stringByResolvingSymlinksInPath); icon.size = ${'$'}.NSMakeSize($MAX_IMAGE_SIDE, $MAX_IMAGE_SIDE); var cg = icon.CGImageForProposedRectContextHints(undefined, undefined, undefined); if (!cg) throw new Error('No icon for ' + app); var rep = ${'$'}.NSBitmapImageRep.alloc.initWithCGImage(cg); var png = rep.representationUsingTypeProperties(${'$'}.NSBitmapImageFileTypePNG, ${'$'}.NSDictionary.dictionary); if (!png.writeToFileAtomically(out, true)) throw new Error('Could not write the icon'); return ''; }"""</ID>
+    <ID>TopLevelPropertyNaming:ImageCommands.kt:/** platform-commands.ts `WINDOWS_APP_ICON_SCRIPT` (the resource; started by [WindowsIcons]). */ val WINDOWS_APP_ICON_SCRIPT: String get() = WindowsScripts.APP_ICON.source</ID>
+    <ID>TopLevelPropertyNaming:ImageCommands.kt:/** platform-commands.ts `WINDOWS_FILE_SCRIPT` (the resource; started by [WindowsIcons]). */ val WINDOWS_FILE_SCRIPT: String get() = WindowsScripts.IMAGE_FILE.source</ID>
+    <ID>TopLevelPropertyNaming:KeyIcons.kt:internal val LIVE_ICONS = mapOf( "cpu" to "cpu", "memory" to "memory", "battery" to "battery", "clock" to "clock", "nowPlaying" to "music", "unreadMail" to "mail", )</ID>
+    <ID>TopLevelPropertyNaming:KeyIcons.kt:internal val TOGGLE_ICONS = mapOf( "mute" to "mute", "micMute" to "mic", "keepAwake" to "coffee", "doNotDisturb" to "bell-off", "meetingMute" to "mic", "meetingCamera" to "camera", "meetingHand" to "hand", )</ID>
+    <ID>TopLevelPropertyNaming:KeyIcons.kt:val ICON_NAMES: List&lt;String&gt; = listOf( // media "play-pause", "play", "pause", "stop", "previous", "next", "rewind", "fast-forward", "shuffle", "repeat", // audio "volume", "volume-down", "volume-up", "mute", "mic", "mic-off", // display "brightness", "brightness-down", "brightness-up", "screenshot", "window", "grid", "mission-control", // system "escape", "lock", "sleep", "power", "settings", "search", "keyboard", "emoji", "fn", // web / files "globe", "back", "forward", "reload", "new-tab", "close", "home", "link", "folder", "file", "download", // edit "copy", "paste", "cut", "undo", "redo", "bold", "italic", "underline", "checklist", "comment", "duplicate", // dev "terminal", "code", "run", "debug", "split", "clear", // comms "message", "mail", "camera", "record", "phone", // generic "star", "heart", "bolt", "bell", "text", "command", // v1.4 live "cpu", "memory", "battery", "battery-charging", "clock", "calendar", "timer", "music", // v1.4 meeting "camera-off", "hand", "phone-off", "bell-off", "coffee", // v1.4 input "clipboard", "snippet", "trackpad", "mouse", // v1.4 deck "folder-open", "profile", "qr-code", "layers", "share", "import", "export", )</ID>
+    <ID>TopLevelPropertyNaming:ProcessFrontmostApp.kt:/** Bundle ids of MobiDeck itself: the Electron app and this Kotlin build. */ val MOBIDECK_BUNDLE_IDS: Set&lt;String&gt; = setOf("dev.youdroid.mobideck.companion", "dev.youdroid.mobideck.companion.beta")</ID>
+    <ID>TopLevelPropertyNaming:StripBuiltins.kt:val ESCAPE_ACTION: JsonObject = hotkeyAction("escape")</ID>
+    <ID>TopLevelPropertyNaming:StripBuiltins.kt:val SLIDER_FACES: Map&lt;SliderId, SliderFace&gt; = mapOf( SliderId.Brightness to SliderFace("Brightness", "brightness"), SliderId.Volume to SliderFace("Volume", "volume"), )</ID>
+    <ID>TopLevelPropertyNaming:StripComposer.kt:val EMPTY_STRIP: ServerMessage.Strip = ServerMessages.strip(app = null, escape = null, items = emptyList(), controls = emptyList(), functionKeys = false)</ID>
+    <ID>TopLevelPropertyNaming:StripConfig.kt:/** Built-ins that may also be placed in an app region (`items` / `apps`), written as a string. */ val ITEM_BUILTIN_IDS: List&lt;String&gt; = listOf("emoji", "mute", "playPause", "previous", "next")</ID>
+    <ID>TopLevelPropertyNaming:StripConfig.kt:/** User item ids that would collide with the server's own strip ids. */ val RESERVED_ITEM_IDS: Set&lt;String&gt; = setOf("esc", "app") + ControlId.entries.map { it.wire } + ITEM_BUILTIN_IDS</ID>
+    <ID>TopLevelPropertyNaming:StripConfig.kt:val DEFAULT_CONTROLS: List&lt;ControlId&gt; = listOf(ControlId.Brightness, ControlId.Volume, ControlId.Mute, ControlId.PlayPause)</ID>
+    <ID>TopLevelPropertyNaming:Toggles.kt:val MAC_SET_INPUT_VOLUME: List&lt;String&gt; = MacCommands.ENV_PRELUDE + "set volume input volume ((mdEnv(\"MD_VALUE\")) as integer)"</ID>
+  </CurrentIssues>
+</SmellBaseline>

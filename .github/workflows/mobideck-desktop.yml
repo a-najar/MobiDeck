@@ -6,6 +6,8 @@ name: mobideck-desktop
 # docs/ci.md.
 
 on:
+  # Every pull request, whatever its base (so every PR into main and develop): no branch or path filter
+  # on purpose, so this check is always reported and can be required.
   pull_request:
   # Pushes to main / develop seed the Gradle cache that pull requests read (a PR run alone
   # never writes one: setup-gradle is read-only off the default branch).
