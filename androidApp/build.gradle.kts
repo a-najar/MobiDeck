@@ -17,8 +17,10 @@ android {
         applicationId = "dev.youdroid.mobideck"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // The release workflow (.github/workflows/mobideck-release.yml) passes these from the tag;
+        // local builds keep 1 / "1.0".
+        versionCode = providers.gradleProperty("mobideck.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("mobideck.versionName").orNull ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
