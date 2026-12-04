@@ -18,6 +18,9 @@ Android emulator and the iOS simulator is listed under "Already covered" at the 
 can be done in either order. D needs a Windows PC and can run in parallel with B and C. E comes last:
 **`desktop-companion/` is deleted only after A-D pass.**
 
+**Tracking.** Every section (A1-A4, B0-B5, C1-C8, D1-D6, E1-E8) has an issue titled `Test <ID>: …` on the
+[MobiDeck Roadmap](https://github.com/users/a-najar/projects/2) board; close it when its checks pass.
+
 **How to report.** Tick the box here and add a short note under the item, with the date, the build
 (e.g. `MobiDeck Beta 1.0.42`) and the device. When an item fails, leave it unticked, write
 `FAILED: <one line>` under it, and open the follow-up where the item's **Report** line says:

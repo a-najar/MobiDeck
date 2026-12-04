@@ -6,6 +6,7 @@ Architecture: [`kmp-architecture.md`](kmp-architecture.md).
 **Everything left that needs you** (Apple account, real phones, this Mac's permissions, a Windows
 PC, the switch-over and retiring Electron) is one ordered checklist:
 [`final-test-plan.md`](final-test-plan.md). It includes F4, F17, F18 and steps 3, 5 and 6 below.
+Open items and their status are on the [MobiDeck Roadmap](https://github.com/users/a-najar/projects/2) board.
 
 ## Where we are (2026-12-02)
 
