@@ -4,7 +4,8 @@ MobiDeck's phone app is one Compose Multiplatform (CMP) code base that ships as 
 an **iOS** app. Domain, protocol and design system also compile for a **desktop JVM** target, which
 is how a future Compose Desktop companion can replace the Electron one (see the last section).
 
-Hard rules, enforced on every target:
+Hard rules, enforced on every target (and in CI by `./gradlew architectureCheck`: `gradle/module-rules.gradle.kts`
+for module dependencies, `architecture/` Konsist tests for imports and layers; see CONTRIBUTING.md):
 
 - **No Material / Material3.** The UI is the Deck design system (`.claude/skills/deck-design-system`).
   The root `build.gradle.kts` excludes `androidx.compose.material*` and `org.jetbrains.compose.material*`
