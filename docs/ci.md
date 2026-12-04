@@ -1,8 +1,7 @@
 # MobiDeck desktop CI
 
-Workflow: `.github/workflows/mobideck-desktop.yml` at the repository root (the git top level is the
-parent of `MobiDeck/`). It runs on pull requests that touch `MobiDeck/**` or the workflow itself, on
-pushes to `feat/mobideck` that touch them, and by hand (`workflow_dispatch`). A newer push to the same
+Workflow: `.github/workflows/mobideck-desktop.yml`. It runs on every pull request, on pushes to
+`main` and `develop`, and by hand (`workflow_dispatch`). A newer push to the same
 ref cancels the older run.
 
 Gradle cache: `setup-gradle` writes it only on pushes and manual runs (`cache-read-only` is true for

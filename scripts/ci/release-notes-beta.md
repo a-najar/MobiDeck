@@ -17,6 +17,6 @@ Start MobiDeck Beta on the computer. On the phone, scan the QR code shown in the
 - The Mac and Windows builds are **not code-signed or notarized** yet.
 - The Android APK is signed with the team key. If you installed the 1.0.4 debug APK, uninstall it once first; later betas update in place.
 - There is no iPhone build yet. It will come through TestFlight.
-- The checklist of what still needs real-device testing is in `MobiDeck/docs/final-test-plan.md`.
+- The checklist of what still needs real-device testing is in `docs/final-test-plan.md`.
 
 Built from @COMMIT@ by [this workflow run](@RUN_URL@).

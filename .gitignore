@@ -17,3 +17,19 @@ local.properties
 
 # Android release signing key and its passwords: never committed (see docs/android-signing.md)
 /keystore/
+
+# Signing material and env files must never be committed (in addition to /keystore/ above)
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env
+.env.*
+!.env.example
+*.apk
+*.aab
+*.ipa
+.idea/
+node_modules/
+xcuserdata/

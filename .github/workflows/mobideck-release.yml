@@ -1,0 +1,197 @@
+name: mobideck-release
+
+# Publishes a MobiDeck Beta pre-release on GitHub Releases: the Mac DMG, the Windows MSI and the
+# Android APK, for the team to install. Unsigned for now (see docs/final-test-plan.md A/D).
+#
+#   git tag mobideck-beta-1.0.5 && git push origin mobideck-beta-1.0.5
+#
+# or run it by hand (Actions > mobideck-release > Run workflow) with a version.
+
+on:
+  push:
+    tags: ["mobideck-beta-*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, MAJOR.MINOR.PATCH (e.g. 1.0.5); the release tag is mobideck-beta-<version>"
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: .
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      code: ${{ steps.v.outputs.code }}
+    steps:
+      - id: v
+        working-directory: .
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#mobideck-beta-}"; fi
+          # jpackage (mac: MAJOR > 0) and MSI (each part < 256 / 256 / 65536) both accept this shape.
+          if ! [[ "$v" =~ ^([1-9][0-9]?)\.([0-9]{1,2})\.([0-9]{1,4})$ ]]; then
+            echo "::error::version '$v' must be MAJOR.MINOR.PATCH, e.g. 1.0.5"; exit 1
+          fi
+          # Android versionCode grows with every version: 1.0.5 -> 1000005.
+          code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 10000 + BASH_REMATCH[3] ))
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "MobiDeck Beta $v (Android versionCode $code)"
+
+  mac:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MOBIDECK_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Package (DMG, ad hoc)
+        run: MOBIDECK_JDK="$JAVA_HOME" scripts/package-mac.sh --channel beta --version "$MOBIDECK_VERSION"
+      - name: Bundle check
+        run: scripts/check-mac-bundle.sh "desktopApp/build/packaging/main/app/MobiDeck Beta.app" --channel beta --version "$MOBIDECK_VERSION"
+      - name: Name the DMG
+        run: |
+          shopt -s nullglob; dmg=(desktopApp/build/packaging/dmg/*.dmg)
+          [ "${#dmg[@]}" -eq 1 ] || { echo "::error::expected one DMG, found ${#dmg[@]}"; exit 1; }
+          mkdir -p out && cp "${dmg[0]}" "out/MobiDeck-Beta-$MOBIDECK_VERSION-arm64.dmg"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-mac
+          path: out/*
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      MOBIDECK_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Git checks out LF, long paths on
+        working-directory: .
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global core.longpaths true
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Package (MSI, unsigned)
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1 -Channel beta -Version $env:MOBIDECK_VERSION -Jdk $env:JAVA_HOME
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $msi = @(Get-ChildItem desktopApp/build/packaging/main/msi/*.msi)
+          if ($msi.Count -ne 1) { Write-Host "expected one MSI, found $($msi.Count)"; exit 1 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item -LiteralPath $msi[0].FullName -Destination "out/MobiDeck-Beta-$($env:MOBIDECK_VERSION)-x64.msi"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-windows
+          path: out/*
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MOBIDECK_VERSION: ${{ needs.version.outputs.version }}
+      VERSION_CODE: ${{ needs.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Build APK (release, signed with the team key)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MOBIDECK_ANDROID_KEYSTORE_BASE64 }}
+          MOBIDECK_KEYSTORE_PASSWORD: ${{ secrets.MOBIDECK_ANDROID_KEYSTORE_PASSWORD }}
+          MOBIDECK_KEY_ALIAS: ${{ secrets.MOBIDECK_ANDROID_KEY_ALIAS }}
+          MOBIDECK_KEY_PASSWORD: ${{ secrets.MOBIDECK_ANDROID_KEY_PASSWORD }}
+        # The key comes only from secrets (docs/android-signing.md) and is deleted after the build.
+        # Without it the job fails: an APK signed with a throwaway key could never be updated.
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$MOBIDECK_KEYSTORE_PASSWORD" ] || [ -z "$MOBIDECK_KEY_ALIAS" ]; then
+            echo "::error::Android signing secrets are missing: see docs/android-signing.md"; exit 1
+          fi
+          export MOBIDECK_KEYSTORE_FILE="$RUNNER_TEMP/mobideck-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$MOBIDECK_KEYSTORE_FILE"
+          export MOBIDECK_KEY_PASSWORD="${MOBIDECK_KEY_PASSWORD:-$MOBIDECK_KEYSTORE_PASSWORD}"
+          status=0
+          ./gradlew :androidApp:assembleRelease --console=plain \
+            -Pmobideck.versionCode="$VERSION_CODE" -Pmobideck.versionName="$MOBIDECK_VERSION-beta" || status=$?
+          rm -f "$MOBIDECK_KEYSTORE_FILE"
+          [ "$status" -eq 0 ] || exit "$status"
+          apk=androidApp/build/outputs/apk/release/androidApp-release.apk
+          [ -f "$apk" ] || { echo "::error::no signed release APK (is the signing config complete?)"; exit 1; }
+          mkdir -p out && cp "$apk" "out/MobiDeck-Android-$MOBIDECK_VERSION-beta.apk"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-android
+          path: out/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [version, mac, windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      MOBIDECK_VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: out
+      - name: Publish the pre-release
+        run: |
+          tag="mobideck-beta-$MOBIDECK_VERSION"
+          cd out && sha256sum ./*.dmg ./*.msi ./*.apk | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
+          sed -e "s|@VERSION@|$MOBIDECK_VERSION|g" \
+              -e "s|@COMMIT@|\`${GITHUB_SHA:0:7}\`|g" \
+              -e "s|@RUN_URL@|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID|g" \
+              scripts/ci/release-notes-beta.md > "$RUNNER_TEMP/notes.md"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+          else
+            gh release create "$tag" out/* --prerelease --target "$GITHUB_SHA" \
+              --title "MobiDeck Beta $MOBIDECK_VERSION (Mac, Windows, Android)" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

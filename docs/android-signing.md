@@ -4,12 +4,12 @@ The Android APK in every MobiDeck Beta release is signed with one team key. Andr
 update when it is signed with the same key as the installed app, so **this key must never be lost or
 changed**. The same key will be the Play Store upload key later.
 
-- Locally it lives in `MobiDeck/keystore/` (git-ignored, never committed).
+- Locally it lives in `keystore/` (git-ignored, never committed).
 - In CI it lives in four repository secrets, read only by `.github/workflows/mobideck-release.yml`.
 
 ## 1. Generate the key (once)
 
-Run from `MobiDeck/`:
+Run from the repo root:
 
 ```sh
 mkdir -p keystore
@@ -46,7 +46,7 @@ outside this machine. If the key is lost, nobody can ever update the installed a
 
 ## 4. Give CI the key (GitHub secrets)
 
-Run from `MobiDeck/`:
+Run from the repo root:
 
 ```sh
 base64 -i keystore/mobideck-release.jks | gh secret set MOBIDECK_ANDROID_KEYSTORE_BASE64 --repo a-najar/MobiDeck

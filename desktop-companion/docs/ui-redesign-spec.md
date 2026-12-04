@@ -3,12 +3,12 @@
 Everything below comes from reading `index.html`, `styles.css`, all renderer modules, `main.ts` and `preload.cts`. I did not launch the app.
 
 Files read (all absolute):
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/app/renderer/index.html
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/app/renderer/styles.css
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/app/renderer/renderer.ts
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/app/renderer/clipboard.ts, folders.ts, multistep.ts, profiles.ts, relay.ts, remote-input.ts, webcam.ts, pairing-qr.ts, icons.ts
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/app/main.ts (window at lines 540–560; dev-capture selectors at lines 750–940)
-- /Users/ahmadnajar/WebstormProjects/droid-remote-config/MobiDeck/desktop-companion/scripts/copy-renderer-assets.ts (copies only `index.html`, `styles.css` and the logo)
+- desktop-companion/app/renderer/index.html
+- desktop-companion/app/renderer/styles.css
+- desktop-companion/app/renderer/renderer.ts
+- desktop-companion/app/renderer/clipboard.ts, folders.ts, multistep.ts, profiles.ts, relay.ts, remote-input.ts, webcam.ts, pairing-qr.ts, icons.ts
+- desktop-companion/app/main.ts (window at lines 540–560; dev-capture selectors at lines 750–940)
+- desktop-companion/scripts/copy-renderer-assets.ts (copies only `index.html`, `styles.css` and the logo)
 
 Environment facts that shape the spec:
 - Electron 45 (Chromium 140). `:has()`, container queries, `color-mix()` and `align-items: safe center` are all available.

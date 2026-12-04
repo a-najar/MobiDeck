@@ -1,0 +1,213 @@
+name: mobideck-desktop
+
+# The MobiDeck desktop companion: the Kotlin rewrite (:desktop:server + Compose Desktop :desktopApp,
+# on :shared:protocol / :shared:core) on macOS and Windows, packaged and smoke-tested headless, and the
+# Electron companion it replaces (desktop-companion/, still shipping). How to read a failure:
+# docs/ci.md.
+
+on:
+  pull_request:
+  # Pushes to main / develop seed the Gradle cache that pull requests read (a PR run alone
+  # never writes one: setup-gradle is read-only off the default branch).
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: .
+    shell: bash
+
+env:
+  # Never 7710: that is the installed (stable) MobiDeck's port.
+  SMOKE_PORT: "7799"
+
+jobs:
+  # The Electron companion keeps shipping until the switch-over: its suite stays green. Also the
+  # tests of the CI's own smoke scripts (scripts/ci), which need nothing but Node.
+  companion-node:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24" # desktop-companion/package.json engines: >=24
+          cache: npm
+          cache-dependency-path: desktop-companion/package-lock.json
+      - run: npm ci
+        working-directory: desktop-companion
+      - run: npm test
+        working-directory: desktop-companion
+      - name: CI smoke scripts (scripts/ci)
+        run: node --test "scripts/ci/*.test.mjs"
+
+  # Unit tests, packaging and a headless smoke test of the packaged app, per OS.
+  desktop:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      # Signing runs only when the secrets exist (never on forks). Only these flags are job-wide: the
+      # secrets themselves are given to the one step that uses them, never to Gradle or the tests.
+      HAS_MAC_SIGNING: ${{ secrets.MAC_CSC_NAME != '' && secrets.MAC_CERT_P12_BASE64 != '' }}
+    steps:
+      # Before checkout: scripts and test fixtures are compared byte for byte (LF), and gradlew runs
+      # under bash on Windows too.
+      - name: Git checks out LF, long paths on (Windows)
+        if: runner.os == 'Windows'
+        working-directory: .
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global core.longpaths true
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Write the cache on pushes (the base branch, by hand); pull requests read it.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24" # the smoke client uses Node's built-in WebSocket (22+)
+          package-manager-cache: false # only node itself: the smoke client has no dependencies
+      - name: Android SDK is visible (:shared:protocol has an Android target)
+        run: |
+          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+            echo "::error::ANDROID_HOME is not set to the runner's Android SDK; Gradle cannot configure :shared:protocol"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+      - name: Shared modules (desktop target)
+        run: ./gradlew :shared:protocol:desktopTest :shared:core:desktopTest --console=plain
+      - name: Server tests
+        run: ./gradlew :desktop:server:test --console=plain
+      - name: App tests (headless)
+        # java.awt.headless is set by desktopApp/build.gradle.kts; screenshots go to desktopApp/build/screens.
+        run: ./gradlew :desktopApp:test --console=plain
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports-${{ runner.os }}
+          path: |
+            shared/*/build/reports/tests/
+            desktop/server/build/reports/tests/
+            desktopApp/build/reports/tests/
+            desktopApp/build/screens/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Version for this run
+        # Set after the tests, so no test sees it. jpackage / MSI: MAJOR.MINOR.BUILD, BUILD < 65536.
+        run: echo "MOBIDECK_VERSION=1.0.$((GITHUB_RUN_NUMBER % 65536))" >> "$GITHUB_ENV"
+
+      # ---- macOS: DMG (ad hoc unless the signing secrets exist), bundle check, smoke test ----
+      - name: Signing certificate (macOS, only with secrets)
+        if: runner.os == 'macOS' && env.HAS_MAC_SIGNING == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          MAC_CSC_NAME: ${{ secrets.MAC_CSC_NAME }}
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        # GitHub's documented pattern: a throwaway keychain on the ephemeral runner, deleted at the end.
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/mobideck-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MAC_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" >/dev/null
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          echo "CSC_NAME=$MAC_CSC_NAME" >> "$GITHUB_ENV"
+      - name: Package (macOS DMG)
+        if: runner.os == 'macOS'
+        # MOBIDECK_JDK: the setup-java JDK builds the runtime (jpackage / jlink). CSC_NAME unset: ad hoc.
+        run: MOBIDECK_JDK="$JAVA_HOME" scripts/package-mac.sh --channel beta --version "$MOBIDECK_VERSION"
+      - name: Bundle check (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/check-mac-bundle.sh "desktopApp/build/packaging/main/app/MobiDeck Beta.app" --channel beta --version "$MOBIDECK_VERSION"
+      - name: Smoke test the packaged app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          scripts/ci/smoke-unix.sh --port "$SMOKE_PORT" --require-pairing -- \
+            "desktopApp/build/packaging/main/app/MobiDeck Beta.app/Contents/MacOS/MobiDeck Beta" \
+            --headless start --port "$SMOKE_PORT" --no-os
+      - name: Upload DMG
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v5
+        with:
+          name: MobiDeck-Beta-${{ env.MOBIDECK_VERSION }}-macos-dmg
+          path: desktopApp/build/packaging/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove the signing keychain (macOS)
+        if: always() && runner.os == 'macOS' && env.HAS_MAC_SIGNING == 'true'
+        working-directory: ${{ runner.temp }}
+        run: security delete-keychain "$RUNNER_TEMP/mobideck-signing.keychain-db" || true
+
+      # ---- Windows: MSI (signed only with secrets), smoke test of the launcher the MSI holds ----
+      - name: Package (Windows MSI)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # package-windows.ps1 (WIN-PACKAGING): createDistributable, sign the launcher, packageMsi, sign
+        # the MSI. It signs only when WINDOWS_CERT_PFX_BASE64 (+ password) is in the environment, so
+        # forks and secret-less runs build an unsigned MSI. The Compose task downloads WiX 3 itself.
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          ./scripts/package-windows.ps1 -Channel beta -Version $env:MOBIDECK_VERSION -Jdk $env:JAVA_HOME
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem desktopApp/build/packaging/main/msi/*.msi | ForEach-Object { "msi: $($_.FullName) ($([math]::Round($_.Length / 1MB, 1)) MB)" }
+      - name: Extract the MSI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # An administrative install (msiexec /a) unpacks the MSI's files into a folder: nothing is
+        # installed, no registry, no elevation. A broken MSI (missing files, a bad component) fails here
+        # or in the smoke test below, which runs the launcher from this folder.
+        run: |
+          $msi = @(Get-ChildItem desktopApp/build/packaging/main/msi/*.msi)
+          if ($msi.Count -ne 1) { Write-Host "expected one MSI, found $($msi.Count)"; exit 1 }
+          $target = Join-Path $env:RUNNER_TEMP 'msi-extract'
+          $log = Join-Path $env:RUNNER_TEMP 'msi-extract.log'
+          $msiexec = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @(
+            '/a', "`"$($msi[0].FullName)`"", '/qn', "TARGETDIR=`"$target`"", '/l*v', "`"$log`"")
+          if ($msiexec.ExitCode -ne 0) {
+            Write-Host "msiexec /a exited with $($msiexec.ExitCode)"
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 80 }
+            exit 1
+          }
+          $exe = @(Get-ChildItem -LiteralPath $target -Recurse -Filter 'MobiDeck Beta.exe')
+          if ($exe.Count -ne 1) { Write-Host "expected one MobiDeck Beta.exe in the MSI, found $($exe.Count)"; exit 1 }
+          "launcher: $($exe[0].FullName)"
+          "MSI_LAUNCHER=$($exe[0].FullName)" >> $env:GITHUB_ENV
+      - name: Smoke test the packaged app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/smoke-windows.ps1 -Exe $env:MSI_LAUNCHER -Port $env:SMOKE_PORT -RequirePairing
+      - name: Upload MSI
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v5
+        with:
+          name: MobiDeck-Beta-${{ env.MOBIDECK_VERSION }}-windows-msi
+          path: desktopApp/build/packaging/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14

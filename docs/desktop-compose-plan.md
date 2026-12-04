@@ -1510,7 +1510,7 @@ that commit in parallel worktrees and merge back with `chore(mobideck): merge <b
 Abbreviations as before (`S`, `ST`, `SF` = `desktop/server/src/{main,test,testFixtures}/kotlin/dev/youdroid/mobideck/desktop/server`,
 `A`, `AT` = `desktopApp/src/{main,test}/kotlin/dev/youdroid/mobideck/desktop/app`, `TS` = `desktop-companion/src`,
 `RES` = `desktop/server/src/main/resources/mobideck/scripts`, `GH` = the git toplevel's `.github/workflows`
-(`droid-remote-config/.github`, one level above `MobiDeck/`)).
+(at that time one level above `MobiDeck/`; now the repo's own `.github/workflows`)).
 
 ### What FOUNDATION built
 
