@@ -59,7 +59,7 @@ fixtures; the Gradle task `generateGoldenFixtures` embeds them.
 
 ## Where the rules live
 
-- Skills: `.claude/skills/clean-architecture`, `.claude/skills/clean-code`, `.claude/skills/deck-design-system`
+- Skills: `.claude/skills/clean-architecture`, `.claude/skills/clean-code`, `.claude/skills/deck-design-system`, `.claude/skills/senior-kmp-developer` (shared code, source sets, iOS interop, multiplatform tests); agents in `.claude/agents/` (`senior-kmp-developer`, `senior-android-developer`, `senior-ui-ux-designer`, `code-reviewer`)
 - Docs: `docs/kmp-architecture.md`, `docs/desktop-compose-plan.md`, `docs/ci.md`, `protocol/PROTOCOL.md`
 - Checks: `gradle/module-rules.gradle.kts`, `architecture/src/test` (Konsist), `config/detekt/`,
   `.github/workflows/checks.yml`
