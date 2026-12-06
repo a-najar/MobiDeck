@@ -134,12 +134,14 @@ describe('camera relay client', () => {
       await waitForTimer(ms);
       timers.advance(ms);
     }
+    // The 7th attempt must have been refused (its retry is scheduled) before the extension starts
+    // listening; otherwise that in-flight attempt could connect and no retry would ever be scheduled.
+    await waitForTimer(10000);
     assert.equal(attempts.length, 7);
     assert.equal(r.connected, false);
 
     // The extension comes up: the next attempt connects and the back-off resets.
     const { ext } = await extension(port);
-    await waitForTimer(10000);
     const connected = nextChange(r);
     timers.advance(10000);
     await connected;

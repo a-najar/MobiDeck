@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -125,7 +126,9 @@ class CompanionDecksTest {
         assertEquals("Coding", layout.profile.str("name"))
         assertEquals("coding", client.nextOfType("profiles").str("active"))
         assertEquals("coding", loadSettings(FileSettingsStore(home)).settings.activeProfile)
-        assertEquals("coding", companion.profiles.profiles.value.active, "the window sees a phone's switch")
+        // The window's state is updated by its own switch listener, which may run after the phones
+        // were told: wait for the flow instead of reading a snapshot.
+        withTimeout(5_000) { companion.profiles.profiles.first { it.active == "coding" } }
         // The editor follows the active deck.
         withTimeout(5_000) { while ((companion.editor.deck.value as? DeckDocument.Ready)?.config?.name != "Coding") delay(10) }
 
